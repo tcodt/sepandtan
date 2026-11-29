@@ -1,12 +1,30 @@
-export type ProvinceItem = {
+export type ProvinceItem = { id: string; name: string };
+export type CityItem = { id: string; name: string; provinceId: string };
+
+export type SpecialtySelectorItem = {
   id: string;
-  name: string;
+  title: string;
+  slug: string;
 };
 
-export type CityItem = {
-  id: string;
-  name: string;
-  provinceId: string;
+/** فیلدهای مجاز کاربر برای POST /user/coach */
+export type CreateCoachPayload = {
+  title?: string;
+  /** می‌تواند فارسی باشد — مطابق نمونه swagger */
+  slug?: string;
+  headline?: string;
+  bio?: string;
+  experienceYears?: string;
+  instagram?: string;
+  maxClients?: number;
+  isAcceptingClients?: boolean;
+  nationalId?: string;
+  provinceId?: string;
+  cityId?: string;
+  addressId?: string;
+  banner?: string[];
+  commissionRate?: number;
+  specialtyIds?: string[];
 };
 
 export type CreateStorePayload = {
@@ -24,28 +42,4 @@ export type RoleRequestResult = {
   id?: string;
   status?: string;
   [key: string]: unknown;
-};
-
-export type SpecialtySelectorItem = {
-  id: string;
-  title: string;
-  slug: string;
-};
-
-export type CreateCoachPayload = {
-  title?: string;
-  slug?: string;
-  headline?: string;
-  bio?: string;
-  experienceYears?: string;
-  instagram?: string;
-  maxClients?: number;
-  isAcceptingClients?: boolean;
-  nationalId?: string;
-  provinceId?: string;
-  cityId?: string;
-  addressId?: string;
-  banner?: string[];
-  /** فقط فرانت — بعد از POST برای PATCH /coach/specialty */
-  specialtyIds?: string[];
 };

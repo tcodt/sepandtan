@@ -1745,7 +1745,7 @@ export default function AdminUsersPage() {
               <SelectContent dir="rtl">
                 <SelectItem value="ACTIVE">فعال</SelectItem>
                 <SelectItem value="SUSPENDED">معلق</SelectItem>
-                <SelectItem value="DELETED">حذف‌شده (منطقی)</SelectItem>
+                <SelectItem value="DELETED">حذف‌شده (دائمی)</SelectItem>
                 <SelectItem value="ALL">همه</SelectItem>
               </SelectContent>
             </Select>

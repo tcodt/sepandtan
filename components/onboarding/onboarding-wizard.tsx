@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
 import { toast } from "sonner";
@@ -18,16 +18,12 @@ import {
 } from "@/lib/store/user-store";
 import { addWeightLog } from "@/lib/api/logs";
 import { useCompleteOnboarding } from "@/features/onboarding/hooks/use-onboarding";
+import { clearRoleFlowIntent } from "@/lib/auth/resolve-post-auth-path";
 
-/**
- * Production onboarding — no local generateAndSavePlan.
- * Plan after onboarding comes from GET /user-plan/my/current.
- */
 export function OnboardingWizard() {
   const router = useRouter();
   const user = useUserStore((s) => s.user);
   const updateOnboardingStep = useUserStore((s) => s.updateOnboardingStep);
-
   const completeMutation = useCompleteOnboarding();
 
   const initialStep = Math.min(
@@ -51,6 +47,12 @@ export function OnboardingWizard() {
     }
   }, [step, user?.id, user?.currentOnboardingStep, updateOnboardingStep]);
 
+  /** قبل از finish — کارت/CTA آنبوردینگ روی dashboard می‌ماند */
+  const handleBackToDashboard = useCallback(() => {
+    clearRoleFlowIntent();
+    router.push("/dashboard");
+  }, [router]);
+
   const handleBodyNext = (data: BodyInfo) => {
     setBodyInfo(data);
     setStep(2);
@@ -63,7 +65,7 @@ export function OnboardingWizard() {
 
   const handleGoalNext = async (goal: Goal) => {
     if (!bodyInfo || !equipment || !user?.id) {
-      toast.error("اطلاعات کاربر ناقص است. دوباره وارد شو.");
+      toast.error("اطلاعات ناقص است. دوباره تلاش کنید.");
       return;
     }
 
@@ -75,6 +77,7 @@ export function OnboardingWizard() {
     setIsGenerating(true);
 
     try {
+      // useCompleteOnboarding → PUT profile + PATCH steps + commitOnboardingPath
       await completeMutation.mutateAsync({
         bodyInfo,
         equipment,
@@ -90,20 +93,16 @@ export function OnboardingWizard() {
             date: new Date().toISOString().slice(0, 10),
             note: "وزن شروع",
           });
-          localStorage.setItem("sepandtan-welcome-seen", "0");
         } catch (e) {
           console.error("seed weight log failed", e);
         }
       }
 
-      toast.success("اطلاعاتت ذخیره شد!");
-      router.push("/welcome");
+      router.replace("/dashboard");
     } catch (err) {
       console.error(err);
       setIsGenerating(false);
-      toast.error("ذخیره اطلاعات ناموفق بود", {
-        description: "لطفاً دوباره تلاش کن.",
-      });
+      toast.error("ذخیره اطلاعات ناموفق بود");
     }
   };
 
@@ -112,10 +111,13 @@ export function OnboardingWizard() {
   }
 
   return (
-    <div className="min-h-screen bg-background flex flex-col">
-      <ProgressHeader currentStep={step} />
+    <div dir="rtl" className="flex min-h-screen flex-col bg-background">
+      <ProgressHeader
+        currentStep={step}
+        onBackToDashboard={handleBackToDashboard}
+      />
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
+      <main className="flex flex-1 items-center justify-center p-4 sm:p-6">
         <div className="w-full max-w-lg">
           <AnimatePresence mode="wait">
             {step === 1 && (

@@ -8,7 +8,10 @@ import type {
   SpecialtySelectorItem,
 } from "./types";
 
-/** Latin slug; Persian names fall back to coach-{suffix} */
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
 export function toCoachSlug(text: string, userId: string): string {
   const base = text
     .trim()
@@ -21,14 +24,11 @@ export function toCoachSlug(text: string, userId: string): string {
   const idPart =
     userId.replace(/[^a-z0-9]/gi, "").slice(0, 8) || Date.now().toString(36);
 
-  if (base.length >= 2) {
-    return `${base}-${idPart.slice(0, 6)}`;
-  }
-
+  if (base.length >= 2) return `${base}-${idPart.slice(0, 6)}`;
   return `coach-${idPart}`;
 }
 
-/** year → ISO required by CreateCoachDto.experienceYears */
+/** ISO date-time برای experienceYears (swagger: string date-time) */
 export function yearToExperienceIso(year: number): string {
   const y = Math.max(
     1970,
@@ -43,9 +43,26 @@ function asString(v: unknown): string | null {
   return null;
 }
 
+function getHttpStatus(err: unknown): number | null {
+  if (
+    typeof err === "object" &&
+    err !== null &&
+    "response" in err &&
+    typeof (err as { response?: { status?: number } }).response?.status ===
+      "number"
+  ) {
+    return (err as { response: { status: number } }).response.status;
+  }
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* POST /user/coach — ایجاد درخواست مربی (USER)                               */
+/* -------------------------------------------------------------------------- */
+
 /**
- * POST /user/coach — CreateCoachDto
- * فقط فیلدهایی که کاربر مجاز به ارسال است.
+ * POST /user/coach
+ * Body = CreateCoachDto (فیلدهای مجاز کاربر)
  */
 export async function requestCoachRole(
   userId: string,
@@ -58,48 +75,68 @@ export async function requestCoachRole(
   const title =
     payload.title?.trim() || payload.headline?.trim() || "مربی فیتنس";
 
+  // swagger نمونه slug فارسی دارد — محدود به [a-z0-9-] نکن
+  const slugFromPayload = payload.slug?.trim();
   const slug =
-    (payload.slug?.trim() &&
-    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug.trim())
-      ? payload.slug.trim()
-      : null) || toCoachSlug(title, userId);
+    slugFromPayload && slugFromPayload.length >= 2
+      ? slugFromPayload
+      : title
+          .trim()
+          .replace(/\s+/g, "-")
+          .replace(/-+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 80) || `coach-${userId.slice(0, 8)}`;
 
   const body: Record<string, unknown> = {
     userId,
     title,
     slug,
-    headline: payload.headline?.trim() || title,
+    headline: (payload.headline?.trim() || title).slice(0, 200),
     bio: payload.bio ?? "",
+    maxClients:
+      typeof payload.maxClients === "number" && payload.maxClients > 0
+        ? payload.maxClients
+        : 20,
     isAcceptingClients: payload.isAcceptingClients ?? true,
-    maxClients: payload.maxClients ?? 20,
     status: "PENDING",
   };
 
-  if (payload.experienceYears) {
-    body.experienceYears = payload.experienceYears;
-  }
-  if (payload.instagram?.trim()) {
-    body.instagram = payload.instagram.trim().replace(/^@/, "");
-  }
   if (payload.nationalId?.trim()) {
     body.nationalId = payload.nationalId.trim();
-  }
-  if (payload.provinceId?.trim()) {
-    body.provinceId = payload.provinceId.trim();
   }
   if (payload.cityId?.trim()) {
     body.cityId = payload.cityId.trim();
   }
+  if (payload.provinceId?.trim()) {
+    body.provinceId = payload.provinceId.trim();
+  }
   if (payload.addressId?.trim()) {
     body.addressId = payload.addressId.trim();
   }
-  if (payload.banner && payload.banner.length > 0) {
-    body.banner = payload.banner.slice(0, 10);
+  if (payload.banner?.length) {
+    body.banner = payload.banner.filter(Boolean).slice(0, 10);
+  }
+  if (payload.instagram?.trim()) {
+    body.instagram = payload.instagram.trim().replace(/^@+/, "");
+  }
+  if (payload.experienceYears) {
+    body.experienceYears = payload.experienceYears;
+  }
+  // فقط اگر صریحاً آمده (فرم عادی نفرست)
+  if (
+    typeof payload.commissionRate === "number" &&
+    Number.isFinite(payload.commissionRate)
+  ) {
+    body.commissionRate = payload.commissionRate;
   }
 
   const { data } = await apiClient.post<RoleRequestResult>("/user/coach", body);
   return data;
 }
+
+/* -------------------------------------------------------------------------- */
+/* POST /user/store                                                          */
+/* -------------------------------------------------------------------------- */
 
 export async function requestStoreRole(
   userId: string,
@@ -109,7 +146,7 @@ export async function requestStoreRole(
   if (!payload.name?.trim()) throw new Error("نام فروشگاه الزامی است");
   if (!payload.slug?.trim()) throw new Error("slug الزامی است");
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(payload.slug.trim())) {
-    throw new Error("slug باید فقط حروف کوچک انگلیسی، عدد و خط تیره باشد");
+    throw new Error("slug باید حروف کوچک انگلیسی، عدد و خط تیره باشد");
   }
 
   const { data } = await apiClient.post<RoleRequestResult>("/user/store", {
@@ -126,7 +163,10 @@ export async function requestStoreRole(
   return data;
 }
 
-/** GET /province */
+/* -------------------------------------------------------------------------- */
+/* Province / City                                                            */
+/* -------------------------------------------------------------------------- */
+
 export async function fetchProvinces(): Promise<ProvinceItem[]> {
   const { data } = await apiClient.get("/province");
   const root = (data ?? {}) as Record<string, unknown>;
@@ -148,7 +188,6 @@ export async function fetchProvinces(): Promise<ProvinceItem[]> {
     .filter((x): x is ProvinceItem => x !== null);
 }
 
-/** GET /province/city?provinceId=... */
 export async function fetchCities(provinceId?: string): Promise<CityItem[]> {
   const { data } = await apiClient.get("/province/city", {
     params: provinceId ? { provinceId } : undefined,
@@ -173,16 +212,16 @@ export async function fetchCities(provinceId?: string): Promise<CityItem[]> {
     .filter((x): x is CityItem => x !== null);
 }
 
+/* -------------------------------------------------------------------------- */
+/* Specialty — Coach endpoints (USER ممکن است 403 بگیرد)                       */
+/* -------------------------------------------------------------------------- */
+
 function mapSpecialtyItem(raw: unknown): SpecialtySelectorItem | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const id = asString(r.id);
   const title = asString(r.title) ?? asString(r.name);
   if (!id || !title) return null;
-  return {
-    id,
-    title,
-    slug: asString(r.slug) ?? "",
-  };
+  return { id, title, slug: asString(r.slug) ?? "" };
 }
 
 function extractSpecialtyList(data: unknown): unknown[] {
@@ -201,11 +240,7 @@ function extractSpecialtyList(data: unknown): unknown[] {
   return [];
 }
 
-/**
- * GET /coach/specialty/selector
- * fallback: GET /coach/specialty
- */
-//! Connect to real API
+/** GET /coach/specialty/selector — روی 401/403 → [] */
 export async function fetchSpecialtySelector(
   title?: string,
 ): Promise<SpecialtySelectorItem[]> {
@@ -217,32 +252,19 @@ export async function fetchSpecialtySelector(
       .map(mapSpecialtyItem)
       .filter((x): x is SpecialtySelectorItem => x !== null);
   } catch (err) {
-    const status =
-      typeof err === "object" &&
-      err !== null &&
-      "response" in err &&
-      typeof (err as { response?: { status?: number } }).response?.status ===
-        "number"
-        ? (err as { response: { status: number } }).response.status
-        : null;
-
+    const status = getHttpStatus(err);
     if (status === 401 || status === 403) return [];
     throw err;
   }
 }
 
-/**
- * PATCH /coach/specialty?ids=uuid&ids=uuid
- * ممکن است تا APPROVED/coach بودن 403 بدهد.
- */
+/** PATCH /coach/specialty?ids= — بعد از داشتن نقش Coach */
 export async function attachCoachSpecialties(ids: string[]): Promise<void> {
-  const clean = ids.map((id) => id.trim()).filter(Boolean);
+  const clean = [...new Set(ids.map((id) => id.trim()).filter(Boolean))];
   if (clean.length === 0) return;
 
   await apiClient.patch("/coach/specialty", undefined, {
     params: { ids: clean },
-    paramsSerializer: {
-      indexes: null,
-    },
+    paramsSerializer: { indexes: null },
   });
 }

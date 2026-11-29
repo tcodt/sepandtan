@@ -7,6 +7,8 @@ import { getErrorMessage } from "@/lib/api/client";
 import { PROFILE_QUERY_KEY } from "@/features/auth/hooks/use-auth";
 import { useUserStore } from "@/lib/store/user-store";
 import { mapProfileResponseToUser } from "@/lib/api/mappers/user";
+import { commitOnboardingPath } from "@/lib/dashboard/role-path";
+import { clearRoleFlowIntent } from "@/lib/auth/resolve-post-auth-path";
 import {
   completeOnboardingOnBackend,
   fetchTrainingGoals,
@@ -44,6 +46,8 @@ export function useCompleteOnboarding() {
       });
     },
     onSuccess: (profile) => {
+      commitOnboardingPath();
+      clearRoleFlowIntent();
       const mapped = mapProfileResponseToUser(profile);
       setAuthFromBackend(mapped);
       void qc.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });

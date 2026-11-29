@@ -10,47 +10,30 @@ export default function DashboardPage() {
   const router = useRouter();
 
   const { isLoading, isAuthenticated, user } = useRequireAuth({
-    requireOnboarding: true,
+    requireOnboarding: false, // اجباری نکن؛ فقط CTA
     blockCoach: true,
-    blockSeller: true, // مهم
+    blockSeller: true,
     blockPending: true,
-    onlyTrainee: true, // اختیاری ولی واضح‌تر
+    onlyTrainee: true,
   });
 
   useEffect(() => {
     if (!user) return;
     const href = getRoleMismatchRedirect(user, "/dashboard");
-    if (href) router.replace(href);
-  }, [user, router]);
-
-  useEffect(() => {
-    if (isLoading || !isAuthenticated) return;
-
-    try {
-      const seen = localStorage.getItem("sepandtan-welcome-seen");
-      if (seen === "0") {
-        router.replace("/welcome");
-      }
-    } catch {
-      // ignore
+    if (href && !href.startsWith("/onboarding")) {
+      router.replace(href);
     }
-  }, [isLoading, isAuthenticated, router]);
+  }, [user, router]);
 
   if (isLoading || !isAuthenticated || !user) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      <div className="flex min-h-screen items-center justify-center bg-background">
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     );
   }
 
-  if (
-    user.role === "coach" ||
-    user.role === "seller" ||
-    user.roleStatus !== "approved"
-  ) {
-    return null;
-  }
+  if (user.role === "coach" || user.role === "seller") return null;
 
   return <DashboardShell />;
 }

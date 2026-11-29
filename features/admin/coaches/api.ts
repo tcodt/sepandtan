@@ -8,6 +8,10 @@ import type {
   UpdateCoachByAdminPayload,
 } from "./types";
 
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
+
 function asString(v: unknown): string | null {
   if (typeof v === "string" && v.trim()) return v.trim();
   if (typeof v === "number" && Number.isFinite(v)) return String(v);
@@ -59,11 +63,44 @@ function pickNested(
   return {};
 }
 
-/**
- * Maps both shapes:
- * - GET /user/coach → UserProfileResponseDto (+ nested coach)
- * - GET /coach/get/admin → CoachEntity (+ optional user/owner)
- */
+function resolveUserId(
+  r: Record<string, unknown>,
+  coachNested: Record<string, unknown>,
+  userNested: Record<string, unknown>,
+): string | null {
+  const candidates: unknown[] = [
+    userNested.id,
+    userNested.userId,
+    r.userId,
+    r.user_id,
+    r.ownerId,
+    r.owner_id,
+    coachNested.userId,
+    coachNested.user_id,
+    coachNested.ownerId,
+    typeof r.user === "string" ? r.user : null,
+    typeof coachNested.user === "string" ? coachNested.user : null,
+  ];
+
+  for (const c of candidates) {
+    const id = asString(c);
+    if (id) return id;
+  }
+
+  // root شبیه UserProfile
+  if (asString(r.role) && asString(r.id)) {
+    if (asString(r.email) || asString(r.name) || r.profile) {
+      return asString(r.id);
+    }
+  }
+
+  return null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Mapper                                                                     */
+/* -------------------------------------------------------------------------- */
+
 function mapItem(raw: unknown): AdminCoachItem | null {
   const r = (raw ?? {}) as Record<string, unknown>;
 
@@ -77,7 +114,6 @@ function mapItem(raw: unknown): AdminCoachItem | null {
   const coachNested = pickNested(
     r.coach as Record<string, unknown>,
     r.coachProfile as Record<string, unknown>,
-    // when root itself is coach entity
     r.title || r.slug || r.headline ? r : undefined,
   );
 
@@ -86,15 +122,10 @@ function mapItem(raw: unknown): AdminCoachItem | null {
     r.owner as Record<string, unknown>,
   );
 
-  const userId =
-    asString(userNested.id) ||
-    asString(r.userId) ||
-    asString(coachNested.userId) ||
-    // /user/coach list: root id is often the user id
-    (asString(r.role) ? asString(r.id) : null);
+  const userId = resolveUserId(r, coachNested, userNested);
 
   const coachId =
-    asString(coachNested.id) || asString(r.coachId) || asString(r.id) || userId;
+    asString(coachNested.id) || asString(r.coachId) || asString(r.id) || null;
 
   if (!coachId && !userId) return null;
 
@@ -204,9 +235,13 @@ function extractList(root: Record<string, unknown>): unknown[] {
   return Array.isArray(root) ? (root as unknown[]) : [];
 }
 
+/* -------------------------------------------------------------------------- */
+/* List                                                                       */
+/* -------------------------------------------------------------------------- */
+
 /**
- * Primary: GET /coach/get/admin (richer coach fields)
- * Fallback: GET /user/coach (pending applications + user profile)
+ * Primary: GET /coach/get/admin
+ * Fallback: GET /user/coach
  */
 export async function fetchAdminCoaches(
   filters: AdminCoachesFilters = {},
@@ -231,7 +266,6 @@ export async function fetchAdminCoaches(
     root = (data ?? {}) as Record<string, unknown>;
     const list = extractList(root);
     if (list.length === 0 && statusParam === "PENDING") {
-      // pending applications often live on /user/coach
       const { data: fallback } = await apiClient.get("/user/coach", {
         params: {
           page,
@@ -271,6 +305,7 @@ export async function fetchAdminCoaches(
         c.instagram,
         c.slug,
         c.nationalId,
+        c.userId,
       ]
         .filter(Boolean)
         .join(" ")
@@ -302,15 +337,58 @@ export async function fetchAdminCoaches(
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Update + role sync                                                         */
+/* -------------------------------------------------------------------------- */
+
 export type UpdateCoachByAdminResult = {
   roleSynced: boolean;
   userId: string | null;
   roleError?: string;
 };
 
+async function resolveUserIdForCoach(
+  coachId: string,
+  hint?: string | null,
+): Promise<string | null> {
+  const fromHint = hint?.trim() || null;
+  if (fromHint) return fromHint;
+
+  const paths = [
+    `/user/coach/${encodeURIComponent(coachId)}`,
+    `/coach/${encodeURIComponent(coachId)}`,
+    `/coach/get/${encodeURIComponent(coachId)}`,
+  ];
+
+  for (const path of paths) {
+    try {
+      const { data } = await apiClient.get(path);
+      const root = (data ?? {}) as Record<string, unknown>;
+      const userNested = pickNested(
+        root.user as Record<string, unknown>,
+        root.owner as Record<string, unknown>,
+      );
+      const coachNested = pickNested(
+        root.coach as Record<string, unknown>,
+        root,
+      );
+      const id =
+        asString(root.userId) ||
+        asString(userNested.id) ||
+        asString(coachNested.userId) ||
+        asString(userNested.userId);
+      if (id) return id;
+    } catch {
+      /* try next */
+    }
+  }
+
+  return null;
+}
+
 /**
  * PATCH /user/coach/{coachId}
- * + best-effort role sync via PUT /user/{userId}
+ * + best-effort role sync via updateAdminUser → COACH / USER
  */
 export async function updateCoachByAdmin(
   coachId: string,
@@ -332,7 +410,7 @@ export async function updateCoachByAdmin(
     ...(rejectionReason != null ? { rejectionReason } : {}),
   });
 
-  const userId = options?.userId?.trim() || null;
+  const userId = await resolveUserIdForCoach(coachId, options?.userId);
 
   if (status === "APPROVED") {
     if (!userId) {
@@ -340,7 +418,7 @@ export async function updateCoachByAdmin(
         roleSynced: false,
         userId: null,
         roleError:
-          "وضعیت APPROVED شد ولی userId نبود؛ نقش را از Users روی COACH بگذارید.",
+          "وضعیت APPROVED شد ولی userId پیدا نشد؛ در Users نقش را روی COACH بگذارید.",
       };
     }
     try {
@@ -353,16 +431,13 @@ export async function updateCoachByAdmin(
     }
   }
 
-  if (status === "REJECTED" || status === "DELETED" || status === "SUSPENDED") {
+  if (status === "REJECTED" || status === "DELETED") {
     if (!userId) {
       return { roleSynced: false, userId: null };
     }
     try {
-      if (status === "REJECTED" || status === "DELETED") {
-        await updateAdminUser(userId, { role: "USER" });
-        return { roleSynced: true, userId };
-      }
-      return { roleSynced: false, userId };
+      await updateAdminUser(userId, { role: "USER" });
+      return { roleSynced: true, userId };
     } catch (e) {
       const msg =
         e instanceof Error ? e.message : "بازگردانی نقش به USER ناموفق بود";

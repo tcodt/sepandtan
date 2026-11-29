@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { OnboardingWizard } from "@/components/onboarding/onboarding-wizard";
 import { OnboardingRouteGuard } from "@/components/onboarding/onboarding-route-guard";
 import { useRequireAuth } from "@/hooks/use-require-auth";
+import { clearRoleFlowIntent } from "@/lib/auth/resolve-post-auth-path";
 
 export default function OnboardingPage() {
   const router = useRouter();
@@ -17,6 +18,7 @@ export default function OnboardingPage() {
 
   useEffect(() => {
     if (!user) return;
+
     if (user.role === "coach" || user.role === "seller") {
       router.replace(
         user.roleStatus === "approved"
@@ -25,15 +27,18 @@ export default function OnboardingPage() {
             : "/seller"
           : `/role-pending?type=${user.role}`,
       );
+      return;
+    }
+
+    if (user.onboardingCompleted || user.onboardingStatus === "completed") {
+      router.replace("/dashboard");
     }
   }, [user, router]);
 
   useEffect(() => {
-    if (isLoading || !isAuthenticated || !user) return;
-    if (user.onboardingStatus === "completed" || user.onboardingCompleted) {
-      router.replace("/dashboard");
-    }
-  }, [isLoading, isAuthenticated, user, router]);
+    // جلوگیری از redirect اشتباه به coach-apply به‌خاطر intent قبلی
+    clearRoleFlowIntent();
+  }, []);
 
   if (isLoading || !isAuthenticated) {
     return (
@@ -43,13 +48,11 @@ export default function OnboardingPage() {
     );
   }
 
-  if (
-    !user ||
-    user.role !== "trainee" ||
-    user.roleStatus !== "approved" ||
-    user.onboardingStatus === "completed" ||
-    user.onboardingCompleted
-  ) {
+  if (!user || user.role !== "trainee") {
+    return null;
+  }
+
+  if (user.onboardingCompleted || user.onboardingStatus === "completed") {
     return null;
   }
 

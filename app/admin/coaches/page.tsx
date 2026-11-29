@@ -18,10 +18,15 @@ import {
   Inbox,
   ChevronLeft,
   ChevronRight,
-  Shield,
   MessageSquareQuote,
   UserX,
+  Copy,
+  Hash,
+  FileText,
+  ImageIcon,
+  IdCard,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -54,8 +59,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import {
   useAdminCoaches,
@@ -80,6 +85,10 @@ const STATUS_LABEL: Record<string, string> = {
   REJECTED: "رد شده",
   SUSPENDED: "معلق",
   DELETED: "حذف‌شده",
+  DRAFT: "پیش‌نویس",
+  ACTIVE: "فعال",
+  INACTIVE: "غیرفعال",
+  UNKNOWN: "نامشخص",
 };
 
 const STATUS_STYLES: Record<string, string> = {
@@ -92,6 +101,12 @@ const STATUS_STYLES: Record<string, string> = {
   SUSPENDED:
     "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/25",
   DELETED: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
+  DRAFT: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
+  ACTIVE:
+    "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+  INACTIVE:
+    "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
+  UNKNOWN: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
 };
 
 const STATUS_DOT: Record<string, string> = {
@@ -100,6 +115,29 @@ const STATUS_DOT: Record<string, string> = {
   REJECTED: "bg-rose-500",
   SUSPENDED: "bg-orange-500",
   DELETED: "bg-zinc-400",
+  DRAFT: "bg-zinc-400",
+  ACTIVE: "bg-emerald-500",
+  INACTIVE: "bg-zinc-400",
+  UNKNOWN: "bg-zinc-400",
+};
+
+const ROLE_LABEL: Record<string, string> = {
+  USER: "کاربر",
+  COACH: "مربی",
+  SELLER: "فروشنده",
+  ADMIN: "مدیر",
+  SUPER_ADMIN: "مدیر ارشد",
+};
+
+const ACCOUNT_STATUS_LABEL: Record<string, string> = {
+  ACTIVE: "فعال",
+  INACTIVE: "غیرفعال",
+  SUSPENDED: "معلق",
+  BANNED: "مسدود",
+  DELETED: "حذف‌شده",
+  PENDING: "در انتظار",
+  VERIFIED: "تأیید‌شده",
+  UNVERIFIED: "تأییدنشده",
 };
 
 type StatusFilter = CoachRequestStatus | "ALL";
@@ -116,8 +154,13 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-const yearFormatter = new Intl.DateTimeFormat("fa-IR", {
+const yearFormatter = new Intl.DateTimeFormat("fa-IR", { year: "numeric" });
+const dateTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
   year: "numeric",
+  month: "short",
+  day: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
 });
 
 function formatExperienceYear(iso: string | null | undefined): string {
@@ -131,8 +174,52 @@ function formatExperienceYear(iso: string | null | undefined): string {
   }
 }
 
-function normalizeStatus(s: string | null | undefined): string {
-  return (s ?? "PENDING").toUpperCase();
+function formatDateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  try {
+    return dateTimeFormatter.format(d);
+  } catch {
+    return "—";
+  }
+}
+
+function normalizeStatus(s: unknown): string {
+  if (s == null) return "PENDING";
+
+  if (typeof s === "object" && s !== null && "value" in s) {
+    const v = (s as { value: unknown }).value;
+    if (typeof v === "string") {
+      const upper = v.trim().toUpperCase();
+      return upper || "PENDING";
+    }
+  }
+
+  if (typeof s === "string") {
+    const upper = s.trim().toUpperCase();
+    return upper || "PENDING";
+  }
+
+  return "UNKNOWN";
+}
+
+function humanizeEnum(
+  raw: string | null | undefined,
+  map: Record<string, string>,
+): string {
+  if (!raw) return "—";
+  const key = raw.trim().toUpperCase();
+  return map[key] ?? raw;
+}
+
+async function copyText(value: string, label: string) {
+  try {
+    await navigator.clipboard.writeText(value);
+    toast.success(`${label} کپی شد`);
+  } catch {
+    toast.error("کپی ناموفق بود");
+  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -145,9 +232,7 @@ function useDebouncedValue(
   delay: number,
 ) {
   useEffect(() => {
-    const t = setTimeout(() => {
-      onCommit(input.trim());
-    }, delay);
+    const t = setTimeout(() => onCommit(input.trim()), delay);
     return () => clearTimeout(t);
   }, [input, onCommit, delay]);
 }
@@ -156,42 +241,117 @@ function useDebouncedValue(
 /* Sub-components                                                             */
 /* -------------------------------------------------------------------------- */
 
-function StatusBadge({ status }: { status: string | null | undefined }) {
+function StatusBadge({ status }: { status: unknown }) {
   const key = normalizeStatus(status);
-  const label = STATUS_LABEL[key] ?? key;
-  const style = STATUS_STYLES[key] ?? STATUS_STYLES.DELETED;
-  const dot = STATUS_DOT[key] ?? "bg-zinc-400";
+  const label = STATUS_LABEL[key] ?? STATUS_LABEL.UNKNOWN;
+  const style = STATUS_STYLES[key] ?? STATUS_STYLES.UNKNOWN;
+  const dot = STATUS_DOT[key] ?? STATUS_DOT.UNKNOWN;
   return (
     <Badge
       variant="outline"
       className={cn("gap-1.5 text-[10px] font-medium", style)}
     >
-      <span
-        className={cn("h-1.5 w-1.5 rounded-full", dot)}
-        aria-hidden="true"
-      />
+      <span className={cn("h-1.5 w-1.5 rounded-full", dot)} aria-hidden />
       {label}
     </Badge>
   );
 }
 
-function InfoRow({
+function MetaChip({
+  icon: Icon,
+  children,
+  dir,
+}: {
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
+  dir?: "ltr" | "rtl";
+}) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 text-[11px] text-muted-foreground"
+      dir={dir}
+    >
+      <Icon className="h-3 w-3 shrink-0" aria-hidden />
+      {children}
+    </span>
+  );
+}
+
+function DetailField({
   label,
   value,
   dir,
+  mono,
+  copyable,
+  full,
 }: {
   label: string;
   value: React.ReactNode;
   dir?: "ltr" | "rtl";
+  mono?: boolean;
+  copyable?: string | null;
+  full?: boolean;
 }) {
-  const hasValue = value !== null && value !== undefined && value !== "";
+  const empty =
+    value === null ||
+    value === undefined ||
+    value === "" ||
+    (typeof value === "string" && !value.trim());
+
   return (
-    <div className="grid grid-cols-[110px_1fr] gap-2 text-sm">
-      <span className="text-muted-foreground">{label}</span>
-      <span className="wrap-break-word font-medium" dir={dir}>
-        {hasValue ? value : <span className="text-muted-foreground">—</span>}
-      </span>
+    <div
+      className={cn(
+        "rounded-xl border border-border/70 bg-muted/20 p-3",
+        full && "sm:col-span-2",
+      )}
+    >
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
+        {copyable ? (
+          <button
+            type="button"
+            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            onClick={() => void copyText(copyable, label)}
+            aria-label={`کپی ${label}`}
+          >
+            <Copy className="h-3 w-3" aria-hidden />
+            کپی
+          </button>
+        ) : null}
+      </div>
+      <div
+        className={cn(
+          "text-sm font-medium text-foreground wrap-break-word",
+          mono && "font-mono text-xs",
+          empty && "font-normal text-muted-foreground",
+        )}
+        dir={dir}
+      >
+        {empty ? "—" : value}
+      </div>
     </div>
+  );
+}
+
+function SectionCard({
+  title,
+  icon: Icon,
+  children,
+}: {
+  title: string;
+  icon: React.ComponentType<{ className?: string }>;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="space-y-2.5">
+      <div className="flex items-center gap-2">
+        <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background">
+          <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
+        </div>
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+      </div>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{children}</div>
+    </section>
   );
 }
 
@@ -237,26 +397,26 @@ function EmptyState({
     <Card className="border-dashed">
       <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted/40">
-          <Inbox className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
+          <Inbox className="h-6 w-6 text-muted-foreground" aria-hidden />
         </div>
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">
+          <p className="text-sm font-semibold">
             {hasFilters
               ? "مربی‌ای با این فیلترها یافت نشد"
               : "هنوز درخواست مربیگری ثبت نشده است"}
           </p>
           <p className="text-xs text-muted-foreground">
             {hasFilters
-              ? "عبارت جستجو را تغییر دهید یا فیلترها را پاک کنید."
-              : "به‌محض ثبت اولین درخواست، اینجا نمایش داده می‌شود."}
+              ? "عبارت جستجو یا فیلتر را تغییر دهید."
+              : "به‌محض ثبت اولین درخواست اینجا نمایش داده می‌شود."}
           </p>
         </div>
-        {hasFilters && (
+        {hasFilters ? (
           <Button variant="outline" size="sm" onClick={onClear}>
-            <X className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            <X className="me-1.5 h-3.5 w-3.5" />
             پاک کردن فیلترها
           </Button>
-        )}
+        ) : null}
       </CardContent>
     </Card>
   );
@@ -275,16 +435,11 @@ function ErrorState({
     <Card className="border-destructive/30 bg-destructive/5">
       <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10">
-          <AlertTriangle
-            className="h-6 w-6 text-destructive"
-            aria-hidden="true"
-          />
+          <AlertTriangle className="h-6 w-6 text-destructive" aria-hidden />
         </div>
         <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">
-            دریافت لیست مربی‌ها ناموفق بود
-          </p>
-          <p className="mx-auto max-w-md wrap-break-word text-xs text-muted-foreground">
+          <p className="text-sm font-semibold">دریافت لیست ناموفق بود</p>
+          <p className="mx-auto max-w-md text-xs text-muted-foreground wrap-break-word">
             {message}
           </p>
         </div>
@@ -295,9 +450,9 @@ function ErrorState({
           disabled={isRetrying}
         >
           {isRetrying ? (
-            <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" />
+            <Loader2 className="me-2 h-4 w-4 animate-spin" />
           ) : (
-            <RefreshCw className="me-2 h-4 w-4" aria-hidden="true" />
+            <RefreshCw className="me-2 h-4 w-4" />
           )}
           تلاش دوباره
         </Button>
@@ -308,9 +463,11 @@ function ErrorState({
 
 function CoachAvatar({
   src,
+  name,
   size = 12,
 }: {
   src: string | null;
+  name?: string | null;
   size?: 10 | 12 | 14;
 }) {
   const dim =
@@ -320,7 +477,7 @@ function CoachAvatar({
   return (
     <div
       className={cn(
-        "flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted",
+        "flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted ring-1 ring-border",
         dim,
       )}
     >
@@ -328,7 +485,7 @@ function CoachAvatar({
         // eslint-disable-next-line @next/next/no-img-element
         <img
           src={src}
-          alt=""
+          alt={name ? `تصویر ${name}` : ""}
           width={size * 4}
           height={size * 4}
           loading="lazy"
@@ -337,10 +494,135 @@ function CoachAvatar({
       ) : (
         <UserRound
           className={cn("text-muted-foreground", iconClass)}
-          aria-hidden="true"
+          aria-hidden
         />
       )}
     </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Row card — summary only (no bio, no email, no rejection reason)            */
+/* -------------------------------------------------------------------------- */
+
+function CoachRowCard({
+  item,
+  busy,
+  isApproved,
+  isRejected,
+  approveBusy,
+  onOpenDetail,
+  onApprove,
+  onReject,
+}: {
+  item: AdminCoachItem;
+  busy: boolean;
+  isApproved: boolean;
+  isRejected: boolean;
+  approveBusy: boolean;
+  onOpenDetail: () => void;
+  onApprove: () => void;
+  onReject: () => void;
+}) {
+  const pathId = item.coachId || item.id;
+  const displayName = item.title || item.name || "بدون نام";
+
+  return (
+    <Card
+      className={cn(
+        "border-border/60 transition-colors duration-150",
+        busy && "border-primary/30 bg-primary/5",
+      )}
+    >
+      <CardContent className="flex flex-col gap-3 p-4">
+        <div className="flex items-start gap-3">
+          <CoachAvatar src={item.avatarUrl} name={displayName} size={12} />
+          <div className="min-w-0 flex-1 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="truncate text-sm font-semibold">{displayName}</p>
+              <StatusBadge status={item.coachStatus} />
+              {!item.userId ? (
+                <Badge
+                  variant="outline"
+                  className="border-amber-500/30 text-[10px] text-amber-700 dark:text-amber-400"
+                >
+                  بدون شناسه کاربری
+                </Badge>
+              ) : null}
+            </div>
+
+            {item.headline ? (
+              <p className="line-clamp-1 text-xs text-muted-foreground">
+                {item.headline}
+              </p>
+            ) : null}
+
+            <div className="flex flex-wrap gap-x-3 gap-y-1">
+              {item.instagram ? (
+                <MetaChip icon={Instagram} dir="ltr">
+                  {item.instagram}
+                </MetaChip>
+              ) : null}
+              {item.experienceYears ? (
+                <MetaChip icon={Calendar}>
+                  از {formatExperienceYear(item.experienceYears)}
+                </MetaChip>
+              ) : null}
+              {item.maxClients != null ? (
+                <MetaChip icon={Users}>
+                  حداکثر {item.maxClients.toLocaleString("fa-IR")} شاگرد
+                </MetaChip>
+              ) : null}
+              {item.cityName || item.provinceName ? (
+                <MetaChip icon={MapPin}>
+                  {[item.cityName, item.provinceName]
+                    .filter(Boolean)
+                    .join("، ")}
+                </MetaChip>
+              ) : null}
+            </div>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap gap-2 sm:justify-start">
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 gap-1.5"
+            onClick={onOpenDetail}
+            aria-label={`جزئیات کامل ${displayName}`}
+          >
+            <Eye className="h-3.5 w-3.5" aria-hidden />
+            جزئیات
+          </Button>
+          <Button
+            size="sm"
+            className="h-9 flex-1 gap-1.5 sm:flex-none"
+            disabled={busy || isApproved || !pathId}
+            onClick={onApprove}
+            aria-label={`تأیید درخواست ${displayName}`}
+          >
+            {approveBusy ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden />
+            ) : (
+              <Check className="h-3.5 w-3.5" aria-hidden />
+            )}
+            {isApproved ? "تأیید شده" : "تأیید"}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            className="h-9 flex-1 gap-1.5 text-destructive hover:text-destructive sm:flex-none"
+            disabled={busy || isRejected || !pathId}
+            onClick={onReject}
+            aria-label={`رد درخواست ${displayName}`}
+          >
+            <X className="h-3.5 w-3.5" aria-hidden />
+            {isRejected ? "رد شده" : "رد"}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   );
 }
 
@@ -402,7 +684,7 @@ function ConfirmDialog({
         dir="rtl"
         className="max-w-[calc(100vw-2rem)] sm:max-w-md"
       >
-        <AlertDialogHeader>
+        <AlertDialogHeader className="text-start">
           <div className="flex items-start gap-3">
             <div
               className={cn(
@@ -410,7 +692,7 @@ function ConfirmDialog({
                 INTENT_ICON_STYLES[intent],
               )}
             >
-              <Icon className="h-5 w-5" aria-hidden="true" />
+              <Icon className="h-5 w-5" aria-hidden />
             </div>
             <div className="min-w-0 flex-1">
               <AlertDialogTitle className="text-start">
@@ -422,7 +704,7 @@ function ConfirmDialog({
             </div>
           </div>
         </AlertDialogHeader>
-        <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+        <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
           <AlertDialogCancel className="w-full sm:w-auto" disabled={isBusy}>
             انصراف
           </AlertDialogCancel>
@@ -435,18 +717,299 @@ function ConfirmDialog({
             className={cn("w-full sm:w-auto", INTENT_STYLES[intent])}
           >
             {isBusy ? (
-              <Loader2
-                className="me-2 h-4 w-4 animate-spin"
-                aria-hidden="true"
-              />
+              <Loader2 className="me-2 h-4 w-4 animate-spin" />
             ) : (
-              <Icon className="me-2 h-4 w-4" aria-hidden="true" />
+              <Icon className="me-2 h-4 w-4" />
             )}
             {state?.confirmLabel ?? "تأیید"}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Detail dialog                                                              */
+/* -------------------------------------------------------------------------- */
+
+function CoachDetailDialog({
+  open,
+  item,
+  isBusy,
+  onClose,
+  onApprove,
+  onReject,
+}: {
+  open: boolean;
+  item: AdminCoachItem | null;
+  isBusy: boolean;
+  onClose: () => void;
+  onApprove: (item: AdminCoachItem) => void;
+  onReject: (item: AdminCoachItem) => void;
+}) {
+  if (!item) return null;
+
+  const status = normalizeStatus(item.coachStatus);
+  const isApproved = status === "APPROVED";
+  const isRejected = status === "REJECTED";
+  const location =
+    [item.cityName, item.provinceName].filter(Boolean).join("، ") || null;
+  const missingUserId = !item.userId;
+  const displayName = item.title || item.name || "بدون نام";
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
+      <DialogContent
+        dir="rtl"
+        className="flex max-h-[92dvh] max-w-[calc(100vw-1.25rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+      >
+        {/* Fixed header */}
+        <DialogHeader className="shrink-0 space-y-3 border-b border-border px-4 py-4 text-start sm:px-6">
+          <div className="flex items-start gap-3">
+            <CoachAvatar src={item.avatarUrl} name={displayName} size={14} />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <DialogTitle className="text-start text-base sm:text-lg">
+                {displayName}
+              </DialogTitle>
+              <DialogDescription className="text-start">
+                {item.headline ||
+                  "برای بررسی کامل، اطلاعات این درخواست را مرور کنید."}
+              </DialogDescription>
+              <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                <StatusBadge status={item.coachStatus} />
+                <Badge variant="outline" className="text-[10px]">
+                  نقش: {humanizeEnum(item.role, ROLE_LABEL)}
+                </Badge>
+                {missingUserId ? (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-400"
+                  >
+                    بدون شناسه کاربری
+                  </Badge>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        </DialogHeader>
+
+        {/* Scrollable body — min-h-0 is the critical fix */}
+        <ScrollArea className="min-h-0 flex-1" dir="rtl">
+          <div className="space-y-5 px-4 py-4 sm:px-6">
+            {missingUserId ? (
+              <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-100">
+                <p className="font-semibold">شناسه کاربری ثبت نشده است</p>
+                <p className="mt-1 leading-relaxed text-amber-900/90 dark:text-amber-50/90">
+                  این درخواست به حساب کاربری متصل نیست. پیش از تأیید، از بخش
+                  کاربران، اتصال آن را بررسی کنید.
+                </p>
+              </div>
+            ) : null}
+
+            {/* Bio + rejection reason — the "story" the row omits */}
+            <section className="space-y-3">
+              {item.bio ? (
+                <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
+                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">
+                    بیو
+                  </p>
+                  <p className="whitespace-pre-line text-sm leading-relaxed text-foreground">
+                    {item.bio}
+                  </p>
+                </div>
+              ) : null}
+
+              {item.rejectionReason ? (
+                <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
+                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-rose-700 dark:text-rose-400">
+                    <MessageSquareQuote className="h-3.5 w-3.5" aria-hidden />
+                    دلیل رد
+                  </p>
+                  <p className="text-sm leading-relaxed text-foreground">
+                    {item.rejectionReason}
+                  </p>
+                </div>
+              ) : null}
+            </section>
+
+            <SectionCard title="پروفایل مربی" icon={FileText}>
+              <DetailField label="نام نمایشی" value={displayName} full />
+              <DetailField label="تیتر" value={item.headline} full />
+              <DetailField
+                label="نشانی یکتا"
+                value={item.slug}
+                dir="ltr"
+                mono
+                copyable={item.slug}
+              />
+              <DetailField
+                label="اینستاگرام"
+                value={item.instagram ? `@${item.instagram}` : null}
+                dir="ltr"
+                copyable={item.instagram}
+              />
+            </SectionCard>
+
+            <SectionCard title="ظرفیت و تجربه" icon={Users}>
+              <DetailField
+                label="سال شروع فعالیت"
+                value={formatExperienceYear(item.experienceYears)}
+              />
+              <DetailField
+                label="حداکثر شاگرد"
+                value={
+                  item.maxClients != null
+                    ? item.maxClients.toLocaleString("fa-IR")
+                    : null
+                }
+              />
+              <DetailField
+                label="پذیرش شاگرد جدید"
+                value={
+                  item.isAcceptingClients == null
+                    ? null
+                    : item.isAcceptingClients
+                      ? "بله"
+                      : "خیر"
+                }
+              />
+              <DetailField
+                label="نرخ کمیسیون"
+                value={
+                  item.commissionRate != null
+                    ? `${item.commissionRate.toLocaleString("fa-IR")}٪`
+                    : null
+                }
+              />
+            </SectionCard>
+
+            <SectionCard title="هویت و تماس" icon={IdCard}>
+              <DetailField
+                label="کد ملی"
+                value={item.nationalId}
+                dir="ltr"
+                mono
+                copyable={item.nationalId}
+              />
+              <DetailField label="موقعیت" value={location} />
+              <DetailField
+                label="ایمیل"
+                value={item.email}
+                dir="ltr"
+                copyable={item.email}
+              />
+              <DetailField
+                label="موبایل"
+                value={item.phone}
+                dir="ltr"
+                copyable={item.phone}
+              />
+            </SectionCard>
+
+            <SectionCard title="اطلاعات فنی" icon={Hash}>
+              <DetailField
+                label="شناسه کاربر"
+                value={item.userId}
+                dir="ltr"
+                mono
+                copyable={item.userId}
+                full
+              />
+              <DetailField
+                label="شناسه مربی"
+                value={item.coachId || item.id}
+                dir="ltr"
+                mono
+                copyable={item.coachId || item.id}
+                full
+              />
+              <DetailField
+                label="نقش سیستم"
+                value={humanizeEnum(item.role, ROLE_LABEL)}
+              />
+              <DetailField
+                label="وضعیت حساب"
+                value={humanizeEnum(item.accountStatus, ACCOUNT_STATUS_LABEL)}
+              />
+              <DetailField
+                label="تاریخ ایجاد"
+                value={formatDateTime(item.createdAt)}
+                full
+              />
+            </SectionCard>
+
+            {(item.banners?.length ?? 0) > 0 ? (
+              <section className="space-y-2.5">
+                <div className="flex items-center gap-2">
+                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background">
+                    <ImageIcon
+                      className="h-3.5 w-3.5 text-primary"
+                      aria-hidden
+                    />
+                  </div>
+                  <h3 className="text-sm font-semibold">بنرها</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                  {(item.banners ?? []).map((src) => (
+                    <a
+                      key={src}
+                      href={src}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="group overflow-hidden rounded-lg border border-border"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={src}
+                        alt=""
+                        loading="lazy"
+                        className="h-28 w-full object-cover transition group-hover:scale-[1.02]"
+                      />
+                    </a>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+          </div>
+        </ScrollArea>
+
+        {/* Fixed footer */}
+        <DialogFooter className="shrink-0 gap-2 border-t border-border px-4 py-3 sm:justify-between sm:px-6">
+          <Button
+            variant="outline"
+            className="w-full sm:w-auto"
+            onClick={onClose}
+            disabled={isBusy}
+          >
+            بستن
+          </Button>
+          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
+            {!isRejected ? (
+              <Button
+                variant="destructive"
+                className="w-full sm:w-auto"
+                disabled={isBusy}
+                onClick={() => onReject(item)}
+              >
+                <X className="me-2 h-4 w-4" aria-hidden />
+                رد درخواست
+              </Button>
+            ) : null}
+            {!isApproved ? (
+              <Button
+                className="w-full gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600/90 sm:w-auto"
+                disabled={isBusy}
+                onClick={() => onApprove(item)}
+              >
+                <Check className="me-2 h-4 w-4" aria-hidden />
+                تأیید مربی
+              </Button>
+            ) : null}
+          </div>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -472,7 +1035,6 @@ export default function AdminCoachesPage() {
 
   const searchId = useId();
   const resultCountId = useId();
-
   const updateMutation = useUpdateCoachByAdmin();
 
   const filters = useMemo(
@@ -502,10 +1064,8 @@ export default function AdminCoachesPage() {
   useDebouncedValue(searchInput, commitSearch, SEARCH_DEBOUNCE_MS);
 
   useEffect(() => {
-    if (page > totalPages) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPage(totalPages);
-    }
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
   const inFlight = updateMutation.variables;
@@ -549,9 +1109,15 @@ export default function AdminCoachesPage() {
               » تأیید شود؟
             </span>
             <span className="block rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-900 dark:text-emerald-100">
-              پس از تأیید، نقش این کاربر به «مربی» تغییر می‌کند و می‌تواند شاگرد
-              بپذیرد.
+              با تأیید، این حساب به‌عنوان مربی فعال می‌شود و به پنل مربیگری
+              دسترسی پیدا می‌کند.
             </span>
+            {!item.userId ? (
+              <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
+                این درخواست به حساب کاربری متصل نیست. پس از تأیید، ممکن است لازم
+                باشد نقش کاربر را به‌صورت دستی تنظیم کنید.
+              </span>
+            ) : null}
           </span>
         ),
         confirmLabel: "تأیید مربی",
@@ -566,7 +1132,7 @@ export default function AdminCoachesPage() {
             setConfirm(null);
             closeDetail();
           } catch {
-            /* Hook toasts */
+            /* hook toasts */
           }
         },
       });
@@ -606,7 +1172,7 @@ export default function AdminCoachesPage() {
       setRejectReason("");
       closeDetail();
     } catch {
-      /* Hook toasts; keep dialog open for retry */
+      /* keep open */
     }
   }, [rejectTarget, trimmedReason, updateMutation, closeDetail]);
 
@@ -620,14 +1186,14 @@ export default function AdminCoachesPage() {
       <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <UserCheck className="h-5 w-5" aria-hidden="true" />
+            <UserCheck className="h-5 w-5" aria-hidden />
           </div>
           <div className="flex flex-col gap-0.5">
-            <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
+            <h1 className="text-lg font-bold tracking-tight sm:text-xl">
               مدیریت مربی‌ها
             </h1>
             <p className="text-xs text-muted-foreground">
-              بررسی درخواست‌های مربیگری
+              بررسی و اقدام روی درخواست‌های مربیگری
             </p>
           </div>
         </div>
@@ -640,7 +1206,6 @@ export default function AdminCoachesPage() {
         >
           <RefreshCw
             className={cn("h-3.5 w-3.5", isFetching && "animate-spin")}
-            aria-hidden="true"
           />
           بروزرسانی
         </Button>
@@ -680,7 +1245,7 @@ export default function AdminCoachesPage() {
             </label>
             <Input
               id={searchId}
-              placeholder="جستجوی نام، ایمیل، اینستاگرام، کد ملی…"
+              placeholder="نام، ایمیل، اینستاگرام، کد ملی…"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
               onKeyDown={(e) => {
@@ -701,14 +1266,11 @@ export default function AdminCoachesPage() {
                   setSearch("");
                   setPage(1);
                 }}
-                className="absolute inset-e-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="absolute inset-e-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
                 aria-label="پاک کردن جستجو"
               >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
+                <X className="h-3.5 w-3.5" />
               </button>
-            ) : null}
-            {isFetching && !isLoading ? (
-              <Loader2 className="pointer-events-none absolute inset-e-8 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
             ) : null}
           </div>
         </div>
@@ -717,7 +1279,6 @@ export default function AdminCoachesPage() {
           id={resultCountId}
           className="text-xs text-muted-foreground"
           aria-live="polite"
-          aria-atomic="true"
         >
           {isLoading
             ? "در حال بارگذاری…"
@@ -729,7 +1290,11 @@ export default function AdminCoachesPage() {
         </p>
       </section>
 
-      <section aria-label="لیست مربی‌ها" aria-busy={isLoading || isFetching}>
+      <section
+        aria-label="لیست مربی‌ها"
+        aria-busy={isLoading || isFetching}
+        className="space-y-3"
+      >
         {isLoading ? (
           <ListSkeleton />
         ) : isError ? (
@@ -748,157 +1313,19 @@ export default function AdminCoachesPage() {
             const isApproved = status === "APPROVED";
             const isRejected = status === "REJECTED";
             const approveBusy = busy && inFlight?.payload.status === "APPROVED";
-            const displayName = item.title || item.name;
 
             return (
-              <Card
+              <CoachRowCard
                 key={`${item.userId ?? "no-user"}-${pathId}`}
-                className={cn(
-                  "mb-3 border-border/60 transition-colors duration-150",
-                  busy && "border-primary/30 bg-primary/5",
-                )}
-              >
-                <CardContent className="flex flex-col gap-4 p-4">
-                  <div className="flex items-start gap-3">
-                    <CoachAvatar src={item.avatarUrl} size={12} />
-                    <div className="min-w-0 flex-1 space-y-1.5">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="truncate text-sm font-semibold text-foreground">
-                          {displayName}
-                        </p>
-                        <StatusBadge status={item.coachStatus} />
-                        {item.role === "COACH" && !isApproved ? (
-                          <Badge
-                            variant="outline"
-                            className="gap-1 text-[10px] text-muted-foreground"
-                          >
-                            <Shield
-                              className="h-2.5 w-2.5"
-                              aria-hidden="true"
-                            />
-                            نقش: مربی
-                          </Badge>
-                        ) : null}
-                      </div>
-
-                      {item.headline ? (
-                        <p
-                          className="line-clamp-1 text-xs text-muted-foreground"
-                          title={item.headline}
-                        >
-                          {item.headline}
-                        </p>
-                      ) : null}
-
-                      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                        {item.instagram ? (
-                          <span
-                            className="inline-flex items-center gap-1"
-                            dir="ltr"
-                          >
-                            <Instagram className="h-3 w-3" aria-hidden="true" />
-                            {item.instagram}
-                          </span>
-                        ) : null}
-                        {item.experienceYears ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Calendar className="h-3 w-3" aria-hidden="true" />
-                            از {formatExperienceYear(item.experienceYears)}
-                          </span>
-                        ) : null}
-                        {item.maxClients != null ? (
-                          <span className="inline-flex items-center gap-1">
-                            <Users className="h-3 w-3" aria-hidden="true" />
-                            حداکثر {item.maxClients.toLocaleString(
-                              "fa-IR",
-                            )}{" "}
-                            شاگرد
-                          </span>
-                        ) : null}
-                        {item.cityName || item.provinceName ? (
-                          <span className="inline-flex items-center gap-1">
-                            <MapPin className="h-3 w-3" aria-hidden="true" />
-                            {[item.cityName, item.provinceName]
-                              .filter(Boolean)
-                              .join("، ")}
-                          </span>
-                        ) : null}
-                      </div>
-
-                      {item.bio ? (
-                        <p
-                          className="line-clamp-2 pt-0.5 text-xs text-foreground/80"
-                          title={item.bio}
-                        >
-                          {item.bio}
-                        </p>
-                      ) : null}
-
-                      {item.rejectionReason ? (
-                        <div className="flex items-start gap-1.5 rounded-md border border-rose-500/15 bg-rose-500/5 px-2 py-1 text-[11px] text-rose-700 dark:text-rose-400">
-                          <MessageSquareQuote
-                            className="mt-0.5 h-3 w-3 shrink-0"
-                            aria-hidden="true"
-                          />
-                          <span className="line-clamp-2 wrap-break-word">
-                            {item.rejectionReason}
-                          </span>
-                        </div>
-                      ) : null}
-
-                      <div className="flex flex-wrap gap-x-3 pt-0.5 text-[11px] text-muted-foreground">
-                        {item.email ? (
-                          <span dir="ltr">{item.email}</span>
-                        ) : null}
-                        {item.phone ? (
-                          <span dir="ltr">{item.phone}</span>
-                        ) : null}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap gap-2 sm:justify-end">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9 gap-1.5"
-                      onClick={() => openDetail(item)}
-                      aria-label={`جزئیات کامل ${displayName}`}
-                    >
-                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
-                      جزئیات
-                    </Button>
-                    <Button
-                      size="sm"
-                      className="h-9 flex-1 gap-1.5 sm:flex-none"
-                      disabled={busy || isApproved || !pathId}
-                      onClick={() => requestApprove(item)}
-                      aria-label={`تأیید درخواست ${displayName}`}
-                    >
-                      {approveBusy ? (
-                        <Loader2
-                          className="h-3.5 w-3.5 animate-spin"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                      )}
-                      {isApproved ? "تأیید شده" : "تأیید"}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="h-9 flex-1 gap-1.5 text-destructive hover:text-destructive sm:flex-none"
-                      disabled={busy || isRejected || !pathId}
-                      onClick={() => openReject(item)}
-                      aria-label={`رد درخواست ${displayName}`}
-                    >
-                      <X className="h-3.5 w-3.5" aria-hidden="true" />
-                      {isRejected ? "رد شده" : "رد"}
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
+                item={item}
+                busy={busy}
+                isApproved={isApproved}
+                isRejected={isRejected}
+                approveBusy={approveBusy}
+                onOpenDetail={() => openDetail(item)}
+                onApprove={() => requestApprove(item)}
+                onReject={() => openReject(item)}
+              />
             );
           })
         )}
@@ -909,12 +1336,6 @@ export default function AdminCoachesPage() {
           <div className="order-2 flex items-center justify-between gap-3 sm:order-1 sm:justify-start">
             <p className="text-xs text-muted-foreground">
               {total.toLocaleString("fa-IR")} مورد
-              {isFetching ? (
-                <span className="ms-1 inline-flex items-center gap-1">
-                  <Loader2 className="inline h-3 w-3 animate-spin" />
-                  در حال به‌روزرسانی…
-                </span>
-              ) : null}
             </p>
             <div className="flex items-center gap-1.5">
               <label
@@ -933,7 +1354,6 @@ export default function AdminCoachesPage() {
                 <SelectTrigger
                   id="coaches-page-size"
                   className="h-8 w-20 text-xs"
-                  aria-label="تعداد ردیف در هر صفحه"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -954,9 +1374,9 @@ export default function AdminCoachesPage() {
               disabled={page <= 1 || isFetching}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
               className="h-9 flex-1 gap-1 sm:flex-none"
-              aria-label="صفحه قبلی"
+              aria-label="صفحه قبل"
             >
-              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              <ChevronRight className="h-4 w-4" aria-hidden />
               قبلی
             </Button>
             <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
@@ -969,177 +1389,26 @@ export default function AdminCoachesPage() {
               disabled={page >= totalPages || isFetching}
               onClick={() => setPage((p) => p + 1)}
               className="h-9 flex-1 gap-1 sm:flex-none"
-              aria-label="صفحه بعدی"
+              aria-label="صفحه بعد"
             >
               بعدی
-              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+              <ChevronLeft className="h-4 w-4" aria-hidden />
             </Button>
           </div>
         </div>
       ) : null}
 
-      <Dialog
+      <CoachDetailDialog
         open={detailOpen}
-        onOpenChange={(open) => {
-          if (!open) closeDetail();
+        item={detail}
+        isBusy={updateMutation.isPending}
+        onClose={closeDetail}
+        onApprove={requestApprove}
+        onReject={(target) => {
+          closeDetail();
+          openReject(target);
         }}
-      >
-        <DialogContent
-          dir="rtl"
-          className="max-h-[90vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-lg"
-        >
-          <DialogHeader className="p-3">
-            <DialogTitle className="text-start">
-              جزئیات درخواست مربی
-            </DialogTitle>
-            <DialogDescription className="text-start">
-              اطلاعات کامل درخواست برای بررسی و اقدام.
-            </DialogDescription>
-          </DialogHeader>
-
-          {detail ? (
-            <div className="space-y-4">
-              <div className="flex items-center gap-3">
-                <CoachAvatar src={detail.avatarUrl} size={14} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold text-foreground">
-                    {detail.title || detail.name}
-                  </p>
-                  <div className="mt-1">
-                    <StatusBadge status={detail.coachStatus} />
-                  </div>
-                </div>
-              </div>
-
-              <Separator />
-
-              <div className="space-y-2.5">
-                <InfoRow
-                  label="نام نمایشی"
-                  value={detail.title || detail.name}
-                />
-                <InfoRow label="تیتر" value={detail.headline} />
-                <InfoRow label="Slug" value={detail.slug} dir="ltr" />
-                <InfoRow label="بیو" value={detail.bio} />
-                <InfoRow
-                  label="سال شروع"
-                  value={formatExperienceYear(detail.experienceYears)}
-                />
-                <InfoRow
-                  label="اینستاگرام"
-                  value={detail.instagram}
-                  dir="ltr"
-                />
-                <InfoRow
-                  label="حداکثر شاگرد"
-                  value={
-                    detail.maxClients != null
-                      ? detail.maxClients.toLocaleString("fa-IR")
-                      : null
-                  }
-                />
-                <InfoRow
-                  label="پذیرش شاگرد"
-                  value={
-                    detail.isAcceptingClients == null
-                      ? null
-                      : detail.isAcceptingClients
-                        ? "بله"
-                        : "خیر"
-                  }
-                />
-                <InfoRow
-                  label="کمیسیون"
-                  value={
-                    detail.commissionRate != null
-                      ? `${detail.commissionRate.toLocaleString("fa-IR")}٪`
-                      : null
-                  }
-                />
-                <InfoRow label="کد ملی" value={detail.nationalId} dir="ltr" />
-                <InfoRow
-                  label="شهر / استان"
-                  value={
-                    [detail.cityName, detail.provinceName]
-                      .filter(Boolean)
-                      .join("، ") || null
-                  }
-                />
-                <InfoRow label="ایمیل" value={detail.email} dir="ltr" />
-                <InfoRow label="موبایل" value={detail.phone} dir="ltr" />
-                <InfoRow label="نقش کاربر" value={detail.role} dir="ltr" />
-                <InfoRow
-                  label="وضعیت حساب"
-                  value={detail.accountStatus}
-                  dir="ltr"
-                />
-                <InfoRow label="User ID" value={detail.userId} dir="ltr" />
-                <InfoRow label="Coach ID" value={detail.coachId} dir="ltr" />
-                {detail.rejectionReason ? (
-                  <InfoRow label="دلیل رد" value={detail.rejectionReason} />
-                ) : null}
-              </div>
-
-              {(detail.banners?.length ?? 0) > 0 ? (
-                <>
-                  <Separator />
-                  <div className="space-y-2">
-                    <p className="text-sm text-muted-foreground">بنرها</p>
-                    <div className="grid grid-cols-2 gap-2">
-                      {(detail.banners ?? []).map((src) => (
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img
-                          key={src}
-                          src={src}
-                          alt=""
-                          loading="lazy"
-                          className="h-24 w-full rounded-md border object-cover"
-                        />
-                      ))}
-                    </div>
-                  </div>
-                </>
-              ) : null}
-
-              <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-                <Button
-                  variant="outline"
-                  className="w-full sm:w-auto"
-                  onClick={closeDetail}
-                  disabled={updateMutation.isPending}
-                >
-                  بستن
-                </Button>
-                {normalizeStatus(detail.coachStatus) !== "REJECTED" ? (
-                  <Button
-                    variant="destructive"
-                    className="w-full sm:w-auto"
-                    onClick={() => {
-                      const target = detail;
-                      closeDetail();
-                      openReject(target);
-                    }}
-                    disabled={updateMutation.isPending}
-                  >
-                    <X className="me-2 h-4 w-4" aria-hidden="true" />
-                    رد درخواست
-                  </Button>
-                ) : null}
-                {normalizeStatus(detail.coachStatus) !== "APPROVED" ? (
-                  <Button
-                    className="w-full gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600/90 sm:w-auto"
-                    onClick={() => requestApprove(detail)}
-                    disabled={updateMutation.isPending}
-                  >
-                    <Check className="me-2 h-4 w-4" aria-hidden="true" />
-                    تأیید مربی
-                  </Button>
-                ) : null}
-              </DialogFooter>
-            </div>
-          ) : null}
-        </DialogContent>
-      </Dialog>
+      />
 
       <Dialog
         open={rejectOpen}
@@ -1151,33 +1420,32 @@ export default function AdminCoachesPage() {
           dir="rtl"
           className="max-w-[calc(100vw-2rem)] sm:max-w-md"
         >
-          <DialogHeader>
+          <DialogHeader className="text-start">
             <DialogTitle className="text-start">رد درخواست مربی</DialogTitle>
             <DialogDescription className="text-start">
               {rejectTarget?.title || rejectTarget?.name
                 ? `درخواست «${rejectTarget.title || rejectTarget.name}» رد شود؟`
                 : "درخواست رد شود؟"}{" "}
-              دلیل رد برای کاربر ذخیره می‌شود.
+              دلیل رد برای کاربر ذخیره و نمایش داده می‌شود.
             </DialogDescription>
           </DialogHeader>
 
           <div className="space-y-2">
             <Label
               htmlFor="coach-reject-reason"
-              className="text-xs font-medium text-muted-foreground"
+              className="text-xs text-muted-foreground"
             >
               دلیل رد <span className="text-destructive">*</span>
             </Label>
             <Textarea
               id="coach-reject-reason"
               rows={4}
-              placeholder="مثلاً: مدارک مربیگری ناقص است..."
+              placeholder="مثلاً: مدارک مربیگری ناقص است…"
               value={rejectReason}
               onChange={(e) => setRejectReason(e.target.value)}
               maxLength={500}
               className="resize-none"
               autoFocus
-              aria-invalid={rejectReason.length > 0 && !trimmedReason}
             />
             <div className="flex items-center justify-between text-xs text-muted-foreground">
               <span>حداکثر ۵۰۰ کاراکتر</span>
@@ -1187,7 +1455,7 @@ export default function AdminCoachesPage() {
             </div>
           </div>
 
-          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
             <Button
               variant="outline"
               className="w-full sm:w-auto"
@@ -1203,9 +1471,9 @@ export default function AdminCoachesPage() {
               onClick={() => void confirmReject()}
             >
               {updateMutation.isPending ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />
               ) : (
-                <X className="me-2 h-4 w-4" />
+                <X className="me-2 h-4 w-4" aria-hidden />
               )}
               تأیید رد
             </Button>

@@ -74,6 +74,15 @@ export function resolvePostAuthPath(
     return `/role-pending?type=${type}`;
   }
 
+  if (
+    (role === "coach" || role === "seller" || role === "store") &&
+    status &&
+    status !== "approved"
+  ) {
+    const type = role === "store" ? "seller" : role;
+    return `/role-pending?type=${type}`;
+  }
+
   // Mid role-flow (survives tab close)
   const intent = getRoleFlowIntent();
   if (intent === "coach-apply") return "/role/coach-apply";
@@ -86,9 +95,7 @@ export function resolvePostAuthPath(
     user.onboardingCompleted !== true && user.onboardingStatus !== "completed";
 
   if (isTrainee && needsOnboarding) {
-    // هنوز role انتخاب نکرده → اول role-selection
-    if (!role || role === "user") return "/role-selection";
-    return "/onboarding";
+    return "/dashboard";
   }
 
   return "/dashboard";
