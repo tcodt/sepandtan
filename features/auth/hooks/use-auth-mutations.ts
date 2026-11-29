@@ -23,6 +23,7 @@ import {
 } from "@/features/onboarding/utils";
 import { clearRoleFlowIntent } from "@/lib/auth/resolve-post-auth-path";
 import { PROFILE_QUERY_KEY } from "./use-auth";
+import { clearOnboardingPathCommit } from "@/lib/dashboard/role-path";
 
 function blockIfInactive(status: string | undefined | null): string | null {
   if (status === "SUSPENDED") return "حساب شما معلق است و امکان ورود ندارید.";
@@ -115,7 +116,7 @@ export function useRegisterMutation() {
       if (profile) queryClient.setQueryData(PROFILE_QUERY_KEY, profile);
       toast.success("ثبت‌نام موفق");
 
-      // تازه‌ثبت‌نام → معمولاً /role-selection
+      // تازه‌ثبت‌نام → onboarding یا dashboard (مطابق دیاگرام — بدون role-selection)
       router.replace(getPostRegisterRedirect(user));
     },
     onError: (error) => {
@@ -134,6 +135,7 @@ export function useLogoutMutation() {
     onSettled: () => {
       logout();
       clearRoleFlowIntent();
+      clearOnboardingPathCommit();
       queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
       router.replace("/login");
     },

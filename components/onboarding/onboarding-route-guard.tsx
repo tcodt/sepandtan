@@ -16,11 +16,15 @@ export function OnboardingRouteGuard({
   useEffect(() => {
     if (!user) return;
     const href = getRoleMismatchRedirect(user, "/onboarding");
-    if (href) router.replace(href);
+    // به dashboard برنگردان مگر mismatch واقعی نقش
+    if (href && !href.startsWith("/dashboard")) {
+      router.replace(href);
+    }
   }, [user, router]);
 
   if (user && user.role !== "trainee") return null;
   if (user?.professionalRoleLock === "seller") return null;
+  if (user?.professionalRoleLock === "coach") return null;
 
   return <>{children}</>;
 }

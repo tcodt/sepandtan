@@ -9,21 +9,21 @@ import { ProfileHeader } from "./profile-header";
 import { ProfileForm } from "./profile-form";
 import { AccountSubscriptionSection } from "./account-subscription-section";
 import { AccountSummaryCards } from "./account-summary-cards";
-import { BecomeCoachCard } from "./become-coach-card";
 import { CoachAccountSection } from "./coach-account-section";
 import { AddressesSection } from "./addresses-section";
+import { ProfessionalUpgradeSection } from "./professional-upgrade-section";
 import { useUserStore } from "@/lib/store/user-store";
 import {
   getAccountPageLinks,
   type NavContext,
   type ResolvedNavItem,
 } from "@/features/auth/nav-config";
-import { getHomePathForRole } from "@/features/onboarding/utils";
+import {
+  getHomePathForRole,
+  needsOnboarding,
+} from "@/features/onboarding/utils";
 import { cn } from "@/lib/utils";
-
-/* -------------------------------------------------------------------------- */
-/* Role helpers                                                               */
-/* -------------------------------------------------------------------------- */
+import { AccountOnboardingCta } from "./account-onboarding-cta";
 
 function roleLabel(role: string | undefined): string {
   switch (role) {
@@ -34,7 +34,7 @@ function roleLabel(role: string | undefined): string {
     case "coach":
       return "مربی";
     case "trainee":
-      return "ورزشکار";
+      return "کاربر";
     default:
       return "کاربر";
   }
@@ -54,10 +54,6 @@ function backMeta(role: string | undefined): { href: string; label: string } {
             : "داشبورد",
   };
 }
-
-/* -------------------------------------------------------------------------- */
-/* Quick links from nav-config                                                */
-/* -------------------------------------------------------------------------- */
 
 function AccountQuickLinks({
   items,
@@ -107,10 +103,6 @@ function AccountQuickLinks({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Screen                                                                     */
-/* -------------------------------------------------------------------------- */
-
 export function AccountScreen() {
   const user = useUserStore((s) => s.user);
   const isAuthenticated = useUserStore((s) => s.isAuthenticated);
@@ -118,17 +110,13 @@ export function AccountScreen() {
   const isCoach = user?.role === "coach";
   const isSeller = user?.role === "seller";
   const isAdmin = user?.role === "admin";
-  const isTrainee = user?.role === "trainee";
+  const isUser = user?.role === "trainee"; // USER در backend
 
   const ctx: NavContext = {
     user,
     isAuthenticated: Boolean(isAuthenticated && user),
   };
 
-  /**
-   * لینک‌های صفحه حساب از nav-config
-   * dashboard و settings را از گرید حذف می‌کنیم (در هدر هستند)
-   */
   const quickLinks = getAccountPageLinks(ctx).filter(
     (item) => item.id !== "dashboard" && item.id !== "settings",
   );
@@ -169,7 +157,7 @@ export function AccountScreen() {
           </Button>
         </div>
 
-        {/* Profile card */}
+        {/* Profile */}
         <div className="rounded-2xl border border-border/50 bg-linear-to-br from-primary/5 via-background/30 to-transparent p-4 backdrop-blur-sm sm:p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Badge variant="secondary" className="rounded-full text-[11px]">
@@ -195,28 +183,27 @@ export function AccountScreen() {
           <ProfileHeader />
         </div>
 
-        {/* Role-specific blocks */}
+        {/* Onboarding — فقط USER ناقص */}
+        {user && isUser && needsOnboarding(user) && (
+          <AccountOnboardingCta user={user} />
+        )}
+
         {isCoach && <CoachAccountSection />}
 
-        {isTrainee && (
+        {isUser && (
           <>
             <AccountSummaryCards />
             <AccountSubscriptionSection />
           </>
         )}
 
-        {/* Dynamic quick links — trainee / seller / coach / admin */}
         <AccountQuickLinks items={quickLinks} />
 
-        {/* Become coach — فقط trainee بدون قفل seller */}
-        {isTrainee && user?.professionalRoleLock !== "seller" && (
-          <BecomeCoachCard />
-        )}
+        {/* ارتقا COACH / STORE — اختیاری */}
+        {user && !isAdmin && <ProfessionalUpgradeSection user={user} />}
 
-        {/* Addresses — از API؛ ادمین معمولاً نیاز ندارد */}
         {!isAdmin && <AddressesSection />}
 
-        {/* Profile edit */}
         <div className="rounded-2xl border border-border/50 bg-card/80 p-4 backdrop-blur-sm dark:bg-card/60 sm:p-6">
           <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground sm:text-base">
             <Shield className="size-4 text-primary" />

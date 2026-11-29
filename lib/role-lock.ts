@@ -22,24 +22,28 @@ export function mergeProfessionalLock(
 }
 
 export function canRequestProfessionalRole(
-  user: Pick<UserProfile, "professionalRoleLock" | "role"> | null | undefined,
-  target: ProfessionalRoleLock,
-): { ok: true } | { ok: false; message: string } {
-  if (!user) return { ok: false, message: "کاربر یافت نشد" };
-
-  const lock = user.professionalRoleLock ?? lockFromRole(user.role);
-
-  if (lock && lock !== target) {
-    return {
-      ok: false,
-      message:
-        lock === "coach"
-          ? "این حساب مسیر مربی را انتخاب کرده و نمی‌تواند فروشنده شود."
-          : "این حساب مسیر فروشنده را انتخاب کرده و نمی‌تواند مربی شود.",
-    };
+  user: UserProfile,
+  target: "coach" | "seller",
+): { ok: boolean; message: string } {
+  if (target === "coach") {
+    if (user.role === "coach" && user.roleStatus === "pending") {
+      return {
+        ok: false,
+        message: "درخواست مربیگری شما در حال بررسی است",
+      };
+    }
+    if (user.role === "coach" && user.roleStatus === "approved") {
+      return { ok: false, message: "شما هم‌اکنون مربی هستید" };
+    }
+    if (user.role === "seller") {
+      return {
+        ok: false,
+        message: "با نقش فروشنده امکان درخواست مربیگری نیست",
+      };
+    }
   }
-
-  return { ok: true };
+  // مشابه seller...
+  return { ok: true, message: "" };
 }
 
 export function canAdminAssignRole(

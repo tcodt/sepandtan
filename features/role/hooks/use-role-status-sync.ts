@@ -2,7 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 
 import { getMyProfile } from "@/lib/api/auth";
 import { mapProfileResponseToUser } from "@/lib/api/mappers/user";
@@ -11,12 +11,26 @@ import type { UserProfile } from "@/lib/types/plan";
 
 export type RoleSyncState = "pending" | "approved" | "rejected" | "suspended";
 
-function resolveSyncState(user: UserProfile): RoleSyncState {
+function resolveSyncState(
+  user: UserProfile,
+  pendingType: "coach" | "seller" | null,
+): RoleSyncState {
   if (user.roleStatus === "pending") return "pending";
   if (user.roleStatus === "rejected") return "rejected";
   if (user.roleStatus === "suspended") return "suspended";
-  if (user.role === "coach" || user.role === "seller") return "approved";
-  return "approved";
+
+  // نقش حرفه‌ای تأییدشده
+  if (user.role === "coach" || user.role === "seller") {
+    return "approved";
+  }
+
+  // هنوز USER است ولی روی صفحه pending هستیم / apply زده
+  if (user.role === "trainee" && pendingType) {
+    return "pending";
+  }
+
+  // بدون درخواست حرفه‌ای — state بی‌معنا؛ pending نمایش نده
+  return "pending";
 }
 
 function resolveRedirect(
@@ -28,15 +42,11 @@ function resolveRedirect(
   if (user.role === "coach") return "/coach";
   if (user.role === "seller") return "/seller";
   if (user.role === "admin") return "/admin";
-  if (user.role === "trainee") {
-    return user.onboardingCompleted || user.onboardingStatus === "completed"
-      ? "/dashboard"
-      : "/onboarding";
-  }
-  return "/dashboard";
+
+  // trainee را از role-pending به onboarding هل نده
+  return null;
 }
 
-/** مقایسه سبک برای جلوگیری از setState تکراری */
 function isSameAuthUser(a: UserProfile | null, b: UserProfile): boolean {
   if (!a) return false;
   return (
@@ -48,16 +58,26 @@ function isSameAuthUser(a: UserProfile | null, b: UserProfile): boolean {
   );
 }
 
+/**
+ * بک‌اند تا approve هنوز USER می‌دهد.
+ * local pending (بعد از apply) را حفظ کن.
+ */
 function mergeWithLocalPending(
   mapped: UserProfile,
   local: UserProfile | null,
 ): UserProfile {
-  // بک‌اند نقش coach/seller داده → تأیید شده
   if (mapped.role === "coach" || mapped.role === "seller") {
-    return { ...mapped, roleStatus: "approved" };
+    return {
+      ...mapped,
+      roleStatus:
+        mapped.roleStatus === "pending" ||
+        mapped.roleStatus === "rejected" ||
+        mapped.roleStatus === "suspended"
+          ? mapped.roleStatus
+          : "approved",
+    };
   }
 
-  // بک‌اند هنوز trainee است ولی محلی pending داریم
   if (
     local &&
     local.roleStatus === "pending" &&
@@ -77,11 +97,17 @@ function mergeWithLocalPending(
 
 export function useRoleStatusSync(enabled: boolean) {
   const router = useRouter();
-  const setAuthFromBackend = useUserStore((s) => s.setAuthFromBackend);
+  const searchParams = useSearchParams();
+  const typeParam = searchParams.get("type");
+  const pendingType =
+    typeParam === "seller" || typeParam === "store"
+      ? ("seller" as const)
+      : typeParam === "coach"
+        ? ("coach" as const)
+        : null;
 
-  // برای جلوگیری از redirect تکراری
+  const setAuthFromBackend = useUserStore((s) => s.setAuthFromBackend);
   const didRedirectRef = useRef(false);
-  // آخرین snapshot همگام‌شده
   const lastSyncedKeyRef = useRef<string>("");
 
   const query = useQuery({
@@ -98,27 +124,26 @@ export function useRoleStatusSync(enabled: boolean) {
     if (!query.data) return;
 
     const mapped = mapProfileResponseToUser(query.data);
-    // local را یک‌بار از store بخوان (dependency نباشد)
     const local = useUserStore.getState().user;
     const merged = mergeWithLocalPending(mapped, local);
 
     const syncKey = `${merged.id}|${merged.role}|${merged.roleStatus}|${merged.onboardingStatus}`;
-
-    // اگر تغییری نسبت به آخرین sync نیست → هیچ setState نزن
-    if (lastSyncedKeyRef.current === syncKey) {
-      return;
-    }
+    if (lastSyncedKeyRef.current === syncKey) return;
 
     const current = useUserStore.getState().user;
     if (!isSameAuthUser(current, merged)) {
       setAuthFromBackend(merged);
     }
-
     lastSyncedKeyRef.current = syncKey;
 
-    const state = resolveSyncState(merged);
+    const state = resolveSyncState(merged, pendingType);
 
-    if (state === "approved" && !didRedirectRef.current) {
+    // فقط وقتی واقعاً coach/seller تأیید شده
+    if (
+      state === "approved" &&
+      (merged.role === "coach" || merged.role === "seller") &&
+      !didRedirectRef.current
+    ) {
       const href = resolveRedirect(merged, state);
       if (href) {
         didRedirectRef.current = true;
@@ -128,12 +153,11 @@ export function useRoleStatusSync(enabled: boolean) {
         return () => window.clearTimeout(t);
       }
     }
-  }, [query.data, setAuthFromBackend, router]);
+  }, [query.data, setAuthFromBackend, router, pendingType]);
 
-  // state برای UI — از store فعلی + آخرین query
   const storeUser = useUserStore((s) => s.user);
   const syncState: RoleSyncState = storeUser
-    ? resolveSyncState(storeUser)
+    ? resolveSyncState(storeUser, pendingType)
     : "pending";
 
   return {

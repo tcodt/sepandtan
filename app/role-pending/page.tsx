@@ -284,7 +284,9 @@ export default function RolePendingPage() {
   const reduceMotion = useReducedMotion();
 
   const { isLoading, isAuthenticated } = useRequireAuth({
+    requireOnboarding: false,
     blockPending: false,
+    onlyTrainee: false,
   });
 
   const { isChecking, syncState, user, refetch } = useRoleStatusSync(

@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { motion, Variants } from "framer-motion";
+import { motion, type Variants } from "framer-motion";
+
 import { DashboardHeader } from "./dashboard-header";
 import { StatsCards } from "./stats-cards";
 import { QuickActions } from "./quick-actions";
@@ -16,14 +17,16 @@ import { ActivePlanCard } from "./active-plan-card";
 import { ActiveWorkoutPlanCard } from "./active-workout-plan-card";
 import { DailyStatusBar } from "./daily-status-bar";
 import { useSeedStartWeight } from "@/hooks/use-seed-start-weight";
+import { useUserStore } from "@/lib/store/user-store";
+import { needsOnboarding } from "@/features/onboarding/utils";
+import { OnboardingCtaCard } from "./onboarding-cta-card";
 
-// بارگذاری lazy برای چارت‌ها با حالت‌های بارگذاری بهتر
 const WeightChart = dynamic(
   () => import("./weight-chart").then((m) => m.WeightChart),
   {
     ssr: false,
     loading: () => (
-      <div className="h-72 rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 animate-pulse shadow-sm" />
+      <div className="h-72 animate-pulse rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 shadow-sm" />
     ),
   },
 );
@@ -33,7 +36,7 @@ const WorkoutChart = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 animate-pulse shadow-sm" />
+      <div className="h-64 animate-pulse rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 shadow-sm" />
     ),
   },
 );
@@ -43,20 +46,16 @@ const CaloriesChart = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="h-64 rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 animate-pulse shadow-sm" />
+      <div className="h-64 animate-pulse rounded-2xl border border-border/50 bg-linear-to-br from-card/50 to-card/30 shadow-sm" />
     ),
   },
 );
 
-// انیمیشن‌های ورود با تایپ‌گذاری صحیح
 const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: {
-      staggerChildren: 0.1,
-      delayChildren: 0.1,
-    },
+    transition: { staggerChildren: 0.1, delayChildren: 0.1 },
   },
 };
 
@@ -65,18 +64,17 @@ const itemVariants: Variants = {
   visible: {
     opacity: 1,
     y: 0,
-    transition: {
-      type: "spring" as const,
-      stiffness: 300,
-      damping: 24,
-    },
+    transition: { type: "spring", stiffness: 300, damping: 24 },
   },
 };
 
 export function DashboardShell() {
+  const user = useUserStore((s) => s.user);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isMounted, setIsMounted] = useState(false);
   const logs = useDashboardLogs(refreshKey);
+  const showOnboardingCta =
+    isMounted && !!user && user.role === "trainee" && needsOnboarding(user);
 
   useSeedStartWeight(() => setRefreshKey((k) => k + 1));
 
@@ -87,38 +85,41 @@ export function DashboardShell() {
 
   const onDataChanged = () => setRefreshKey((k) => k + 1);
 
-  // نمایش اسکلت در حین بارگذاری برای جلوگیری از خطای هیدریشن
   if (!isMounted) {
     return (
       <div className="min-h-screen bg-background">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-8">
-          <div className="h-12 w-48 bg-muted/30 rounded-lg animate-pulse" />
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-            {[...Array(4)].map((_, i) => (
+        <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
+          <div className="h-12 w-48 animate-pulse rounded-lg bg-muted/30" />
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            {[...Array(3)].map((_, i) => (
               <div
                 key={i}
-                className="h-32 rounded-2xl bg-muted/30 animate-pulse"
+                className="h-40 animate-pulse rounded-2xl bg-muted/30"
               />
             ))}
-          </div>
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-            <div className="lg:col-span-2 h-64 bg-muted/30 rounded-2xl animate-pulse" />
-            <div className="space-y-4">
-              <div className="h-32 bg-muted/30 rounded-2xl animate-pulse" />
-              <div className="h-32 bg-muted/30 rounded-2xl animate-pulse" />
-            </div>
           </div>
         </div>
       </div>
     );
   }
 
+  if (showOnboardingCta) {
+    return (
+      <div dir="rtl" className="min-h-screen bg-background">
+        <DashboardHeader />
+        <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+          <OnboardingCtaCard />
+        </main>
+      </div>
+    );
+  }
+
+  // ——— داشبورد کامل trainee ———
   return (
     <div className="min-h-screen bg-muted">
       <DashboardHeader />
 
-      <main className="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-8 space-y-6 sm:space-y-8">
-        {/* نوار وضعیت روزانه */}
+      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8">
         <motion.div
           initial={{ opacity: 0, y: -10 }}
           animate={{ opacity: 1, y: 0 }}
@@ -130,7 +131,6 @@ export function DashboardShell() {
           />
         </motion.div>
 
-        {/* کارت‌های آمار */}
         <motion.div
           variants={containerVariants}
           initial="hidden"
@@ -143,19 +143,15 @@ export function DashboardShell() {
           />
         </motion.div>
 
-        {/* اقدامات سریع */}
         <motion.div variants={itemVariants} initial="hidden" animate="visible">
           <QuickActions />
         </motion.div>
 
-        {/* برنامه فعال / Empty State — بالای Today Workout و Nutrition */}
-        {/* برنامه تمرینی فعال */}
         <motion.div variants={itemVariants} initial="hidden" animate="visible">
           <ActiveWorkoutPlanCard />
         </motion.div>
 
-        {/* بخش اصلی - تمرین امروز و اهداف */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
           <motion.div
             className="lg:col-span-2"
             variants={itemVariants}
@@ -174,7 +170,6 @@ export function DashboardShell() {
             <motion.div variants={itemVariants}>
               <GoalProgress weights={logs.weights} isLoading={logs.isLoading} />
             </motion.div>
-            {/* کارت اشتراک (جدا از برنامه تمرینی) */}
             <motion.div variants={itemVariants}>
               <ActivePlanCard />
             </motion.div>
@@ -184,8 +179,7 @@ export function DashboardShell() {
           </motion.div>
         </div>
 
-        {/* بخش چارت‌ها */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-3">
           <motion.div
             className="lg:col-span-2"
             variants={itemVariants}
@@ -194,7 +188,6 @@ export function DashboardShell() {
           >
             <WeightChart weights={logs.weights} isLoading={logs.isLoading} />
           </motion.div>
-
           <motion.div
             variants={itemVariants}
             initial="hidden"
@@ -204,8 +197,7 @@ export function DashboardShell() {
           </motion.div>
         </div>
 
-        {/* بخش پایین - فعالیت‌ها و تغذیه */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
           <motion.div
             variants={itemVariants}
             initial="hidden"
@@ -218,7 +210,6 @@ export function DashboardShell() {
               />
             </div>
           </motion.div>
-
           <motion.div
             variants={itemVariants}
             initial="hidden"
@@ -228,7 +219,6 @@ export function DashboardShell() {
               <NutritionSummary />
             </div>
           </motion.div>
-
           <motion.div
             variants={itemVariants}
             initial="hidden"

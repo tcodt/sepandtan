@@ -1,6 +1,7 @@
 "use client";
 
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
 import {
@@ -16,6 +17,7 @@ import { PROFILE_QUERY_KEY } from "@/features/auth/hooks/use-auth";
 
 export function useRequestCoachRole() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const user = useUserStore((s) => s.user);
 
   return useMutation({
@@ -25,12 +27,12 @@ export function useRequestCoachRole() {
 
       const result = await requestCoachRole(userId, payload);
 
-      // بعد از ایجاد coach — best-effort
+      // best-effort — ممکن است تا APPROVED نقش Coach نباشد
       if (payload.specialtyIds?.length) {
         try {
           await attachCoachSpecialties(payload.specialtyIds);
         } catch {
-          // PENDING ممکن است PATCH را نپذیرد؛ عناوین در bio هستند
+          /* ignore */
         }
       }
 
@@ -38,8 +40,20 @@ export function useRequestCoachRole() {
     },
     onSuccess: async () => {
       clearRoleFlowIntent();
-      toast.success("درخواست مربیگری ثبت شد");
+
+      const current = useUserStore.getState().user;
+      if (current) {
+        useUserStore.getState().setAuthFromBackend({
+          ...current,
+          role: "coach",
+          roles: ["coach"],
+          roleStatus: "pending",
+        });
+      }
+
+      toast.success("درخواست مربیگری ثبت شد و در صف بررسی است");
       await queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+      router.replace("/role-pending?type=coach");
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, "ثبت درخواست مربیگری ناموفق بود"));
@@ -49,6 +63,7 @@ export function useRequestCoachRole() {
 
 export function useRequestStoreRole() {
   const queryClient = useQueryClient();
+  const router = useRouter();
   const user = useUserStore((s) => s.user);
 
   return useMutation({
@@ -59,8 +74,20 @@ export function useRequestStoreRole() {
     },
     onSuccess: async () => {
       clearRoleFlowIntent();
-      toast.success("درخواست فروشندگی ثبت شد");
+
+      const current = useUserStore.getState().user;
+      if (current) {
+        useUserStore.getState().setAuthFromBackend({
+          ...current,
+          role: "seller",
+          roles: ["seller"],
+          roleStatus: "pending",
+        });
+      }
+
+      toast.success("درخواست فروشندگی ثبت شد و در صف بررسی است");
       await queryClient.invalidateQueries({ queryKey: PROFILE_QUERY_KEY });
+      router.replace("/role-pending?type=seller");
     },
     onError: (error) => {
       toast.error(getErrorMessage(error, "ثبت درخواست فروشندگی ناموفق بود"));
