@@ -762,7 +762,7 @@ function CoachDetailDialog({
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
       <DialogContent
         dir="rtl"
-        className="flex max-h-[92dvh] max-w-[calc(100vw-1.25rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
+        className="flex max-h-[92dvh] w-full max-w-[calc(100vw-1.25rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
       >
         {/* Fixed header */}
         <DialogHeader className="shrink-0 space-y-3 border-b border-border px-4 py-4 text-start sm:px-6">

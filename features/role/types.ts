@@ -1,16 +1,9 @@
 export type ProvinceItem = { id: string; name: string };
 export type CityItem = { id: string; name: string; provinceId: string };
 
-export type SpecialtySelectorItem = {
-  id: string;
-  title: string;
-  slug: string;
-};
-
-/** فیلدهای مجاز کاربر برای POST /user/coach */
+/** فقط فیلدهای CreateCoachDto */
 export type CreateCoachPayload = {
-  title?: string;
-  /** می‌تواند فارسی باشد — مطابق نمونه swagger */
+  title: string;
   slug?: string;
   headline?: string;
   bio?: string;
@@ -24,7 +17,6 @@ export type CreateCoachPayload = {
   addressId?: string;
   banner?: string[];
   commissionRate?: number;
-  specialtyIds?: string[];
 };
 
 export type CreateStorePayload = {
@@ -38,8 +30,8 @@ export type CreateStorePayload = {
 };
 
 export type RoleRequestResult = {
-  success?: boolean;
   id?: string;
   status?: string;
+  userId?: string;
   [key: string]: unknown;
 };

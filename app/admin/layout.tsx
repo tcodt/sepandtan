@@ -84,6 +84,7 @@ const navItems = [
   { href: "/admin/reviews", label: "نظرات", icon: MessageSquare },
   { href: "/admin/user-plans", label: "برنامه‌های کاربران", icon: FileText },
   { href: "/admin/subscriptions", label: "اشتراک کاربران", icon: CreditCard },
+  { href: "/admin/attribute-definitions", label: "تعریف ویژگی‌ها", icon: Tags },
   { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
   { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
   { href: "/admin/wallet", label: "کیف پول", icon: Wallet },

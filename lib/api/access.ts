@@ -89,3 +89,13 @@ export async function activatePlanAccess(
   );
   return getPlanAccessById(id);
 }
+
+/**
+ * @deprecated — plans-screen legacy
+ * فقط برای جلوگیری از crash build تا UI روی user-plan کامل شود
+ */
+export async function ensureAccessForCurrentPlan(
+  userId: string,
+): Promise<PlanAccess | null> {
+  return getActivePlanAccess(userId);
+}

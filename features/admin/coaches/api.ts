@@ -68,9 +68,15 @@ function resolveUserId(
   coachNested: Record<string, unknown>,
   userNested: Record<string, unknown>,
 ): string | null {
+  const nestedUser =
+    (coachNested.user as Record<string, unknown> | undefined) ??
+    (r.user as Record<string, unknown> | undefined);
+
   const candidates: unknown[] = [
     userNested.id,
     userNested.userId,
+    nestedUser?.id,
+    nestedUser?.userId,
     r.userId,
     r.user_id,
     r.ownerId,
@@ -117,15 +123,25 @@ function mapItem(raw: unknown): AdminCoachItem | null {
     r.title || r.slug || r.headline ? r : undefined,
   );
 
+  const nestedUserFromCoach = pickNested(
+    coachNested.user as Record<string, unknown>,
+  );
+
   const userNested = pickNested(
     r.user as Record<string, unknown>,
     r.owner as Record<string, unknown>,
+    nestedUserFromCoach,
   );
 
   const userId = resolveUserId(r, coachNested, userNested);
 
   const coachId =
-    asString(coachNested.id) || asString(r.coachId) || asString(r.id) || null;
+    asString(coachNested.id) ||
+    asString(r.coachId) ||
+    (asString(r.title) || asString(r.slug) || asString(r.headline)
+      ? asString(r.id)
+      : null) ||
+    null;
 
   if (!coachId && !userId) return null;
 
@@ -166,7 +182,7 @@ function mapItem(raw: unknown): AdminCoachItem | null {
 
   return {
     id,
-    coachId: id,
+    coachId: coachId || id,
     userId,
 
     name,
