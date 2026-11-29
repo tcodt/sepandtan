@@ -183,3 +183,49 @@ export async function assignPlanToClient(
     assignedAt: new Date().toISOString(),
   });
 }
+
+/** aliases / stubs تا panel coach روی API واقعی user-plan سوار شود */
+
+export async function updateCoachPlanDraft(
+  id: string,
+  data: Partial<Plan>,
+): Promise<Plan> {
+  return updateCoachPlan(id, data);
+}
+
+export async function deleteCoachPlan(id: string): Promise<void> {
+  await delay();
+  const idx = db.plans.findIndex((p) => p.id === id);
+  if (idx < 0) throw new Error(`برنامه پیدا نشد: ${id}`);
+  db.plans.splice(idx, 1);
+}
+
+/** فعال‌سازی برنامه برای شاگرد — فعلاً assign محلی */
+export async function activateCoachPlanForUser(
+  planId: string,
+  userId: string,
+): Promise<Plan> {
+  return assignPlanToClient(planId, userId);
+}
+
+export type ClientProgressSummary = {
+  clientId: string;
+  workoutCount: number;
+  nutritionCount: number;
+  lastWeight: number | null;
+  lastActivityAt: string | null;
+};
+
+/** تا /log/coach/* وصل شود — خروجی خالی امن */
+export async function getClientProgressSummary(
+  clientId: string,
+): Promise<ClientProgressSummary> {
+  await delay();
+  return {
+    clientId,
+    workoutCount: 0,
+    nutritionCount: 0,
+    lastWeight: null,
+    lastActivityAt: null,
+  };
+}

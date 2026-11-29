@@ -21,7 +21,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { getCoachPlans, activateCoachPlanForUser } from "@/lib/api/coach-plans";
-import { db } from "@/lib/api/db";
 import { toast } from "sonner";
 import type { Plan } from "@/lib/types/plan";
 import { cn } from "@/lib/utils";
@@ -76,6 +75,7 @@ export function AssignPlanSheet({
 
   useEffect(() => {
     if (!open) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSelectedId(null);
       setConfirmOpen(false);
       setSubmitting(false);
@@ -85,23 +85,21 @@ export function AssignPlanSheet({
     async function load() {
       setLoading(true);
       try {
-        const coach = db.coaches.find((c) => c.userId === coachUserId);
-        if (!coach) {
-          setPlans([]);
-          return;
-        }
-
-        const all = await getCoachPlans(coach.id, "published");
-        setPlans(all);
+        // بدون db.coaches — coachUserId همان شناسه مربی در store/session است
+        const all = await getCoachPlans(coachUserId);
+        setPlans(
+          all.filter((p) => p.status === "published" || p.status === "active"),
+        );
       } catch (err) {
         console.error(err);
         toast.error("خطا در بارگذاری برنامه‌ها");
+        setPlans([]);
       } finally {
         setLoading(false);
       }
     }
 
-    load();
+    void load();
   }, [open, coachUserId]);
 
   const handleConfirmActivate = async () => {
@@ -110,11 +108,9 @@ export function AssignPlanSheet({
 
     try {
       await activateCoachPlanForUser(selectedId, clientId);
-
       toast.success("برنامه فعال شد", {
-        description: "هنرجو از این لحظه برنامه جدید را در داشبورد می‌بیند.",
+        description: "هنرجو از این لحظه برنامه را در داشبورد می‌بیند.",
       });
-
       setConfirmOpen(false);
       onSuccess?.();
       onClose();
@@ -138,15 +134,15 @@ export function AssignPlanSheet({
         <SheetContent
           side={isDesktop ? "right" : "bottom"}
           className={cn(
-            "bg-muted border-white/10 p-4 md:p-8 overflow-y-auto",
+            "overflow-y-auto border-white/10 bg-muted p-4 md:p-8",
             "h-[75vh] rounded-t-3xl",
             "md:h-full md:w-120 md:max-w-full md:rounded-none md:rounded-l-3xl",
           )}
         >
-          <SheetHeader className="text-right space-y-1.5">
+          <SheetHeader className="space-y-1.5 text-right">
             <SheetTitle>اختصاص برنامه به هنرجو</SheetTitle>
             <SheetDescription>
-              یک برنامه منتشرشده انتخاب کن. بعد از تأیید، برنامه فعلی هنرجو
+              یک برنامه منتشرشده انتخاب کنید. پس از تأیید، برنامه فعلی هنرجو
               آرشیو و این برنامه فعال می‌شود.
             </SheetDescription>
           </SheetHeader>
@@ -157,23 +153,21 @@ export function AssignPlanSheet({
                 {[1, 2, 3].map((i) => (
                   <div
                     key={i}
-                    className="h-20 rounded-xl bg-white/5 animate-pulse"
+                    className="h-20 animate-pulse rounded-xl bg-white/5"
                   />
                 ))}
               </div>
             ) : plans.length === 0 ? (
-              <div className="text-center py-12 space-y-2">
+              <div className="space-y-2 py-12 text-center">
                 <p className="text-sm font-medium text-foreground">
-                  برنامه منتشرشده‌ای نداری
+                  برنامه منتشرشده‌ای ندارید
                 </p>
-                <p className="text-xs text-muted-foreground leading-relaxed">
-                  اول از بخش برنامه‌ها یک برنامه بساز و منتشر کن،
-                  <br />
-                  بعد اینجا می‌تونی به هنرجو اختصاص بدی.
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  ابتدا از بخش برنامه‌ها یک برنامه بسازید و منتشر کنید.
                 </p>
               </div>
             ) : (
-              <div className="space-y-2 max-h-[45vh] md:max-h-[60vh] overflow-y-auto pr-0.5">
+              <div className="max-h-[45vh] space-y-2 overflow-y-auto md:max-h-[60vh]">
                 {plans.map((plan) => {
                   const active = selectedId === plan.id;
                   return (
@@ -182,7 +176,7 @@ export function AssignPlanSheet({
                       type="button"
                       onClick={() => setSelectedId(plan.id)}
                       className={cn(
-                        "w-full text-right px-4 py-3.5 rounded-xl border transition-colors",
+                        "w-full rounded-xl border px-4 py-3.5 text-right transition-colors",
                         active
                           ? "border-primary bg-primary/10"
                           : "border-white/10 bg-white/5 hover:bg-white/8",
@@ -190,7 +184,7 @@ export function AssignPlanSheet({
                     >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0 flex-1 space-y-1">
-                          <p className="font-medium text-sm truncate">
+                          <p className="truncate text-sm font-medium">
                             {plan.title}
                           </p>
                           <p className="text-xs text-muted-foreground">
@@ -210,9 +204,9 @@ export function AssignPlanSheet({
                             {formatPrice(plan.priceToman)}
                           </p>
                         </div>
-                        {active && (
-                          <CheckCircle2 className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-                        )}
+                        {active ? (
+                          <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
+                        ) : null}
                       </div>
                     </button>
                   );
@@ -220,8 +214,8 @@ export function AssignPlanSheet({
               </div>
             )}
 
-            {selectedPlan && (
-              <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 space-y-1.5">
+            {selectedPlan ? (
+              <div className="space-y-1.5 rounded-xl border border-primary/20 bg-primary/5 px-4 py-3">
                 <p className="text-xs text-muted-foreground">
                   برنامه انتخاب‌شده
                 </p>
@@ -230,27 +224,21 @@ export function AssignPlanSheet({
                   <Badge variant="secondary" className="text-[10px]">
                     {formatDuration(selectedPlan)}
                   </Badge>
-                  {selectedPlan.level && (
+                  {selectedPlan.level ? (
                     <Badge variant="secondary" className="text-[10px]">
                       {LEVEL_FA[selectedPlan.level]}
                     </Badge>
-                  )}
-                  <Badge
-                    variant="outline"
-                    className="text-[10px] border-emerald-500/30 text-emerald-600"
-                  >
-                    {formatPrice(selectedPlan.priceToman)}
-                  </Badge>
+                  ) : null}
                 </div>
               </div>
-            )}
+            ) : null}
 
             <Button
-              className="w-full h-11 font-semibold"
+              className="h-11 w-full font-semibold"
               disabled={!selectedId || submitting || loading}
               onClick={() => setConfirmOpen(true)}
             >
-              {selectedId ? "ادامه و تأیید فعال‌سازی" : "یک برنامه انتخاب کن"}
+              {selectedId ? "ادامه و تأیید فعال‌سازی" : "یک برنامه انتخاب کنید"}
             </Button>
           </div>
         </SheetContent>
@@ -258,28 +246,22 @@ export function AssignPlanSheet({
 
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
         <AlertDialogContent className="max-w-sm rounded-2xl">
-          <AlertDialogHeader className="text-right space-y-2">
+          <AlertDialogHeader className="space-y-2 text-right">
             <AlertDialogTitle>فعال‌سازی برنامه؟</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="text-sm text-muted-foreground space-y-2 text-right">
+              <div className="space-y-2 text-right text-sm text-muted-foreground">
                 <p>
                   برنامه فعلی هنرجو (اگر داشته باشد) آرشیو می‌شود و این برنامه
-                  به‌عنوان برنامه فعال ست می‌شود.
+                  فعال می‌شود.
                 </p>
-                {selectedPlan && (
-                  <div className="rounded-lg bg-muted/60 px-3 py-2.5 space-y-1 text-foreground">
-                    <p className="font-medium text-sm">{selectedPlan.title}</p>
+                {selectedPlan ? (
+                  <div className="space-y-1 rounded-lg bg-muted/60 px-3 py-2.5 text-foreground">
+                    <p className="text-sm font-medium">{selectedPlan.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {formatDuration(selectedPlan)}
-                      {selectedPlan.level
-                        ? ` • ${LEVEL_FA[selectedPlan.level]}`
-                        : ""}
-                    </p>
-                    <p className="text-xs font-semibold text-emerald-600">
-                      {formatPrice(selectedPlan.priceToman)}
                     </p>
                   </div>
-                )}
+                ) : null}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -295,8 +277,8 @@ export function AssignPlanSheet({
             >
               {submitting ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  در حال فعال‌سازی...
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  در حال فعال‌سازی…
                 </>
               ) : (
                 "بله، فعال کن"

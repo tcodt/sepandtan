@@ -25,10 +25,6 @@ import { getPlanById } from "@/lib/api/plans";
 
 type Props = {
   className?: string;
-  /**
-   * When true, shows the inline refresh button above the tabs
-   * (useful if the parent page has no header action).
-   */
   showRefresh?: boolean;
 };
 
@@ -91,18 +87,15 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
 
     (async () => {
       try {
-        const plan = await getPlanById(currentPlanId);
-        if (cancelled) return;
-        await ensureAccessForCurrentPlan({
-          userId,
-          planId: plan.id,
-          planTitle: plan.title,
-          planSource: plan.source,
-          durationDays: 30,
-        });
+        // ensureAccessForCurrentPlan(userId) — یک آرگومان
+        await ensureAccessForCurrentPlan(userId);
         if (!cancelled) await refetch();
       } catch {
-        // ignore
+        try {
+          await getPlanById(currentPlanId);
+        } catch {
+          /* ignore legacy */
+        }
       }
     })();
 
@@ -111,12 +104,12 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
     };
   }, [userId, currentPlanId, isLoading, isEmpty, refetch]);
 
-  // Graceful tab fallback if the current tab empties out after an action
   useEffect(() => {
     if (loading || error || isEmpty) return;
     if (list.length === 0 && tab !== "all") {
       const fallback: PlansTab | null =
         counts.active > 0 ? "active" : counts.all > 0 ? "all" : null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       if (fallback && fallback !== tab) setTab(fallback);
     }
   }, [loading, error, isEmpty, list.length, tab, counts]);
@@ -134,8 +127,11 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
     if (!userId) return;
     setActivatingId(access.id);
     try {
-      const updated = await activatePlanAccess(access.id, userId);
-      updateProfile({ currentPlanId: updated.planId });
+      // activatePlanAccess فقط id می‌گیرد
+      const updated = await activatePlanAccess(access.id);
+      if (updated?.planId) {
+        updateProfile({ currentPlanId: updated.planId });
+      }
       toast.success("برنامه با موفقیت فعال شد");
       await Promise.all([refetch(), refetchActive()]);
     } catch (e) {
@@ -161,8 +157,10 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
     if (!userId || !switchTarget) return;
     setIsSwitching(true);
     try {
-      const updated = await activatePlanAccess(switchTarget.id, userId);
-      updateProfile({ currentPlanId: updated.planId });
+      const updated = await activatePlanAccess(switchTarget.id);
+      if (updated?.planId) {
+        updateProfile({ currentPlanId: updated.planId });
+      }
       toast.success("برنامه فعال تغییر کرد");
       setSwitchTarget(null);
       await Promise.all([refetch(), refetchActive()]);
@@ -175,14 +173,13 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
 
   return (
     <div className={cn("space-y-5", className)}>
-      {/* Optional inline refresh (only if parent has no header action) */}
-      {showRefresh && (
+      {showRefresh ? (
         <div className="flex justify-end">
           <Button
             size="sm"
             variant="ghost"
             className="gap-1.5 text-muted-foreground hover:text-foreground"
-            onClick={handleRefresh}
+            onClick={() => void handleRefresh()}
             disabled={isRefreshing || loading}
             aria-label="به‌روزرسانی"
           >
@@ -192,71 +189,63 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
             به‌روزرسانی
           </Button>
         </div>
-      )}
+      ) : null}
 
-      {/* Active highlight */}
-      {activeAccess && !activeLoading && (
+      {activeAccess && !activeLoading ? (
         <section aria-label="برنامه فعال">
           <ActivePlanCard />
         </section>
-      )}
+      ) : null}
 
-      {/* Tabs */}
       <PlansTabs value={tab} onChange={setTab} counts={counts} />
 
-      {/* Error */}
-      {!loading && error && (
+      {!loading && error ? (
         <div
           role="alert"
           className="flex flex-col items-center gap-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-center"
         >
           <AlertCircle className="size-5 text-destructive" />
           <p className="text-sm text-destructive">{error}</p>
-          <Button size="sm" variant="outline" onClick={() => refetch()}>
+          <Button size="sm" variant="outline" onClick={() => void refetch()}>
             تلاش مجدد
           </Button>
         </div>
-      )}
+      ) : null}
 
-      {/* Loading skeletons */}
-      {loading && (
+      {loading ? (
         <div
           className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
           aria-busy="true"
-          aria-live="polite"
         >
           {Array.from({ length: 4 }).map((_, i) => (
             <PlanAccessCardSkeleton key={i} />
           ))}
         </div>
-      )}
+      ) : null}
 
-      {/* Global empty */}
-      {!loading && !error && isEmpty && <PlansEmptyState />}
+      {!loading && !error && isEmpty ? <PlansEmptyState /> : null}
 
-      {/* Tab-specific empty */}
-      {!loading && !error && !isEmpty && list.length === 0 && (
+      {!loading && !error && !isEmpty && list.length === 0 ? (
         <PlansEmptyState
           title={
             tab === "expired"
-              ? "برنامه منقضی‌شده‌ای نداری"
+              ? "برنامه منقضی‌شده‌ای ندارید"
               : tab === "active"
-                ? "برنامه فعالی نداری"
+                ? "برنامه فعالی ندارید"
                 : "موردی یافت نشد"
           }
           description={
             tab === "active"
-              ? "برای شروع، یک برنامه انتخاب کن یا منتظر فعال‌سازی بمان."
+              ? "برای شروع، یک برنامه انتخاب کنید یا منتظر فعال‌سازی بمانید."
               : tab === "expired"
-                ? "برنامه‌های منقضی‌شده‌ات اینجا نمایش داده می‌شوند."
+                ? "برنامه‌های منقضی‌شده اینجا نمایش داده می‌شوند."
                 : "در این بخش چیزی برای نمایش نیست."
           }
           showCta={tab !== "expired"}
         />
-      )}
+      ) : null}
 
-      {/* List */}
-      {!loading && !error && list.length > 0 && (
+      {!loading && !error && list.length > 0 ? (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {list.map((access) => (
             <PlanAccessCard
@@ -268,7 +257,7 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
             />
           ))}
         </div>
-      )}
+      ) : null}
 
       <ConfirmSwitchSheet
         open={!!switchTarget}
@@ -277,7 +266,7 @@ export function PlansScreen({ className, showRefresh = false }: Props) {
         }}
         currentAccess={activeAccess}
         nextAccess={switchTarget}
-        onConfirm={confirmSwitch}
+        onConfirm={() => void confirmSwitch()}
         isLoading={isSwitching}
       />
     </div>

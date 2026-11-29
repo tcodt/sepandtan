@@ -74,11 +74,11 @@ import {
   yearToExperienceIso,
 } from "@/features/role/api";
 import { canRequestProfessionalRole } from "@/lib/role-lock";
-import { cn } from "@/lib/utils";
 import {
   setRoleFlowIntent,
   clearRoleFlowIntent,
 } from "@/lib/auth/resolve-post-auth-path";
+import { cn } from "@/lib/utils";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -136,6 +136,11 @@ function normalizeInstagram(raw: string | undefined): string {
   const m = v.match(/instagram\.com\/([A-Za-z0-9_.]+)/i);
   if (m?.[1]) return m[1];
   return v.replace(/^@+/, "").replace(/[^A-Za-z0-9_.]/g, "");
+}
+
+function buildSlug(title: string, headline: string): string {
+  const base = (title.trim() || headline.trim() || "مربی").replace(/\s+/g, "-");
+  return base.replace(/-+/g, "-").replace(/^-|-$/g, "").slice(0, 80);
 }
 
 const requiredIntString = (label: string, min: number, max: number) =>
@@ -246,20 +251,9 @@ function SuccessState({ name, onBack }: { name: string; onBack: () => void }) {
               درخواست شما ثبت شد
             </h2>
             <p className="max-w-sm text-sm text-muted-foreground">
-              درخواست «{name}» در صف بررسی قرار گرفت. معمولاً کمتر از ۲۴ ساعت
-              طول می‌کشد تا وضعیت آن مشخص شود.
+              درخواست «{name}» با موفقیت ثبت شد. تیم بررسی، اطلاعات شما را
+              مطالعه و نتیجه را از طریق اعلان‌ها اعلام می‌کند.
             </p>
-          </div>
-          <div className="w-full space-y-2 rounded-lg border border-border bg-muted/30 p-3 text-start">
-            <p className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-              <Info className="h-3.5 w-3.5" aria-hidden="true" />
-              مرحله بعدی چیست؟
-            </p>
-            <ol className="ms-5 list-decimal space-y-1 text-xs text-muted-foreground">
-              <li>تیم بررسی، اطلاعات شما را مطالعه می‌کند.</li>
-              <li>نتیجه از طریق اعلان‌ها و ایمیل به شما اطلاع داده می‌شود.</li>
-              <li>در صورت تأیید، پنل مربی برای شما فعال می‌شود.</li>
-            </ol>
           </div>
           <div className="flex w-full flex-col gap-2 pt-2 sm:flex-row">
             <Button
@@ -286,22 +280,34 @@ function SuccessState({ name, onBack }: { name: string; onBack: () => void }) {
 function SectionTitle({
   icon: Icon,
   children,
-  hint,
 }: {
   icon: React.ComponentType<{ className?: string }>;
   children: React.ReactNode;
-  hint?: string;
 }) {
   return (
-    <div className="flex items-center justify-between gap-2">
-      <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-        <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        {children}
-      </p>
-      {hint ? (
-        <span className="text-[10px] text-muted-foreground">{hint}</span>
-      ) : null}
-    </div>
+    <p className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+      <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+      {children}
+    </p>
+  );
+}
+
+function FieldError({
+  id,
+  children,
+}: {
+  id: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <p
+      id={id}
+      className="text-xs text-destructive"
+      role="alert"
+      aria-live="polite"
+    >
+      {children}
+    </p>
   );
 }
 
@@ -319,17 +325,22 @@ function CoachApplyContent() {
 
   const coachMutation = useRequestCoachRole();
   const [submitted, setSubmitted] = useState(false);
-
-  // ✅ Discard-changes dialog state (replaces window.confirm)
   const [discardOpen, setDiscardOpen] = useState(false);
 
   const titleId = useId();
+  const titleErrorId = useId();
   const headlineId = useId();
+  const headlineErrorId = useId();
   const bioId = useId();
+  const bioErrorId = useId();
   const experienceId = useId();
+  const experienceErrorId = useId();
   const instagramId = useId();
+  const instagramErrorId = useId();
   const nationalIdId = useId();
+  const nationalIdErrorId = useId();
   const maxClientsId = useId();
+  const maxClientsErrorId = useId();
   const provinceSelectId = useId();
   const citySelectId = useId();
 
@@ -362,11 +373,10 @@ function CoachApplyContent() {
       router.replace("/coach");
       return;
     }
-    if (user.role === "coach" && user.roleStatus === "pending") {
-      router.replace("/role-pending?type=coach");
-      return;
-    }
-    if (user.role === "coach" && user.roleStatus === "suspended") {
+    if (
+      user.role === "coach" &&
+      (user.roleStatus === "pending" || user.roleStatus === "suspended")
+    ) {
       router.replace("/role-pending?type=coach");
       return;
     }
@@ -411,10 +421,7 @@ function CoachApplyContent() {
     control: form.control,
     name: "experienceStartYear",
   });
-  const provinceValue = useWatch({
-    control: form.control,
-    name: "provinceId",
-  });
+  const provinceValue = useWatch({ control: form.control, name: "provinceId" });
   const cityValue = useWatch({ control: form.control, name: "cityId" });
   const isAcceptingClientsValue = useWatch({
     control: form.control,
@@ -438,12 +445,16 @@ function CoachApplyContent() {
 
   /* ------------------------------ Navigation ------------------------------ */
 
-  /** Unconditional: actually navigate. Only call when it's safe to lose data. */
+  /** Unconditional navigate. Only call when it's safe to lose data. */
   const goBack = useCallback(() => {
     clearRoleFlowIntent();
     const from = searchParams.get("from");
     if (from === "dashboard") {
       router.push("/dashboard");
+      return;
+    }
+    if (from === "role-selection") {
+      router.push("/role-selection");
       return;
     }
     router.push("/account");
@@ -458,57 +469,62 @@ function CoachApplyContent() {
     goBack();
   }, [isDirty, goBack]);
 
+  /* ------------------------------ Handlers ------------------------------ */
+
   const onProvinceChange = useCallback(
     (next: string) => {
       form.setValue("provinceId", next, {
         shouldValidate: true,
         shouldDirty: true,
       });
-      form.setValue("cityId", "", { shouldValidate: true, shouldDirty: true });
+      form.setValue("cityId", "", {
+        shouldValidate: true,
+        shouldDirty: true,
+      });
     },
     [form],
   );
 
   const onSubmit = form.handleSubmit(
     (data) => {
-      const instagram = normalizeInstagram(data.instagram);
-      const gregorianYear = normalizeStartYear(data.experienceStartYear);
-      const experienceYears = yearToExperienceIso(gregorianYear);
+      const title = data.title.trim();
+      const headline = data.headline.trim();
 
       coachMutation.mutate(
         {
-          title: data.title.trim(),
-          headline: data.headline.trim(),
+          title,
+          slug: buildSlug(title, headline),
+          headline,
           bio: data.bio.trim(),
-          experienceYears,
-          instagram: instagram || undefined,
+          experienceYears: yearToExperienceIso(
+            normalizeStartYear(data.experienceStartYear),
+          ),
+          instagram: normalizeInstagram(data.instagram) || undefined,
           maxClients: data.maxClients,
           isAcceptingClients: data.isAcceptingClients,
           nationalId: data.nationalId || undefined,
           provinceId: data.provinceId || undefined,
           cityId: data.cityId || undefined,
         },
-        {
-          onSuccess: () => setSubmitted(true),
-        },
+        { onSuccess: () => setSubmitted(true) },
       );
     },
     (errors) => {
       const first = Object.keys(errors)[0];
       if (!first) return;
       const id = fieldDomId[first];
-      if (!id) return;
-      document
-        .getElementById(id)
-        ?.scrollIntoView({ behavior: "smooth", block: "center" });
-      (document.getElementById(id) as HTMLInputElement | null)?.focus?.();
+      if (id) {
+        const el = document.getElementById(id);
+        el?.scrollIntoView({ behavior: "smooth", block: "center" });
+        (el as HTMLInputElement | null)?.focus?.();
+      }
       toast.error("لطفاً فیلدهای الزامی را تکمیل کنید");
     },
   );
 
-  if (isLoading || !isAuthenticated) {
-    return <PageLoadingState />;
-  }
+  /* ------------------------------ Guards ------------------------------ */
+
+  if (isLoading || !isAuthenticated) return <PageLoadingState />;
 
   if (submitted) {
     return (
@@ -578,20 +594,22 @@ function CoachApplyContent() {
                 <Input
                   id={titleId}
                   className="h-11"
-                  autoComplete="name"
                   placeholder="مثلاً بدنسازی رویایی"
-                  {...form.register("title")}
                   aria-invalid={!!form.formState.errors.title}
+                  aria-describedby={
+                    form.formState.errors.title ? titleErrorId : undefined
+                  }
+                  {...form.register("title")}
                 />
                 {form.formState.errors.title && (
-                  <p className="text-xs text-destructive" role="alert">
+                  <FieldError id={titleErrorId}>
                     {form.formState.errors.title.message}
-                  </p>
+                  </FieldError>
                 )}
               </div>
 
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-2">
                   <Label
                     htmlFor={headlineId}
                     className="flex items-center gap-1.5"
@@ -609,6 +627,7 @@ function CoachApplyContent() {
                         ? "text-destructive"
                         : "text-muted-foreground",
                     )}
+                    aria-live="polite"
                   >
                     {headlineLength.toLocaleString("fa-IR")} /{" "}
                     {HEADLINE_MAX.toLocaleString("fa-IR")}
@@ -618,13 +637,16 @@ function CoachApplyContent() {
                   id={headlineId}
                   className="h-11"
                   placeholder="مثلاً مربی بدنسازی و تغذیه"
-                  {...form.register("headline")}
                   aria-invalid={!!form.formState.errors.headline}
+                  aria-describedby={
+                    form.formState.errors.headline ? headlineErrorId : undefined
+                  }
+                  {...form.register("headline")}
                 />
                 {form.formState.errors.headline && (
-                  <p className="text-xs text-destructive" role="alert">
+                  <FieldError id={headlineErrorId}>
                     {form.formState.errors.headline.message}
-                  </p>
+                  </FieldError>
                 )}
               </div>
             </section>
@@ -637,27 +659,32 @@ function CoachApplyContent() {
                   <Label htmlFor={experienceId}>سال شروع فعالیت</Label>
                   <Input
                     id={experienceId}
-                    type="text"
                     inputMode="numeric"
                     className="h-11 tabular-nums"
                     placeholder="مثلاً ۱۳۹۸"
-                    {...form.register("experienceStartYear")}
                     aria-invalid={!!form.formState.errors.experienceStartYear}
+                    aria-describedby={
+                      form.formState.errors.experienceStartYear
+                        ? experienceErrorId
+                        : undefined
+                    }
+                    {...form.register("experienceStartYear")}
                   />
                   {form.formState.errors.experienceStartYear && (
-                    <p className="text-xs text-destructive" role="alert">
+                    <FieldError id={experienceErrorId}>
                       {form.formState.errors.experienceStartYear.message}
-                    </p>
+                    </FieldError>
                   )}
-                  {derivedYears !== null && (
-                    <p
-                      className="text-[10px] text-muted-foreground"
-                      role="status"
-                      aria-live="polite"
-                    >
-                      حدود {derivedYears.toLocaleString("fa-IR")} سال سابقه
-                    </p>
-                  )}
+                  {derivedYears !== null &&
+                    !form.formState.errors.experienceStartYear && (
+                      <p
+                        className="text-[10px] text-muted-foreground"
+                        role="status"
+                        aria-live="polite"
+                      >
+                        حدود {derivedYears.toLocaleString("fa-IR")} سال سابقه
+                      </p>
+                    )}
                 </div>
 
                 <div className="space-y-2">
@@ -669,20 +696,24 @@ function CoachApplyContent() {
                       className="h-3.5 w-3.5 text-muted-foreground"
                       aria-hidden="true"
                     />
-                    ظرفیت شاگرد
+                    حداکثر شاگرد
                   </Label>
                   <Input
                     id={maxClientsId}
-                    type="text"
                     inputMode="numeric"
                     className="h-11 tabular-nums"
-                    {...form.register("maxClients")}
                     aria-invalid={!!form.formState.errors.maxClients}
+                    aria-describedby={
+                      form.formState.errors.maxClients
+                        ? maxClientsErrorId
+                        : undefined
+                    }
+                    {...form.register("maxClients")}
                   />
                   {form.formState.errors.maxClients && (
-                    <p className="text-xs text-destructive" role="alert">
+                    <FieldError id={maxClientsErrorId}>
                       {form.formState.errors.maxClients.message}
-                    </p>
+                    </FieldError>
                   )}
                 </div>
               </div>
@@ -690,13 +721,13 @@ function CoachApplyContent() {
 
             {/* Bio */}
             <section className="space-y-2">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <Label htmlFor={bioId} className="flex items-center gap-1.5">
                   <MessageSquare
                     className="h-3.5 w-3.5 text-muted-foreground"
                     aria-hidden="true"
                   />
-                  بیو
+                  معرفی
                 </Label>
                 <span
                   className={cn(
@@ -705,6 +736,7 @@ function CoachApplyContent() {
                       ? "text-destructive"
                       : "text-muted-foreground",
                   )}
+                  aria-live="polite"
                 >
                   {bioLength.toLocaleString("fa-IR")} /{" "}
                   {BIO_MAX.toLocaleString("fa-IR")}
@@ -715,13 +747,16 @@ function CoachApplyContent() {
                 rows={4}
                 className="resize-none"
                 placeholder="درباره خودتان، سبک مربیگری و رویکردتان با شاگردها بنویسید…"
-                {...form.register("bio")}
                 aria-invalid={!!form.formState.errors.bio}
+                aria-describedby={
+                  form.formState.errors.bio ? bioErrorId : undefined
+                }
+                {...form.register("bio")}
               />
               {form.formState.errors.bio && (
-                <p className="text-xs text-destructive" role="alert">
+                <FieldError id={bioErrorId}>
                   {form.formState.errors.bio.message}
-                </p>
+                </FieldError>
               )}
             </section>
 
@@ -742,6 +777,7 @@ function CoachApplyContent() {
                   <span
                     dir="ltr"
                     className="select-none pe-1 text-sm text-muted-foreground"
+                    aria-hidden="true"
                   >
                     @
                   </span>
@@ -751,14 +787,19 @@ function CoachApplyContent() {
                     dir="ltr"
                     className="h-full flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground"
                     placeholder="coach_ali"
-                    {...form.register("instagram")}
                     aria-invalid={!!form.formState.errors.instagram}
+                    aria-describedby={
+                      form.formState.errors.instagram
+                        ? instagramErrorId
+                        : undefined
+                    }
+                    {...form.register("instagram")}
                   />
                 </div>
                 {form.formState.errors.instagram && (
-                  <p className="text-xs text-destructive" role="alert">
+                  <FieldError id={instagramErrorId}>
                     {form.formState.errors.instagram.message}
-                  </p>
+                  </FieldError>
                 )}
               </div>
 
@@ -775,27 +816,34 @@ function CoachApplyContent() {
                 </Label>
                 <Input
                   id={nationalIdId}
-                  type="text"
                   inputMode="numeric"
                   maxLength={10}
                   className="h-11 font-mono tabular-nums"
                   placeholder="۱۰ رقم"
-                  {...form.register("nationalId")}
                   aria-invalid={!!form.formState.errors.nationalId}
+                  aria-describedby={
+                    form.formState.errors.nationalId
+                      ? nationalIdErrorId
+                      : undefined
+                  }
+                  {...form.register("nationalId")}
                 />
                 {form.formState.errors.nationalId && (
-                  <p className="text-xs text-destructive" role="alert">
+                  <FieldError id={nationalIdErrorId}>
                     {form.formState.errors.nationalId.message}
-                  </p>
+                  </FieldError>
                 )}
               </div>
             </section>
 
             {/* Location */}
             <section className="space-y-3">
-              <SectionTitle icon={MapPin} hint="اختیاری">
-                موقعیت
-              </SectionTitle>
+              <div className="flex items-center justify-between gap-2">
+                <SectionTitle icon={MapPin}>موقعیت</SectionTitle>
+                <span className="text-[10px] text-muted-foreground">
+                  اختیاری
+                </span>
+              </div>
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="space-y-2">
                   <Label
@@ -811,7 +859,7 @@ function CoachApplyContent() {
                   <Select
                     value={provinceValue || undefined}
                     onValueChange={onProvinceChange}
-                    disabled={provincesQuery.isLoading}
+                    disabled={provincesQuery.isLoading || pending}
                   >
                     <SelectTrigger
                       id={provinceSelectId}
@@ -826,6 +874,12 @@ function CoachApplyContent() {
                       />
                     </SelectTrigger>
                     <SelectContent dir="rtl">
+                      {provinceList.length === 0 &&
+                        !provincesQuery.isLoading && (
+                          <div className="px-3 py-2 text-xs text-muted-foreground">
+                            استانی یافت نشد
+                          </div>
+                        )}
                       {provinceList.map((p) => (
                         <SelectItem key={p.id} value={p.id}>
                           {p.name}
@@ -854,7 +908,12 @@ function CoachApplyContent() {
                         shouldDirty: true,
                       })
                     }
-                    disabled={!provinceValue || citiesQuery.isLoading}
+                    disabled={
+                      !provinceValue ||
+                      citiesQuery.isLoading ||
+                      citiesQuery.isFetching ||
+                      pending
+                    }
                   >
                     <SelectTrigger id={citySelectId} className="h-11 w-full">
                       <SelectValue
@@ -868,6 +927,13 @@ function CoachApplyContent() {
                       />
                     </SelectTrigger>
                     <SelectContent dir="rtl">
+                      {cityList.length === 0 &&
+                        !citiesQuery.isLoading &&
+                        provinceValue && (
+                          <div className="px-3 py-2 text-xs text-muted-foreground">
+                            شهری یافت نشد
+                          </div>
+                        )}
                       {cityList.map((c) => (
                         <SelectItem key={c.id} value={c.id}>
                           {c.name}
@@ -883,7 +949,7 @@ function CoachApplyContent() {
             <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-muted/20 px-3 py-2.5">
               <div className="min-w-0">
                 <Label
-                  htmlFor="coach-isAcceptingClients"
+                  htmlFor="coach-accept"
                   className="cursor-pointer text-sm"
                 >
                   پذیرش شاگرد جدید
@@ -893,7 +959,7 @@ function CoachApplyContent() {
                 </p>
               </div>
               <Switch
-                id="coach-isAcceptingClients"
+                id="coach-accept"
                 checked={!!isAcceptingClientsValue}
                 onCheckedChange={(v) =>
                   form.setValue("isAcceptingClients", v, { shouldDirty: true })
@@ -915,13 +981,13 @@ function CoachApplyContent() {
             </div>
 
             {/* Desktop actions */}
-            <div className="hidden flex-col-reverse gap-2 pt-1 sm:flex sm:flex-row">
+            <div className="hidden gap-2 sm:flex">
               <Button
                 type="button"
                 variant="outline"
-                className="h-11 w-full sm:w-auto"
-                onClick={requestBack}
+                className="h-11"
                 disabled={pending}
+                onClick={requestBack}
               >
                 <X className="me-1.5 h-4 w-4" aria-hidden="true" />
                 انصراف
@@ -929,7 +995,7 @@ function CoachApplyContent() {
               <Button
                 type="submit"
                 form="coach-apply-form"
-                className="h-11 w-full flex-1 gap-2"
+                className="h-11 flex-1 gap-2"
                 disabled={pending}
               >
                 {pending ? (
@@ -951,15 +1017,15 @@ function CoachApplyContent() {
           </form>
         </CardContent>
 
-        {/* Mobile sticky footer */}
+        {/* Mobile sticky footer — HTML form association, not dupe submit */}
         <div className="fixed inset-x-0 bottom-0 z-20 border-t border-border bg-background/95 p-3 backdrop-blur supports-backdrop-filter:bg-background/80 sm:hidden">
           <div className="mx-auto flex max-w-xl gap-2">
             <Button
               type="button"
               variant="outline"
-              className="h-11 shrink-0"
-              onClick={requestBack}
+              className="h-11"
               disabled={pending}
+              onClick={requestBack}
             >
               انصراف
             </Button>
@@ -988,7 +1054,7 @@ function CoachApplyContent() {
         </div>
       </Card>
 
-      {/* ------------------------------ Discard dialog ------------------------------ */}
+      {/* Discard-changes dialog */}
       <AlertDialog
         open={discardOpen}
         onOpenChange={(o) => {
