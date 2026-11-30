@@ -2,7 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { ConfigService } from '@nestjs/config';
 import pagination from '../../common/utils/pagination.js';
-import { CreateAchievementDto, UpdateAchievementDto } from './dto/coach.dto.js';
+import { CreateAchievementDto, SearchAchievementDto, UpdateAchievementDto } from './dto/coach.dto.js';
 import { QueryDefaultDto } from '../../common/dtos/query.defualt.dto.js';
 
 @Injectable()
@@ -17,19 +17,41 @@ export class AchievementService {
         if (!getCoach) throw new NotFoundException('مربی یافت نشد')
         const found = await this.prisma.coachAchievement.findFirst({
             where: { id, ...(getCoach && { coachId: getCoach.id }) },
-        });        
+        });
         if (!found) throw new NotFoundException('اطلاعات یافت نشد');
         return found
     }
 
     async updateAchievement(id: string, dto: UpdateAchievementDto, userId: string) {
-        console.log(id,userId);
-        
+        console.log(id, userId);
+
         await this.checkMe(id, userId);
         const data: any = { ...dto };
         if (dto.year) data.year = new Date(dto.year);
         await this.prisma.coachAchievement.update({ where: { id }, data });
         return { success: true };
+    }
+
+    async getAllAchievementAdmin(query: SearchAchievementDto) {
+        const { coachId, isVerified, limit, order, page = 1 } = query
+        const limitPage = Number(limit) || Number(this.configService.get('limit.coach'))
+        const where = {
+            ...(isVerified && isVerified !== undefined && { isVerified }),
+            ...(coachId && { coachId }),
+        }
+        const skip = (Number(page) - 1) * limitPage;
+        const [data, count] = await Promise.all([
+            this.prisma.coachAchievement.findMany({
+                where,
+                skip, take: limitPage,
+                orderBy: { createdAt: order }
+            }),
+            this.prisma.coachAchievement.count({ where })
+        ])
+        return {
+            achievement: data,
+            pagination: pagination(count, page, limitPage)
+        }
     }
 
     async changeVerify(id: string) {
@@ -58,14 +80,14 @@ export class AchievementService {
                 description: dto.description,
                 documentUrl: dto.documentUrl,
                 year: new Date(dto.year),
-                sortOrder:dto.sortOrder,
+                sortOrder: dto.sortOrder,
             },
         });
         return { success: true };
     }
 
     async getMyAchievement(userId: string, query: QueryDefaultDto) {
-        const { limit, page = 1, order } = query
+        const { limit, page = 1 } = query
         const gatCoach = await this.prisma.coach.findUnique({ where: { userId }, select: { id: true } })
         if (!gatCoach) throw new NotFoundException('مربی یافت نشد')
         const limitPage = Number(limit) || Number(this.configService.get('limit.coach'))

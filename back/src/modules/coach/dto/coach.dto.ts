@@ -546,6 +546,22 @@ export class CreateAchievementDto {
 }
 export class UpdateAchievementDto extends PartialType(CreateAchievementDto) { }
 
+export class SearchAchievementDto extends QueryDefaultDto {
+    @ApiPropertyOptional({
+        description: 'وضعیت دستاورد',
+        example: false,
+        default: false,
+    })
+    @IsOptional()
+    @Transform(({ value }) => value === 'true' || value === true)
+    @IsBoolean()
+    isVerified?: boolean;
+
+    @IsOptional()
+    @ApiProperty({ description: 'آیدی مربی', example: '', required: false })
+    @IsUUID('4', { message: 'آیدی مربی باید UUID باشد' })
+    coachId?: string;
+}
 
 //////// Availability ///////
 export class CreateAvailabilityDto {

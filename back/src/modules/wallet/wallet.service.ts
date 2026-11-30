@@ -255,7 +255,7 @@ export class WalletService {
 
   async createMyWallet(userId: string, role: RolePerson) {
     if (role === 'SUPERADMIN') {
-      
+
       await this.prisma.wallet.create({
         data: {
           isPlatform: role === 'SUPERADMIN'
@@ -306,7 +306,13 @@ export class WalletService {
         take: limitPage,
         orderBy: { createdAt: order || 'desc' },
         include: {
-          user: { select: { lastName: true, firstName: true, username: true, phone: true, store: { select: { name: true, phone: true } } } },
+          user: {
+            select: {
+              username: true, phone: true,
+              store: { select: { name: true, phone: true } },
+              coach: { select: { title: true, nationalId: true } }
+            }
+          },
           bankAccounts: {
             select: { iban: true, bankName: true, cardNumber: true, accountHolder: true }
           }

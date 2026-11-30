@@ -1891,9 +1891,6 @@ enum WalletTransactionType {
   SALE_SETTLEMENT
   // کسر از کیف‌ پول فروشنده بابت مرجوعی کالا
   RETURN_DEDUCTION
-  COACH_SETTLEMENT
-  SERVICE_PACKAGE
-  REFERRAL_BONUS // پاداش معرفی مربی
 }
 
 enum WalletTransactionStatus {

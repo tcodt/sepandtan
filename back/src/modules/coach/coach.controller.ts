@@ -7,7 +7,7 @@ import { AccessTokenGuard } from '../auth/guard/access-token.guard.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { PaginatedResponse } from '../../common/dtos/pagination-response.dto.js';
 import { QueryDefaultDto } from '../../common/dtos/query.defualt.dto.js';
-import { ApprovedCoachReviewDto, CreateAchievementDto, CreateAvailabilityDto, CreateCertificationDto, CreateCoachDto, CreateCoachReviewDto, SearchAdminCoachDto, SearchCoachDto, SearchCoachReview, UpdateAchievementDto, UpdateAvailabilityDto, UpdateCertificationDto, UpdateCoachDto, UpdateCoachReviewDto } from './dto/coach.dto.js';
+import { ApprovedCoachReviewDto, CreateAchievementDto, CreateAvailabilityDto, CreateCertificationDto, CreateCoachDto, CreateCoachReviewDto, SearchAchievementDto, SearchAdminCoachDto, SearchCoachDto, SearchCoachReview, UpdateAchievementDto, UpdateAvailabilityDto, UpdateCertificationDto, UpdateCoachDto, UpdateCoachReviewDto } from './dto/coach.dto.js';
 import { CoachService } from './coach.service.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { RolePerson } from '../../generated/prisma/enums.js';
@@ -285,6 +285,14 @@ export class CoachsController {
     @ApiOperation({ summary: 'حذف دستاورد (Coach)' })
     async deleteAchievement(@Param('id') id: string, @CurrentUser('id') userId: string) {
         return this.achievementService.deleteAchievement(id, userId);
+    }
+
+    @Get('/achievement/admin')
+    @UseGuards(AccessTokenGuard)
+    @Roles('ADMIN', 'SUPERADMIN')
+    @ApiOperation({ summary: 'دریافت تمام دستاورد ها (Admin)' })
+    async getAllAchievementAdmin(@Query() query: SearchAchievementDto) {
+        return this.achievementService.getAllAchievementAdmin(query);
     }
 
     @Patch('/achievement/admin/:id/verify')

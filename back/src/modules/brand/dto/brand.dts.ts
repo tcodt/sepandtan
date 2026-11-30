@@ -48,4 +48,3 @@ export class BrandDto {
     @IsOptional()
     sortOrder?: number;
 }
-
