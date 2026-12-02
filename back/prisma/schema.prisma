@@ -1887,6 +1887,9 @@ enum WalletTransactionType {
   TAX // مالیات
   REFUND // بازگشت وجه
   PURCHASE // خرید
+  SERVICE_PACKAGE
+  COACH_SETTLEMENT
+  REFERRAL_BONUS
   // واریز خودکار به فروشنده بابت تسویه‌ی یک سفارش
   SALE_SETTLEMENT
   // کسر از کیف‌ پول فروشنده بابت مرجوعی کالا
