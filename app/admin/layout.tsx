@@ -36,6 +36,8 @@ import {
   ClipboardList,
   MapPinned,
   FileText,
+  Flag,
+  Shield,
 } from "lucide-react";
 
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -84,6 +86,8 @@ const navItems = [
   { href: "/admin/reviews", label: "نظرات", icon: MessageSquare },
   { href: "/admin/user-plans", label: "برنامه‌های کاربران", icon: FileText },
   { href: "/admin/subscriptions", label: "اشتراک کاربران", icon: CreditCard },
+  { href: "/admin/certifications", label: "مدارک مربی", icon: Shield },
+  { href: "/admin/reports", label: "گزارش‌ها", icon: Flag },
   { href: "/admin/attribute-definitions", label: "تعریف ویژگی‌ها", icon: Tags },
   { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
   { href: "/admin/province", label: "استان و شهر", icon: MapPinned },

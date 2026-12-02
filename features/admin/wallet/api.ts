@@ -197,3 +197,11 @@ export async function rejectWithdraw(id: string): Promise<void> {
     `/wallet/admin/withdraw/${encodeURIComponent(id)}/reject`,
   );
 }
+
+/** DELETE /wallet/admin/transactions/{id} */
+export async function deleteTransaction(id: string): Promise<void> {
+  if (!id?.trim()) throw new Error("شناسه تراکنش نامعتبر است");
+  await apiClient.delete(
+    `/wallet/admin/transactions/${encodeURIComponent(id)}`,
+  );
+}

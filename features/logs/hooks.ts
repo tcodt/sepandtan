@@ -7,6 +7,8 @@ import { getErrorMessage } from "@/lib/api/client";
 import {
   createUserLog,
   deleteUserLog,
+  fetchClientProgressSummary,
+  fetchCoachUserWeeklyStats,
   fetchDashboardLogs,
   fetchLogByDate,
   fetchMyLogs,
@@ -101,5 +103,33 @@ export function useDeleteUserLog() {
     onError: (error) => {
       toast.error(getErrorMessage(error, "خطا در حذف لاگ"));
     },
+  });
+}
+
+export function useCoachUserWeeklyStats(
+  userId: string | null,
+  from: string,
+  to: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["logs", "coach", "weekly", userId, from, to],
+    queryFn: () => fetchCoachUserWeeklyStats(userId!, from, to),
+    enabled: Boolean(userId) && enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useClientProgressSummary(
+  userId: string | null,
+  planStatus: string | null,
+  planTitle?: string,
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: ["logs", "coach", "progress", userId, planStatus, planTitle],
+    queryFn: () => fetchClientProgressSummary(userId!, planStatus, planTitle),
+    enabled: Boolean(userId) && enabled,
+    staleTime: 60_000,
   });
 }

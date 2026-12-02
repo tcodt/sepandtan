@@ -10,6 +10,12 @@ export type UserPlanCoachRef = {
   slug?: string | null;
 };
 
+export type UserPlanUserRef = {
+  id: string;
+  name: string;
+  avatar: string | null;
+};
+
 export type CurrentUserPlan = {
   id: string;
   title: string;
@@ -37,6 +43,51 @@ export type UserPlanListItem = {
   endDate: string | null;
   activatedAt: string | null;
   coach: UserPlanCoachRef | null;
+};
+
+/** CoachUserPlanListItemEntity */
+export type CoachUserPlanListItem = {
+  id: string;
+  title: string;
+  status: UserPlanStatus;
+  type: UserPlanType;
+  source: UserPlanSource | null;
+  startDate: string | null;
+  endDate: string | null;
+  activatedAt: string | null;
+  requestId: string | null;
+  createdAt: string;
+  user: UserPlanUserRef;
+};
+
+export type CoachUserPlanFilters = {
+  page?: number;
+  limit?: number;
+  order?: "asc" | "desc";
+  status?: UserPlanStatus | "ALL";
+};
+
+export type CoachUserPlansResponse = {
+  data: CoachUserPlanListItem[];
+  pagination: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+  };
+};
+
+/** CoachUserPlanDetailEntity — snapshots as unknown until builder migrates */
+export type CoachUserPlanDetail = {
+  id: string;
+  title: string;
+  status: UserPlanStatus;
+  type: UserPlanType;
+  startDate: string | null;
+  endDate: string | null;
+  user: UserPlanUserRef;
+  snapshotExercise: unknown | null;
+  snapshotDiet: unknown | null;
 };
 
 export type ActivateUserPlanInput = {
