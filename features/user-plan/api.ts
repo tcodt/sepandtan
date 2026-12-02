@@ -2,12 +2,17 @@ import { apiClient } from "@/lib/api/client";
 import { asArray, asNumber, asString } from "@/features/catalog/utils";
 import type {
   ActivateUserPlanInput,
+  CoachUserPlanDetail,
+  CoachUserPlanFilters,
+  CoachUserPlanListItem,
+  CoachUserPlansResponse,
   CurrentUserPlan,
   UserPlanCoachRef,
   UserPlanListItem,
   UserPlanSource,
   UserPlanStatus,
   UserPlanType,
+  UserPlanUserRef,
 } from "./types";
 
 function asNullableString(value: unknown): string | null {
@@ -143,6 +148,130 @@ export async function activateUserPlanAsCoach(
 export async function cancelUserPlanAsCoach(id: string): Promise<unknown> {
   const { data } = await apiClient.patch(
     `/user-plan/coach/${encodeURIComponent(id)}/cancel`,
+  );
+  return data;
+}
+
+function mapUserRef(raw: unknown): UserPlanUserRef | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const id = asString(r.id);
+  const name = asString(r.name) ?? asString(r.fullName);
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    avatar: asNullableString(r.avatar) ?? asNullableString(r.avatarUrl),
+  };
+}
+
+function mapCoachUserPlanListItem(raw: unknown): CoachUserPlanListItem | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const id = asString(r.id);
+  const title = asString(r.title);
+  const user = mapUserRef(r.user);
+  if (!id || !title || !user) return null;
+
+  return {
+    id,
+    title,
+    status: (asString(r.status) ?? "DRAFT") as CoachUserPlanListItem["status"],
+    type: (asString(r.type) ?? "ALL") as CoachUserPlanListItem["type"],
+    source: (asString(r.source) as CoachUserPlanListItem["source"]) ?? null,
+    startDate: asNullableString(r.startDate),
+    endDate: asNullableString(r.endDate),
+    activatedAt: asNullableString(r.activatedAt),
+    requestId: asNullableString(r.requestId),
+    createdAt: asString(r.createdAt) ?? "",
+    user,
+  };
+}
+
+function mapPagination(
+  root: Record<string, unknown>,
+  page: number,
+  limit: number,
+  count: number,
+) {
+  const pag = (root.pagination ?? root.meta ?? {}) as Record<string, unknown>;
+  const total = asNumber(pag.total) ?? count;
+  const totalPages =
+    asNumber(pag.totalPages) ?? Math.max(1, Math.ceil(total / limit) || 1);
+  return {
+    page: asNumber(pag.page) ?? page,
+    limit,
+    total,
+    totalPages,
+  };
+}
+
+/** GET /user-plan/coach */
+export async function fetchCoachUserPlans(
+  filters: CoachUserPlanFilters = {},
+): Promise<CoachUserPlansResponse> {
+  const page = filters.page ?? 1;
+  const limit = filters.limit ?? 50;
+
+  const params: Record<string, string | number> = {
+    page,
+    limit,
+    order: filters.order ?? "desc",
+  };
+  if (filters.status && filters.status !== "ALL") {
+    params.status = filters.status;
+  }
+
+  const { data } = await apiClient.get("/user-plan/coach", { params });
+  const root = (data ?? {}) as Record<string, unknown>;
+  const list = extractList(data).length
+    ? extractList(data)
+    : asArray(root.plans);
+
+  const items = list
+    .map(mapCoachUserPlanListItem)
+    .filter((x): x is CoachUserPlanListItem => x !== null);
+
+  return {
+    data: items,
+    pagination: mapPagination(root, page, limit, items.length),
+  };
+}
+
+/** GET /user-plan/coach/{id} */
+export async function fetchCoachUserPlanDetail(
+  id: string,
+): Promise<CoachUserPlanDetail> {
+  if (!id?.trim()) throw new Error("شناسه برنامه نامعتبر است");
+  const { data } = await apiClient.get(
+    `/user-plan/coach/${encodeURIComponent(id)}`,
+  );
+  const r = (data ?? {}) as Record<string, unknown>;
+  const planId = asString(r.id);
+  const title = asString(r.title);
+  const user = mapUserRef(r.user);
+  if (!planId || !title || !user) {
+    throw new Error("پاسخ جزئیات برنامه نامعتبر است");
+  }
+  return {
+    id: planId,
+    title,
+    status: (asString(r.status) ?? "DRAFT") as CoachUserPlanDetail["status"],
+    type: (asString(r.type) ?? "ALL") as CoachUserPlanDetail["type"],
+    startDate: asNullableString(r.startDate),
+    endDate: asNullableString(r.endDate),
+    user,
+    snapshotExercise: r.snapshotExercise ?? null,
+    snapshotDiet: r.snapshotDiet ?? null,
+  };
+}
+
+/** POST /user-plan/coach/from-request/{requestId} */
+export async function createDraftFromRequest(
+  requestId: string,
+): Promise<{ id: string } | unknown> {
+  if (!requestId?.trim()) throw new Error("شناسه درخواست نامعتبر است");
+  const { data } = await apiClient.post(
+    `/user-plan/coach/from-request/${encodeURIComponent(requestId)}`,
   );
   return data;
 }

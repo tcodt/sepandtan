@@ -3,7 +3,7 @@ import { fetchAdminUsers } from "@/features/admin/users/api";
 import { fetchAdminStores } from "@/features/admin/stores/api";
 import { fetchAdminProducts } from "@/features/products/api";
 import { fetchTicketStats } from "@/features/tickets/api";
-import { fetchReportStats } from "@/features/reports/api";
+import { fetchReportStats } from "@/features/admin/reports/api";
 import type {
   AdminOverviewSnapshot,
   ProductStatusBreakdown,

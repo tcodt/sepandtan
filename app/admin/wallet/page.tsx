@@ -30,6 +30,7 @@ import {
   Clock,
   CheckCircle2,
   XCircle,
+  Trash2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -62,6 +63,7 @@ import {
   useFailTransaction,
   useApproveWithdraw,
   useRejectWithdraw,
+  useDeleteTransaction,
 } from "@/features/admin/wallet/hooks/use-admin-wallet";
 import type {
   AdminWalletItem,
@@ -588,6 +590,7 @@ export default function AdminWalletPage() {
   const failMut = useFailTransaction();
   const approveMut = useApproveWithdraw();
   const rejectMut = useRejectWithdraw();
+  const deleteMut = useDeleteTransaction();
 
   const activeQ = tab === "wallets" ? walletsQ : txsQ;
   const isLoading = activeQ.isLoading;
@@ -600,7 +603,8 @@ export default function AdminWalletPage() {
     completeMut.isPending ||
     failMut.isPending ||
     approveMut.isPending ||
-    rejectMut.isPending;
+    rejectMut.isPending ||
+    deleteMut.isPending;
 
   const hasFilters =
     !!search ||
@@ -793,6 +797,50 @@ export default function AdminWalletPage() {
       });
     },
     [failMut],
+  );
+
+  const onDeleteTx = useCallback(
+    (tx: AdminWalletTransaction) => {
+      setConfirm({
+        title: "حذف تراکنش",
+        description: (
+          <span className="block space-y-2">
+            <span className="block">
+              تراکنش{" "}
+              <strong className="font-mono text-foreground" dir="ltr">
+                {tx.trackingCode || tx.id.slice(0, 8)}
+              </strong>{" "}
+              به مبلغ{" "}
+              <strong className="text-foreground">
+                {formatMoney(tx.amount)} ریال
+              </strong>
+              {tx.userName ? (
+                <>
+                  {" "}
+                  برای{" "}
+                  <strong className="text-foreground">{tx.userName}</strong>
+                </>
+              ) : null}{" "}
+              برای همیشه حذف شود؟
+            </span>
+            <span className="block rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
+              این عمل قابل بازگشت نیست و ممکن است روی موجودی کیف‌پول اثر بگذارد.
+            </span>
+          </span>
+        ),
+        confirmLabel: "حذف تراکنش",
+        intent: "danger",
+        onConfirm: async () => {
+          try {
+            await deleteMut.mutateAsync(tx.id);
+            setConfirm(null);
+          } catch {
+            /* Hook toasts */
+          }
+        },
+      });
+    },
+    [deleteMut],
   );
 
   /* ------------------------------- Render ------------------------------- */
@@ -1133,6 +1181,17 @@ export default function AdminWalletPage() {
                             </Button>
                           </>
                         )}
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          className="h-9 gap-1 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                          disabled={anyMutationPending}
+                          onClick={() => onDeleteTx(tx)}
+                          aria-label={`حذف تراکنش ${formatMoney(tx.amount)} ریال`}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          حذف
+                        </Button>
                       </div>
                     )}
                   </CardContent>

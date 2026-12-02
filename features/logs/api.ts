@@ -1,6 +1,9 @@
 import { apiClient } from "@/lib/api/client";
 import { asArray, asNumber, asString } from "@/features/catalog/utils";
 import type {
+  ClientProgressSummary,
+  CoachWeeklyStat,
+  CoachWeeklyStats,
   CreateUserLogInput,
   ExtraExercise,
   ExtraMeal,
@@ -324,4 +327,116 @@ export async function patchCoachNote(
   const mapped = mapUserLog(data);
   if (!mapped) throw new Error("پاسخ یادداشت مربی نامعتبر است");
   return mapped;
+}
+
+function mapWeeklyStat(raw: unknown): CoachWeeklyStat | null {
+  const r = (raw ?? {}) as Record<string, unknown>;
+  const weekStart = asString(r.weekStart);
+  if (!weekStart) return null;
+  return {
+    weekStart,
+    loggedDays: asNumber(r.loggedDays) ?? 0,
+    lastWeightKg: asNullableNumber(r.lastWeightKg),
+    avgWeightKg: asNullableNumber(r.avgWeightKg),
+    doneExercises: asNumber(r.doneExercises) ?? 0,
+    plannedExercises: asNumber(r.plannedExercises) ?? 0,
+    doneMeals: asNumber(r.doneMeals) ?? 0,
+    plannedMeals: asNumber(r.plannedMeals) ?? 0,
+    caloriesBurned: asNumber(r.caloriesBurned) ?? 0,
+    avgCaloriesConsumed: asNullableNumber(r.avgCaloriesConsumed),
+    workoutCompletion: asNullableNumber(r.workoutCompletion),
+    mealCompletion: asNullableNumber(r.mealCompletion),
+  };
+}
+
+function isoDate(d: Date): string {
+  return d.toISOString().slice(0, 10);
+}
+
+/** GET /log/coach/user/{userId} */
+export async function fetchCoachUserLogs(
+  userId: string,
+  params?: {
+    page?: number;
+    limit?: number;
+    from?: string;
+    to?: string;
+    userPlanId?: string;
+    sort?: string;
+  },
+): Promise<UserLogSummary[]> {
+  if (!userId?.trim()) return [];
+  const { data } = await apiClient.get(
+    `/log/coach/user/${encodeURIComponent(userId)}`,
+    { params },
+  );
+  return extractList(data)
+    .map(mapUserLogSummary)
+    .filter((l): l is UserLogSummary => l !== null);
+}
+
+/** GET /log/coach/user/{userId}/stats/weekly — from/to required */
+export async function fetchCoachUserWeeklyStats(
+  userId: string,
+  from: string,
+  to: string,
+): Promise<CoachWeeklyStats> {
+  if (!userId?.trim()) {
+    return { from, to, weeks: [] };
+  }
+  const { data } = await apiClient.get(
+    `/log/coach/user/${encodeURIComponent(userId)}/stats/weekly`,
+    { params: { from, to } },
+  );
+  const r = (data ?? {}) as Record<string, unknown>;
+  const weeksRaw = Array.isArray(r.weeks) ? r.weeks : [];
+  return {
+    from: asString(r.from) ?? from,
+    to: asString(r.to) ?? to,
+    weeks: weeksRaw
+      .map(mapWeeklyStat)
+      .filter((w): w is CoachWeeklyStat => w !== null),
+  };
+}
+
+/**
+ * Progress کارت هنرجو از stats هفتگی واقعی
+ * sessionsLast7Days ≈ doneExercises آخرین هفته (یا مجموع loggedDays)
+ */
+export async function fetchClientProgressSummary(
+  userId: string,
+  planStatus: string | null = null,
+  currentPlanTitle?: string,
+): Promise<ClientProgressSummary> {
+  const to = new Date();
+  const from = new Date();
+  from.setDate(to.getDate() - 28);
+
+  try {
+    const stats = await fetchCoachUserWeeklyStats(
+      userId,
+      isoDate(from),
+      isoDate(to),
+    );
+    const sorted = [...stats.weeks].sort((a, b) =>
+      b.weekStart.localeCompare(a.weekStart),
+    );
+    const latest = sorted[0];
+    const lastWeight =
+      sorted.find((w) => w.lastWeightKg != null)?.lastWeightKg ?? null;
+
+    return {
+      lastWeight,
+      sessionsLast7Days: latest?.loggedDays ?? 0,
+      planStatus,
+      currentPlanTitle,
+    };
+  } catch {
+    return {
+      lastWeight: null,
+      sessionsLast7Days: 0,
+      planStatus,
+      currentPlanTitle,
+    };
+  }
 }

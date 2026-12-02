@@ -90,3 +90,32 @@ export type LogStatsBucket = {
   planned: number;
   done: number;
 };
+
+export type CoachWeeklyStat = {
+  weekStart: string;
+  loggedDays: number;
+  lastWeightKg: number | null;
+  avgWeightKg: number | null;
+  doneExercises: number;
+  plannedExercises: number;
+  doneMeals: number;
+  plannedMeals: number;
+  caloriesBurned: number;
+  avgCaloriesConsumed: number | null;
+  workoutCompletion: number | null;
+  mealCompletion: number | null;
+};
+
+export type CoachWeeklyStats = {
+  from: string;
+  to: string;
+  weeks: CoachWeeklyStat[];
+};
+
+/** خلاصه progress برای کارت هنرجو — از weekly stats مشتق می‌شود */
+export type ClientProgressSummary = {
+  lastWeight: number | null;
+  sessionsLast7Days: number;
+  planStatus: string | null;
+  currentPlanTitle?: string;
+};

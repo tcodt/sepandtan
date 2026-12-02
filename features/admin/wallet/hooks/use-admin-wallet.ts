@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import {
   approveWithdraw,
   completeTransaction,
+  deleteTransaction,
   failTransaction,
   fetchAdminTransactions,
   fetchAdminWallets,
@@ -68,4 +69,7 @@ export function useApproveWithdraw() {
 }
 export function useRejectWithdraw() {
   return useWalletAction(rejectWithdraw, "برداشت رد شد");
+}
+export function useDeleteTransaction() {
+  return useWalletAction(deleteTransaction, "تراکنش حذف شد");
 }

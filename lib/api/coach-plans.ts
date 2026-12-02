@@ -207,25 +207,3 @@ export async function activateCoachPlanForUser(
 ): Promise<Plan> {
   return assignPlanToClient(planId, userId);
 }
-
-export type ClientProgressSummary = {
-  clientId: string;
-  workoutCount: number;
-  nutritionCount: number;
-  lastWeight: number | null;
-  lastActivityAt: string | null;
-};
-
-/** تا /log/coach/* وصل شود — خروجی خالی امن */
-export async function getClientProgressSummary(
-  clientId: string,
-): Promise<ClientProgressSummary> {
-  await delay();
-  return {
-    clientId,
-    workoutCount: 0,
-    nutritionCount: 0,
-    lastWeight: null,
-    lastActivityAt: null,
-  };
-}
