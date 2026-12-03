@@ -38,6 +38,7 @@ import {
   FileText,
   Flag,
   Shield,
+  TicketPercent,
 } from "lucide-react";
 
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -87,7 +88,9 @@ const navItems = [
   { href: "/admin/user-plans", label: "برنامه‌های کاربران", icon: FileText },
   { href: "/admin/subscriptions", label: "اشتراک کاربران", icon: CreditCard },
   { href: "/admin/certifications", label: "مدارک مربی", icon: Shield },
+  { href: "/admin/achievements", label: "دستاوردهای مربی", icon: Award },
   { href: "/admin/reports", label: "گزارش‌ها", icon: Flag },
+  { href: "/admin/discounts", label: "کدهای تخفیف", icon: TicketPercent },
   { href: "/admin/attribute-definitions", label: "تعریف ویژگی‌ها", icon: Tags },
   { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
   { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
