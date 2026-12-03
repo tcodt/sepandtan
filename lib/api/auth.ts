@@ -7,22 +7,42 @@ import type {
   UpdateProfileDto,
 } from "@/lib/types/api";
 
+/* -------------------------------------------------------------------------- */
+/*                                  Helpers                                   */
+/* -------------------------------------------------------------------------- */
+
+/** Safely coerce a primitive-ish value into a trimmed string (or null). */
 function asPlainString(value: unknown): string | null {
-  if (typeof value === "string" && value.trim()) return value.trim();
-  if (typeof value === "number" && Number.isFinite(value)) return String(value);
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (typeof value === "number" && Number.isFinite(value)) {
+    return String(value);
+  }
   if (value && typeof value === "object" && "value" in value) {
     return asPlainString((value as { value: unknown }).value);
   }
   return null;
 }
 
-/** نرمال‌سازی شکل‌های مختلف پاسخ auth */
+function asBoolean(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "string") return value.trim().toLowerCase() === "true";
+  if (typeof value === "number") return value === 1;
+  return false;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : null;
+}
+
+/** Normalize the many shapes an auth response can arrive in. */
 export function normalizeAuthPayload(raw: unknown): AuthEntities {
-  const root = (raw ?? {}) as Record<string, unknown>;
-  const nested =
-    (root.data as Record<string, unknown> | undefined) ??
-    (root.user as Record<string, unknown> | undefined) ??
-    root;
+  const root = asRecord(raw) ?? {};
+  const nested = asRecord(root.data) ?? asRecord(root.user) ?? root;
 
   const roleRaw = asPlainString(nested.role) ?? "USER";
 
@@ -49,24 +69,26 @@ export function normalizeAuthPayload(raw: unknown): AuthEntities {
 }
 
 function extractToken(data: AuthEntities): string | null {
-  return data.accessToken ?? data.token ?? data.access_token ?? null;
+  return data.accessToken ?? data.token ?? null;
 }
+
+/* -------------------------------------------------------------------------- */
+/*                                    Auth                                    */
+/* -------------------------------------------------------------------------- */
 
 export async function loginRequest(dto: LoginDto): Promise<AuthEntities> {
   const { data } = await apiClient.post("/auth/login", dto);
   const auth = normalizeAuthPayload(data);
   const token = extractToken(auth);
 
-  if (!token) {
-    // اگر withCredentials + cookie-only باشد ممکن است توکن در body نباشد
-    // ولی برای Bearer فعلی بدون توکن profile بعدی fail می‌شود
-    console.warn("[auth] login response has no accessToken/token field", data);
-  } else {
+  // A token is required for Bearer-auth flows. If the backend is cookie-only,
+  // the caller should rely on `withCredentials` + profile fetch instead.
+  if (token) {
     setAccessToken(token);
   }
 
   if (!auth.id) {
-    throw new Error("پاسخ ورود نامعتبر است (id ندارد)");
+    throw new Error("Invalid login response: missing user id");
   }
 
   return auth;
@@ -77,15 +99,12 @@ export async function registerRequest(dto: RegisterDto): Promise<AuthEntities> {
   const auth = normalizeAuthPayload(data);
   const token = extractToken(auth);
 
-  if (token) setAccessToken(token);
-  else
-    console.warn(
-      "[auth] register response has no accessToken/token field",
-      data,
-    );
+  if (token) {
+    setAccessToken(token);
+  }
 
   if (!auth.id) {
-    throw new Error("پاسخ ثبت‌نام نامعتبر است (id ندارد)");
+    throw new Error("Invalid register response: missing user id");
   }
 
   return auth;
@@ -94,18 +113,23 @@ export async function registerRequest(dto: RegisterDto): Promise<AuthEntities> {
 export async function logoutRequest(): Promise<void> {
   try {
     await apiClient.delete("/auth");
+  } catch {
+    // Swallow network/server errors on logout — we always clear local state.
   } finally {
     setAccessToken(null);
   }
 }
 
+/* -------------------------------------------------------------------------- */
+/*                                   Profile                                  */
+/* -------------------------------------------------------------------------- */
+
 export async function getMyProfile(): Promise<UserProfileResponseDto> {
   const { data } = await apiClient.get("/user/profile");
-  const r = (data ?? {}) as Record<string, unknown>;
+  const root = asRecord(data) ?? {};
 
-  // اگر backend داخل data بپیچد
-  const src =
-    r.id != null ? r : ((r.data as Record<string, unknown> | undefined) ?? r);
+  // Support both flat and `{ data: {...} }`-wrapped responses.
+  const src = root.id != null ? root : (asRecord(root.data) ?? root);
 
   return {
     id: asPlainString(src.id) ?? "",
@@ -116,8 +140,8 @@ export async function getMyProfile(): Promise<UserProfileResponseDto> {
     status:
       (asPlainString(src.status) as UserProfileResponseDto["status"]) ??
       "ACTIVE",
-    isEmailVerified: Boolean(src.isEmailVerified),
-    isPhoneVerified: Boolean(src.isPhoneVerified),
+    isEmailVerified: asBoolean(src.isEmailVerified),
+    isPhoneVerified: asBoolean(src.isPhoneVerified),
     createdAt: asPlainString(src.createdAt) ?? new Date().toISOString(),
     profile: (src.profile as UserProfileResponseDto["profile"]) ?? null,
   };
@@ -127,7 +151,7 @@ export async function updateMyProfile(
   payload: UpdateProfileDto,
 ): Promise<UserProfileResponseDto> {
   await apiClient.put("/user/profile", payload);
-  // swagger گاهی فقط { success: true } برمی‌گرداند
+  // Some backends only return `{ success: true }`, so re-fetch.
   return getMyProfile();
 }
 

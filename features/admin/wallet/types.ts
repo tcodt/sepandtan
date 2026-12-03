@@ -3,11 +3,13 @@ export type AdminWalletItem = {
   userId: string;
   userName: string | null;
   userPhone: string | null;
+  userEmail: string | null;
   balance: string;
   pendingBalance: string;
   withdrawBalance: string;
   frozenBalance: string;
   isPlatform: boolean;
+  bankAccountId: string | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -37,7 +39,7 @@ export type AdminWalletTransaction = {
   trackingCode: string | null;
   description: string | null;
   createdAt: string;
-  /** برای withdraw approve/reject همین id استفاده می‌شود */
+  /** true وقتی type=WITHDRAW → از approve/reject withdraw استفاده شود */
   isWithdraw: boolean;
 };
 
@@ -46,6 +48,7 @@ export type AdminWalletsFilters = {
   limit?: number;
   order?: "asc" | "desc";
   userId?: string;
+  /** جست‌وجوی کلاینتی روی name/phone/email — swagger فیلتر name ندارد */
   search?: string;
 };
 
@@ -69,4 +72,8 @@ export type PaginatedResult<T> = {
     nextPage: number | null;
     prevPage: number | null;
   };
+};
+
+export type AdminWalletDetail = AdminWalletItem & {
+  bankAccounts: unknown[];
 };
