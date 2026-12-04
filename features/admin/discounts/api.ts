@@ -79,19 +79,41 @@ function paginate(
   };
 }
 
-function mapDiscount(raw: unknown): AdminDiscount | null {
+/**
+ * Backend may return:
+ * - entity at root
+ * - { data: entity } | { discount: entity } | { result: entity }
+ * - 201 with empty body
+ */
+function unwrapEntity(raw: unknown): Record<string, unknown> | null {
   if (raw == null || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
+  if (asString(r.id) || asString(r.code)) return r;
+  for (const key of ["data", "discount", "result", "item", "entity"]) {
+    const nested = r[key];
+    if (nested && typeof nested === "object" && !Array.isArray(nested)) {
+      const n = nested as Record<string, unknown>;
+      if (asString(n.id) || asString(n.code)) return n;
+    }
+  }
+  return r;
+}
+
+function mapDiscount(raw: unknown): AdminDiscount | null {
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+
   const id = asString(r.id);
   const code = asString(r.code);
-  if (!id || !code) return null;
+  // list items ideally have both; create may omit fields
+  if (!id && !code) return null;
 
   const user = (r.user ?? {}) as Record<string, unknown>;
   const store = (user.store ?? {}) as Record<string, unknown>;
 
   return {
-    id,
-    code,
+    id: id || code!,
+    code: code || id!,
     description: asString(r.description),
     type: (asString(r.type) || "FIXED").toUpperCase(),
     value: money(r.value),
@@ -100,7 +122,7 @@ function mapDiscount(raw: unknown): AdminDiscount | null {
     usageLimit: num(r.usageLimit, 0),
     usedCount: num(r.usedCount, 0),
     perUserLimit: num(r.perUserLimit, 0),
-    isActive: asBool(r.isActive),
+    isActive: r.isActive === undefined ? true : asBool(r.isActive),
     status: (asString(r.status) || "PLATFORM").toUpperCase(),
     userId: asString(r.userId) || asString(user.id),
     ownerName:
@@ -109,6 +131,37 @@ function mapDiscount(raw: unknown): AdminDiscount | null {
     endsAt: asString(r.endsAt) || "",
     createdAt: asString(r.createdAt) || "",
     updatedAt: asString(r.updatedAt) || "",
+  };
+}
+
+function fallbackFromInput(
+  input: UpsertDiscountInput,
+  raw?: unknown,
+): AdminDiscount {
+  const r = unwrapEntity(raw) ?? {};
+  const id =
+    asString(r.id) || `temp-${input.code.trim().toUpperCase()}-${Date.now()}`;
+
+  return {
+    id,
+    code: asString(r.code) || input.code.trim().toUpperCase(),
+    description: asString(r.description) ?? input.description ?? null,
+    type: (asString(r.type) || input.type).toUpperCase(),
+    value: money(r.value ?? input.value),
+    maxDiscount: money(r.maxDiscount ?? input.maxDiscount ?? 0),
+    minOrderAmount: money(r.minOrderAmount ?? input.minOrderAmount ?? 0),
+    usageLimit: num(r.usageLimit, input.usageLimit ?? 0),
+    usedCount: num(r.usedCount, 0),
+    perUserLimit: num(r.perUserLimit, 0),
+    isActive:
+      r.isActive === undefined ? (input.isActive ?? true) : asBool(r.isActive),
+    status: (asString(r.status) || input.status).toUpperCase(),
+    userId: asString(r.userId),
+    ownerName: null,
+    startsAt: asString(r.startsAt) || input.startsAt,
+    endsAt: asString(r.endsAt) || input.endsAt,
+    createdAt: asString(r.createdAt) || new Date().toISOString(),
+    updatedAt: asString(r.updatedAt) || new Date().toISOString(),
   };
 }
 
@@ -176,38 +229,13 @@ export async function fetchAdminDiscounts(
   };
 }
 
-/** POST /discounts */
+/** POST /discounts — swagger 201 body often empty or wrapped */
 export async function createDiscount(
   input: UpsertDiscountInput,
 ): Promise<AdminDiscount> {
   const { data } = await apiClient.post("/discounts", toBody(input));
-  const mapped = mapDiscount(data);
-  if (!mapped) {
-    // some APIs return only id — refetch not required; return minimal
-    const id = asString((data as Record<string, unknown>)?.id);
-    if (!id) throw new Error("پاسخ ایجاد تخفیف نامعتبر است");
-    return {
-      id,
-      code: input.code,
-      description: input.description ?? null,
-      type: input.type,
-      value: String(input.value),
-      maxDiscount: String(input.maxDiscount ?? 0),
-      minOrderAmount: String(input.minOrderAmount ?? 0),
-      usageLimit: input.usageLimit ?? 0,
-      usedCount: 0,
-      perUserLimit: 0,
-      isActive: input.isActive ?? true,
-      status: input.status,
-      userId: null,
-      ownerName: null,
-      startsAt: input.startsAt,
-      endsAt: input.endsAt,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    };
-  }
-  return mapped;
+  // HTTP succeeded ⇒ discount was created. Never throw on shape alone.
+  return mapDiscount(data) ?? fallbackFromInput(input, data);
 }
 
 /** PATCH /discounts/{discountId} */
@@ -220,9 +248,12 @@ export async function updateDiscount(
     `/discounts/${encodeURIComponent(id)}`,
     toBody(input),
   );
-  const mapped = mapDiscount(data);
-  if (!mapped) throw new Error("پاسخ ویرایش تخفیف نامعتبر است");
-  return mapped;
+  return (
+    mapDiscount(data) ?? {
+      ...fallbackFromInput(input, data),
+      id,
+    }
+  );
 }
 
 /** PUT /discounts/{id}/toggle */

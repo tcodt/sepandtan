@@ -445,18 +445,20 @@ export default function AdminDiscountsPage() {
           <span className="shrink-0 text-[11px] font-medium text-muted-foreground">
             حوزه:
           </span>
-          {STATUS_FILTERS.map((s) => (
-            <FilterPill
-              key={s}
-              active={status === s}
-              onClick={() => {
-                setStatus(s);
-                setPage(1);
-              }}
-            >
-              {STATUS_FA[s] ?? s}
-            </FilterPill>
-          ))}
+          <div className="flex flex-wrap gap-2">
+            {STATUS_FILTERS.map((s) => (
+              <FilterPill
+                key={s}
+                active={status === s}
+                onClick={() => {
+                  setStatus(s);
+                  setPage(1);
+                }}
+              >
+                {STATUS_FA[s] ?? s}
+              </FilterPill>
+            ))}
+          </div>
         </div>
 
         {/* Active + type pills */}
