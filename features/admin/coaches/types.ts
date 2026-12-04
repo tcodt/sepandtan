@@ -6,13 +6,9 @@ export type CoachRequestStatus =
   | "DELETED";
 
 export type AdminCoachItem = {
-  /** Path id for PATCH /user/coach/{coachId} */
   id: string;
   coachId: string;
-  /** User id — for role sync USER ↔ COACH */
   userId: string | null;
-
-  // Identity / contact (from user or coach)
   name: string;
   title: string | null;
   email: string | null;
@@ -21,13 +17,10 @@ export type AdminCoachItem = {
   accountStatus: string;
   avatarUrl: string | null;
   createdAt: string;
-
-  // Coach profile (CreateCoachDto fields)
   slug: string | null;
   headline: string | null;
   bio: string | null;
   instagram: string | null;
-  /** ISO date string from API */
   experienceYears: string | null;
   maxClients: number | null;
   isAcceptingClients: boolean | null;
@@ -38,7 +31,8 @@ export type AdminCoachItem = {
   provinceId: string | null;
   cityName: string | null;
   provinceName: string | null;
-
+  /** Optional — present when detail endpoint returns it */
+  addressId: string | null;
   coachStatus: CoachRequestStatus | null;
   rejectionReason: string | null;
 };

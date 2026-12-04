@@ -7,6 +7,8 @@ import type {
   CoachRequestStatus,
   UpdateCoachByAdminPayload,
 } from "./types";
+export { createCoachByAdmin } from "@/features/coaches/apply-api";
+export type { AdminCreateCoachInput } from "@/features/coaches/create-coach-types";
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -228,6 +230,15 @@ function mapItem(raw: unknown): AdminCoachItem | null {
       asString(coachNested.provinceId) ||
       asString(r.provinceId) ||
       asString(provinceObj.id),
+    addressId:
+      asString(coachNested.addressId) ||
+      asString(r.addressId) ||
+      asString(
+        pickNested(
+          coachNested.address as Record<string, unknown>,
+          r.address as Record<string, unknown>,
+        ).id,
+      ),
     cityName:
       asString(cityObj.name) || asString(cityObj.title) || asString(r.cityName),
     provinceName:
