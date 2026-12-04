@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
@@ -18,15 +19,9 @@ import {
   Inbox,
   ChevronLeft,
   ChevronRight,
-  MessageSquareQuote,
   UserX,
-  Copy,
-  Hash,
-  FileText,
-  ImageIcon,
-  IdCard,
+  Plus,
 } from "lucide-react";
-import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -60,7 +55,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { cn } from "@/lib/utils";
 import {
   useAdminCoaches,
@@ -70,6 +64,9 @@ import type {
   AdminCoachItem,
   CoachRequestStatus,
 } from "@/features/admin/coaches/types";
+import { CoachDetailDialog } from "@/components/admin/coaches/coach-detail-dialog";
+import { CreateCoachDialog } from "@/components/admin/coaches/create-coach-dialog";
+import { useCreateCoachByAdmin } from "@/features/admin/coaches/hooks/use-create-coach";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -121,25 +118,6 @@ const STATUS_DOT: Record<string, string> = {
   UNKNOWN: "bg-zinc-400",
 };
 
-const ROLE_LABEL: Record<string, string> = {
-  USER: "کاربر",
-  COACH: "مربی",
-  SELLER: "فروشنده",
-  ADMIN: "مدیر",
-  SUPER_ADMIN: "مدیر ارشد",
-};
-
-const ACCOUNT_STATUS_LABEL: Record<string, string> = {
-  ACTIVE: "فعال",
-  INACTIVE: "غیرفعال",
-  SUSPENDED: "معلق",
-  BANNED: "مسدود",
-  DELETED: "حذف‌شده",
-  PENDING: "در انتظار",
-  VERIFIED: "تأیید‌شده",
-  UNVERIFIED: "تأییدنشده",
-};
-
 type StatusFilter = CoachRequestStatus | "ALL";
 
 const FILTERS: { id: StatusFilter; label: string }[] = [
@@ -155,13 +133,6 @@ const FILTERS: { id: StatusFilter; label: string }[] = [
 /* -------------------------------------------------------------------------- */
 
 const yearFormatter = new Intl.DateTimeFormat("fa-IR", { year: "numeric" });
-const dateTimeFormatter = new Intl.DateTimeFormat("fa-IR", {
-  year: "numeric",
-  month: "short",
-  day: "numeric",
-  hour: "2-digit",
-  minute: "2-digit",
-});
 
 function formatExperienceYear(iso: string | null | undefined): string {
   if (!iso) return "—";
@@ -169,17 +140,6 @@ function formatExperienceYear(iso: string | null | undefined): string {
   if (Number.isNaN(d.getTime())) return iso;
   try {
     return yearFormatter.format(d);
-  } catch {
-    return "—";
-  }
-}
-
-function formatDateTime(iso: string | null | undefined): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return iso;
-  try {
-    return dateTimeFormatter.format(d);
   } catch {
     return "—";
   }
@@ -204,23 +164,14 @@ function normalizeStatus(s: unknown): string {
   return "UNKNOWN";
 }
 
-function humanizeEnum(
-  raw: string | null | undefined,
-  map: Record<string, string>,
-): string {
-  if (!raw) return "—";
-  const key = raw.trim().toUpperCase();
-  return map[key] ?? raw;
-}
-
-async function copyText(value: string, label: string) {
-  try {
-    await navigator.clipboard.writeText(value);
-    toast.success(`${label} کپی شد`);
-  } catch {
-    toast.error("کپی ناموفق بود");
-  }
-}
+// async function copyText(value: string, label: string) {
+//   try {
+//     await navigator.clipboard.writeText(value);
+//     toast.success(`${label} کپی شد`);
+//   } catch {
+//     toast.error("کپی ناموفق بود");
+//   }
+// }
 
 /* -------------------------------------------------------------------------- */
 /* Debounce                                                                   */
@@ -274,84 +225,6 @@ function MetaChip({
       <Icon className="h-3 w-3 shrink-0" aria-hidden />
       {children}
     </span>
-  );
-}
-
-function DetailField({
-  label,
-  value,
-  dir,
-  mono,
-  copyable,
-  full,
-}: {
-  label: string;
-  value: React.ReactNode;
-  dir?: "ltr" | "rtl";
-  mono?: boolean;
-  copyable?: string | null;
-  full?: boolean;
-}) {
-  const empty =
-    value === null ||
-    value === undefined ||
-    value === "" ||
-    (typeof value === "string" && !value.trim());
-
-  return (
-    <div
-      className={cn(
-        "rounded-xl border border-border/70 bg-muted/20 p-3",
-        full && "sm:col-span-2",
-      )}
-    >
-      <div className="mb-1 flex items-center justify-between gap-2">
-        <p className="text-[11px] font-medium text-muted-foreground">{label}</p>
-        {copyable ? (
-          <button
-            type="button"
-            className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10px] text-muted-foreground transition hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-            onClick={() => void copyText(copyable, label)}
-            aria-label={`کپی ${label}`}
-          >
-            <Copy className="h-3 w-3" aria-hidden />
-            کپی
-          </button>
-        ) : null}
-      </div>
-      <div
-        className={cn(
-          "text-sm font-medium text-foreground wrap-break-word",
-          mono && "font-mono text-xs",
-          empty && "font-normal text-muted-foreground",
-        )}
-        dir={dir}
-      >
-        {empty ? "—" : value}
-      </div>
-    </div>
-  );
-}
-
-function SectionCard({
-  title,
-  icon: Icon,
-  children,
-}: {
-  title: string;
-  icon: React.ComponentType<{ className?: string }>;
-  children: React.ReactNode;
-}) {
-  return (
-    <section className="space-y-2.5">
-      <div className="flex items-center gap-2">
-        <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background">
-          <Icon className="h-3.5 w-3.5 text-primary" aria-hidden />
-        </div>
-        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
-      </div>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">{children}</div>
-    </section>
   );
 }
 
@@ -502,7 +375,7 @@ function CoachAvatar({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Row card — summary only (no bio, no email, no rejection reason)            */
+/* Row card                                                                   */
 /* -------------------------------------------------------------------------- */
 
 function CoachRowCard({
@@ -730,290 +603,6 @@ function ConfirmDialog({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Detail dialog                                                              */
-/* -------------------------------------------------------------------------- */
-
-function CoachDetailDialog({
-  open,
-  item,
-  isBusy,
-  onClose,
-  onApprove,
-  onReject,
-}: {
-  open: boolean;
-  item: AdminCoachItem | null;
-  isBusy: boolean;
-  onClose: () => void;
-  onApprove: (item: AdminCoachItem) => void;
-  onReject: (item: AdminCoachItem) => void;
-}) {
-  if (!item) return null;
-
-  const status = normalizeStatus(item.coachStatus);
-  const isApproved = status === "APPROVED";
-  const isRejected = status === "REJECTED";
-  const location =
-    [item.cityName, item.provinceName].filter(Boolean).join("، ") || null;
-  const missingUserId = !item.userId;
-  const displayName = item.title || item.name || "بدون نام";
-
-  return (
-    <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent
-        dir="rtl"
-        className="flex max-h-[92dvh] w-full max-w-[calc(100vw-1.25rem)] flex-col gap-0 overflow-hidden p-0 sm:max-w-2xl"
-      >
-        {/* Fixed header */}
-        <DialogHeader className="shrink-0 space-y-3 border-b border-border px-4 py-4 text-start sm:px-6">
-          <div className="flex items-start gap-3">
-            <CoachAvatar src={item.avatarUrl} name={displayName} size={14} />
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <DialogTitle className="text-start text-base sm:text-lg">
-                {displayName}
-              </DialogTitle>
-              <DialogDescription className="text-start">
-                {item.headline ||
-                  "برای بررسی کامل، اطلاعات این درخواست را مرور کنید."}
-              </DialogDescription>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                <StatusBadge status={item.coachStatus} />
-                <Badge variant="outline" className="text-[10px]">
-                  نقش: {humanizeEnum(item.role, ROLE_LABEL)}
-                </Badge>
-                {missingUserId ? (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-400"
-                  >
-                    بدون شناسه کاربری
-                  </Badge>
-                ) : null}
-              </div>
-            </div>
-          </div>
-        </DialogHeader>
-
-        {/* Scrollable body — min-h-0 is the critical fix */}
-        <ScrollArea className="min-h-0 flex-1" dir="rtl">
-          <div className="space-y-5 px-4 py-4 sm:px-6">
-            {missingUserId ? (
-              <div className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-900 dark:text-amber-100">
-                <p className="font-semibold">شناسه کاربری ثبت نشده است</p>
-                <p className="mt-1 leading-relaxed text-amber-900/90 dark:text-amber-50/90">
-                  این درخواست به حساب کاربری متصل نیست. پیش از تأیید، از بخش
-                  کاربران، اتصال آن را بررسی کنید.
-                </p>
-              </div>
-            ) : null}
-
-            {/* Bio + rejection reason — the "story" the row omits */}
-            <section className="space-y-3">
-              {item.bio ? (
-                <div className="rounded-xl border border-border/70 bg-muted/20 p-3">
-                  <p className="mb-1 text-[11px] font-medium text-muted-foreground">
-                    بیو
-                  </p>
-                  <p className="whitespace-pre-line text-sm leading-relaxed text-foreground">
-                    {item.bio}
-                  </p>
-                </div>
-              ) : null}
-
-              {item.rejectionReason ? (
-                <div className="rounded-xl border border-rose-500/25 bg-rose-500/5 p-3">
-                  <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-rose-700 dark:text-rose-400">
-                    <MessageSquareQuote className="h-3.5 w-3.5" aria-hidden />
-                    دلیل رد
-                  </p>
-                  <p className="text-sm leading-relaxed text-foreground">
-                    {item.rejectionReason}
-                  </p>
-                </div>
-              ) : null}
-            </section>
-
-            <SectionCard title="پروفایل مربی" icon={FileText}>
-              <DetailField label="نام نمایشی" value={displayName} full />
-              <DetailField label="تیتر" value={item.headline} full />
-              <DetailField
-                label="نشانی یکتا"
-                value={item.slug}
-                dir="ltr"
-                mono
-                copyable={item.slug}
-              />
-              <DetailField
-                label="اینستاگرام"
-                value={item.instagram ? `@${item.instagram}` : null}
-                dir="ltr"
-                copyable={item.instagram}
-              />
-            </SectionCard>
-
-            <SectionCard title="ظرفیت و تجربه" icon={Users}>
-              <DetailField
-                label="سال شروع فعالیت"
-                value={formatExperienceYear(item.experienceYears)}
-              />
-              <DetailField
-                label="حداکثر شاگرد"
-                value={
-                  item.maxClients != null
-                    ? item.maxClients.toLocaleString("fa-IR")
-                    : null
-                }
-              />
-              <DetailField
-                label="پذیرش شاگرد جدید"
-                value={
-                  item.isAcceptingClients == null
-                    ? null
-                    : item.isAcceptingClients
-                      ? "بله"
-                      : "خیر"
-                }
-              />
-              <DetailField
-                label="نرخ کمیسیون"
-                value={
-                  item.commissionRate != null
-                    ? `${item.commissionRate.toLocaleString("fa-IR")}٪`
-                    : null
-                }
-              />
-            </SectionCard>
-
-            <SectionCard title="هویت و تماس" icon={IdCard}>
-              <DetailField
-                label="کد ملی"
-                value={item.nationalId}
-                dir="ltr"
-                mono
-                copyable={item.nationalId}
-              />
-              <DetailField label="موقعیت" value={location} />
-              <DetailField
-                label="ایمیل"
-                value={item.email}
-                dir="ltr"
-                copyable={item.email}
-              />
-              <DetailField
-                label="موبایل"
-                value={item.phone}
-                dir="ltr"
-                copyable={item.phone}
-              />
-            </SectionCard>
-
-            <SectionCard title="اطلاعات فنی" icon={Hash}>
-              <DetailField
-                label="شناسه کاربر"
-                value={item.userId}
-                dir="ltr"
-                mono
-                copyable={item.userId}
-                full
-              />
-              <DetailField
-                label="شناسه مربی"
-                value={item.coachId || item.id}
-                dir="ltr"
-                mono
-                copyable={item.coachId || item.id}
-                full
-              />
-              <DetailField
-                label="نقش سیستم"
-                value={humanizeEnum(item.role, ROLE_LABEL)}
-              />
-              <DetailField
-                label="وضعیت حساب"
-                value={humanizeEnum(item.accountStatus, ACCOUNT_STATUS_LABEL)}
-              />
-              <DetailField
-                label="تاریخ ایجاد"
-                value={formatDateTime(item.createdAt)}
-                full
-              />
-            </SectionCard>
-
-            {(item.banners?.length ?? 0) > 0 ? (
-              <section className="space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <div className="flex h-7 w-7 items-center justify-center rounded-lg border border-border bg-background">
-                    <ImageIcon
-                      className="h-3.5 w-3.5 text-primary"
-                      aria-hidden
-                    />
-                  </div>
-                  <h3 className="text-sm font-semibold">بنرها</h3>
-                </div>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {(item.banners ?? []).map((src) => (
-                    <a
-                      key={src}
-                      href={src}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group overflow-hidden rounded-lg border border-border"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={src}
-                        alt=""
-                        loading="lazy"
-                        className="h-28 w-full object-cover transition group-hover:scale-[1.02]"
-                      />
-                    </a>
-                  ))}
-                </div>
-              </section>
-            ) : null}
-          </div>
-        </ScrollArea>
-
-        {/* Fixed footer */}
-        <DialogFooter className="shrink-0 gap-2 border-t border-border px-4 py-3 sm:justify-between sm:px-6">
-          <Button
-            variant="outline"
-            className="w-full sm:w-auto"
-            onClick={onClose}
-            disabled={isBusy}
-          >
-            بستن
-          </Button>
-          <div className="flex w-full flex-col-reverse gap-2 sm:w-auto sm:flex-row">
-            {!isRejected ? (
-              <Button
-                variant="destructive"
-                className="w-full sm:w-auto"
-                disabled={isBusy}
-                onClick={() => onReject(item)}
-              >
-                <X className="me-2 h-4 w-4" aria-hidden />
-                رد درخواست
-              </Button>
-            ) : null}
-            {!isApproved ? (
-              <Button
-                className="w-full gap-1.5 bg-emerald-600 text-white hover:bg-emerald-600/90 sm:w-auto"
-                disabled={isBusy}
-                onClick={() => onApprove(item)}
-              >
-                <Check className="me-2 h-4 w-4" aria-hidden />
-                تأیید مربی
-              </Button>
-            ) : null}
-          </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
 
@@ -1030,6 +619,9 @@ export default function AdminCoachesPage() {
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectTarget, setRejectTarget] = useState<AdminCoachItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
+
+  const [createOpen, setCreateOpen] = useState(false);
+  const createMutation = useCreateCoachByAdmin();
 
   const [confirm, setConfirm] = useState<ConfirmState>(null);
 
@@ -1064,7 +656,6 @@ export default function AdminCoachesPage() {
   useDebouncedValue(searchInput, commitSearch, SEARCH_DEBOUNCE_MS);
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (page > totalPages) setPage(totalPages);
   }, [page, totalPages]);
 
@@ -1197,18 +788,29 @@ export default function AdminCoachesPage() {
             </p>
           </div>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-9 shrink-0 gap-1.5 self-start sm:self-auto"
-          onClick={() => void refetch()}
-          disabled={isFetching}
-        >
-          <RefreshCw
-            className={cn("h-3.5 w-3.5", isFetching && "animate-spin")}
-          />
-          بروزرسانی
-        </Button>
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <Button
+            type="button"
+            size="sm"
+            className="h-9 gap-1.5"
+            onClick={() => setCreateOpen(true)}
+          >
+            <Plus className="size-4" aria-hidden />
+            مربی جدید
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0 gap-1.5"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+          >
+            <RefreshCw
+              className={cn("h-3.5 w-3.5", isFetching && "animate-spin")}
+            />
+            بروزرسانی
+          </Button>
+        </div>
       </header>
 
       <section aria-label="فیلترها" className="space-y-3">
@@ -1407,6 +1009,16 @@ export default function AdminCoachesPage() {
         onReject={(target) => {
           closeDetail();
           openReject(target);
+        }}
+      />
+
+      <CreateCoachDialog
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        pending={createMutation.isPending}
+        onSubmit={async (input) => {
+          await createMutation.mutateAsync(input);
+          setCreateOpen(false);
         }}
       />
 
