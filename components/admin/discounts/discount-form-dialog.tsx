@@ -1,19 +1,19 @@
 "use client";
 
-import { useEffect, useId } from "react";
+import { useEffect, useId, useMemo } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Loader2,
-  Percent,
-  Banknote,
-  Calendar,
-  ShieldCheck,
   Info,
+  ShieldCheck,
+  Banknote,
+  Percent,
+  Calendar,
+  Store,
 } from "lucide-react";
 
-import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -34,11 +34,15 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PersianDateTimePicker } from "@/components/common/persian-date-time-picker";
+import { useAdminStores } from "@/features/admin/stores/hooks/use-admin-stores";
 import type {
   AdminDiscount,
   UpsertDiscountInput,
 } from "@/features/admin/discounts/types";
-import { PersianDateTimePicker } from "@/components/common/persian-date-time-picker";
+import { cn } from "@/lib/utils";
 
 const schema = z
   .object({
@@ -65,6 +69,7 @@ const schema = z
       "COACH",
       "PLAN",
     ]),
+    storeIds: z.array(z.string()).default([]),
   })
   .superRefine((v, ctx) => {
     if (v.type === "PERCENTAGE" && v.value > 100) {
@@ -81,10 +86,50 @@ const schema = z
         message: "تاریخ پایان باید بعد از شروع باشد",
       });
     }
+    if (v.status === "STORE" && (!v.storeIds || v.storeIds.length === 0)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["storeIds"],
+        message: "حداقل یک فروشگاه انتخاب کنید",
+      });
+    }
   });
 
 type FormInput = z.input<typeof schema>;
 type FormOutput = z.output<typeof schema>;
+
+const STATUS_OPTIONS = [
+  {
+    value: "PLATFORM" as const,
+    label: "پلتفرم",
+    hint: "روی کل سایت — بدون نیاز به فروشگاه",
+  },
+  {
+    value: "COMMISSION" as const,
+    label: "کمیسیون",
+    hint: "هزینه از کمیسیون پلتفرم کم می‌شود",
+  },
+  {
+    value: "STORE" as const,
+    label: "فروشگاه",
+    hint: "فقط فروشگاه‌های انتخاب‌شده — storeId الزامی",
+  },
+  {
+    value: "PRODUCT" as const,
+    label: "محصول",
+    hint: "معمولاً روی واریانت محصول ثبت می‌شود؛ این فرم کد عمومی می‌سازد",
+  },
+  {
+    value: "COACH" as const,
+    label: "مربی",
+    hint: "تخفیف حوزه مربی / سرویس کوچ",
+  },
+  {
+    value: "PLAN" as const,
+    label: "برنامه",
+    hint: "تخفیف درخواست/خرید برنامه",
+  },
+] as const;
 
 function toLocalInputValue(iso: string | undefined): string {
   if (!iso) return "";
@@ -103,23 +148,113 @@ function toIso(local: string): string {
   return Number.isNaN(d.getTime()) ? local : d.toISOString();
 }
 
-const STATUS_OPTIONS = [
-  { value: "PLATFORM", label: "پلتفرم" },
-  { value: "STORE", label: "فروشگاه" },
-  { value: "COMMISSION", label: "کمیسیون" },
-  { value: "PRODUCT", label: "محصول" },
-  { value: "COACH", label: "مربی" },
-  { value: "PLAN", label: "برنامه" },
-] as const;
+function StoreMultiSelect({
+  value,
+  onChange,
+  disabled,
+  error,
+}: {
+  value: string[];
+  onChange: (ids: string[]) => void;
+  disabled?: boolean;
+  error?: string;
+}) {
+  const storesQ = useAdminStores({
+    page: 1,
+    limit: 100,
+    order: "desc",
+    status: "APPROVED",
+  });
 
-const VALID_STATUSES = new Set<FormOutput["status"]>([
-  "PLATFORM",
-  "STORE",
-  "COMMISSION",
-  "PRODUCT",
-  "COACH",
-  "PLAN",
-]);
+  const stores = useMemo(() => {
+    const list = storesQ.data?.data ?? [];
+    return list.filter((s) => s.id && s.id.trim().length > 0);
+  }, [storesQ.data?.data]);
+
+  const toggle = (id: string) => {
+    if (value.includes(id)) onChange(value.filter((x) => x !== id));
+    else onChange([...value, id]);
+  };
+
+  return (
+    <div className="min-w-0 space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+      <div className="flex items-center justify-between gap-2">
+        <Label className="inline-flex items-center gap-1.5 text-xs font-medium">
+          <Store className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+          <span>
+            فروشگاه‌های مجاز <span className="text-destructive">*</span>
+          </span>
+        </Label>
+        {value.length > 0 && (
+          <span className="text-[11px] font-medium text-primary tabular-nums">
+            {value.length.toLocaleString("fa-IR")} انتخاب شده
+          </span>
+        )}
+      </div>
+
+      <div
+        className={cn(
+          "max-h-44 space-y-1 overflow-y-auto overscroll-contain rounded-lg border border-border bg-background p-1.5",
+          "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
+        )}
+      >
+        {storesQ.isLoading ? (
+          <div className="space-y-2 p-1.5">
+            <Skeleton className="h-8 w-full rounded-md" />
+            <Skeleton className="h-8 w-full rounded-md" />
+            <Skeleton className="h-8 w-full rounded-md" />
+          </div>
+        ) : storesQ.isError ? (
+          <p className="p-2.5 text-xs text-destructive" role="alert">
+            بارگذاری فروشگاه‌ها ناموفق بود
+          </p>
+        ) : stores.length === 0 ? (
+          <p className="p-2.5 text-xs text-muted-foreground">
+            فروشگاه تأیید‌شده‌ای یافت نشد
+          </p>
+        ) : (
+          stores.map((s) => {
+            const checked = value.includes(s.id);
+            return (
+              <label
+                key={s.id}
+                className={cn(
+                  "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-xs transition-colors sm:text-sm",
+                  "hover:bg-muted/60",
+                  checked && "bg-primary/5 font-medium text-foreground",
+                )}
+              >
+                <Checkbox
+                  checked={checked}
+                  disabled={disabled}
+                  onCheckedChange={() => toggle(s.id)}
+                  className="shrink-0"
+                />
+                <span className="min-w-0 flex-1 truncate text-start">
+                  {s.name}
+                  {s.slug ? (
+                    <span
+                      dir="ltr"
+                      className="ms-1.5 font-mono text-[10px] text-muted-foreground"
+                    >
+                      ({s.slug})
+                    </span>
+                  ) : null}
+                </span>
+              </label>
+            );
+          })
+        )}
+      </div>
+
+      {error ? (
+        <p className="text-xs text-destructive" role="alert">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
 
 export function DiscountFormDialog({
   open,
@@ -160,19 +295,23 @@ export function DiscountFormDialog({
       description: "",
       isActive: true,
       status: "PLATFORM",
+      storeIds: [],
     },
   });
 
+  const status = useWatch({ control: form.control, name: "status" });
   const discountType = useWatch({ control: form.control, name: "type" });
-  const discountStatus = useWatch({ control: form.control, name: "status" });
   const startsAtValue = useWatch({ control: form.control, name: "startsAt" });
   const endsAtValue = useWatch({ control: form.control, name: "endsAt" });
+  const watchedStoreIds = useWatch({ control: form.control, name: "storeIds" });
+  const storeIds = useMemo(() => watchedStoreIds ?? [], [watchedStoreIds]);
   const isActive = useWatch({ control: form.control, name: "isActive" });
+
+  const statusMeta = STATUS_OPTIONS.find((o) => o.value === status);
 
   useEffect(() => {
     if (!open) return;
     if (initial) {
-      const rawStatus = String(initial.status) as FormOutput["status"];
       form.reset({
         code: initial.code,
         type: initial.type === "FIXED" ? "FIXED" : "PERCENTAGE",
@@ -184,9 +323,11 @@ export function DiscountFormDialog({
         endsAt: toLocalInputValue(initial.endsAt),
         description: initial.description ?? "",
         isActive: initial.isActive,
-        status: (VALID_STATUSES.has(rawStatus)
-          ? rawStatus
-          : "PLATFORM") as FormInput["status"],
+        status: STATUS_OPTIONS.some((o) => o.value === initial.status)
+          ? (initial.status as FormInput["status"])
+          : "PLATFORM",
+        storeIds:
+          (initial as AdminDiscount & { storeIds?: string[] }).storeIds ?? [],
       });
     } else {
       const now = new Date();
@@ -204,11 +345,19 @@ export function DiscountFormDialog({
         description: "",
         isActive: true,
         status: "PLATFORM",
+        storeIds: [],
       });
     }
   }, [open, initial, form]);
 
+  useEffect(() => {
+    if (status !== "STORE" && (form.getValues("storeIds")?.length ?? 0) > 0) {
+      form.setValue("storeIds", []);
+    }
+  }, [status, form]);
+
   const submit = form.handleSubmit(async (values: FormOutput) => {
+    const selectedStores = values.storeIds ?? [];
     const input: UpsertDiscountInput = {
       code: values.code.toUpperCase(),
       type: values.type,
@@ -221,6 +370,10 @@ export function DiscountFormDialog({
       description: values.description?.trim() || undefined,
       isActive: values.isActive,
       status: values.status,
+      storeId:
+        values.status === "STORE" && selectedStores.length > 0
+          ? selectedStores
+          : undefined,
     };
     await onSubmit(input);
   });
@@ -235,7 +388,7 @@ export function DiscountFormDialog({
           "flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-3 sm:w-full sm:max-w-lg",
           "max-h-[90dvh] sm:max-h-[calc(100dvh-3rem)]",
           "border-border shadow-xl ring-1 ring-black/5 dark:ring-white/10",
-          "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent",
+          "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
         )}
       >
         <DialogHeader className="shrink-0 space-y-1 border-b border-border px-4 py-3.5 text-start sm:px-6 sm:py-4">
@@ -258,11 +411,11 @@ export function DiscountFormDialog({
           <div
             className={cn(
               "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
-              "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-transparent",
+              "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
             )}
           >
             <div className="space-y-5">
-              {/* Section 1: Code & Scope */}
+              {/* Section 1: Identity & Scope */}
               <div className="space-y-3">
                 <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
                   <ShieldCheck
@@ -296,6 +449,63 @@ export function DiscountFormDialog({
                       </p>
                     )}
                   </div>
+
+                  <div className="min-w-0 space-y-1.5 sm:col-span-2">
+                    <Label>حوزه تخفیف (status)</Label>
+                    <Select
+                      value={status}
+                      disabled={pending}
+                      onValueChange={(v) =>
+                        form.setValue("status", v as FormInput["status"], {
+                          shouldValidate: true,
+                        })
+                      }
+                    >
+                      <SelectTrigger dir="rtl" className="w-full min-w-0">
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent dir="rtl">
+                        {STATUS_OPTIONS.map((o) => (
+                          <SelectItem key={o.value} value={o.value}>
+                            {o.label}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                    {statusMeta ? (
+                      <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
+                        <Info
+                          className="mt-0.5 size-3.5 shrink-0 text-primary"
+                          aria-hidden="true"
+                        />
+                        <span>{statusMeta.hint}</span>
+                      </p>
+                    ) : null}
+                  </div>
+
+                  {status === "STORE" ? (
+                    <div className="min-w-0 sm:col-span-2">
+                      <StoreMultiSelect
+                        value={storeIds}
+                        disabled={pending}
+                        onChange={(ids) =>
+                          form.setValue("storeIds", ids, {
+                            shouldDirty: true,
+                            shouldValidate: true,
+                          })
+                        }
+                        error={errors.storeIds?.message}
+                      />
+                    </div>
+                  ) : null}
+
+                  {status === "PRODUCT" ? (
+                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100 sm:col-span-2">
+                      طبق swagger، تخفیف PRODUCT معمولاً روی واریانت محصول ثبت
+                      می‌شود. ساخت کد از این فرم ممکن است فقط رکورد تخفیف بسازد؛
+                      اتصال به محصول از پنل فروشنده/واریانت انجام می‌شود.
+                    </div>
+                  ) : null}
 
                   <div className="min-w-0 space-y-1.5">
                     <Label>نوع مقدار</Label>
@@ -356,30 +566,6 @@ export function DiscountFormDialog({
                         {errors.value.message}
                       </p>
                     ) : null}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5 sm:col-span-2">
-                    <Label>حوزه تخفیف</Label>
-                    <Select
-                      value={discountStatus}
-                      disabled={pending}
-                      onValueChange={(v) =>
-                        form.setValue("status", v as FormInput["status"], {
-                          shouldValidate: true,
-                        })
-                      }
-                    >
-                      <SelectTrigger dir="rtl" className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent dir="rtl">
-                        {STATUS_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
                   </div>
                 </div>
               </div>
@@ -546,7 +732,7 @@ export function DiscountFormDialog({
                       htmlFor={isActiveId}
                       className="cursor-pointer text-sm font-medium"
                     >
-                      وضعیت فعال بودن کد
+                      فعال باشد
                     </Label>
                     <p className="text-[11px] text-muted-foreground">
                       {isActive
