@@ -29,6 +29,10 @@ import type { UserProfile } from "@/lib/types/plan";
 import {
   getCoachEntryPath,
   getStoreEntryPath,
+  isCoachApplyPath,
+  isCoachPendingPath,
+  isStoreApplyPath,
+  isStorePendingPath,
 } from "@/features/role/utils/coach-entry-path";
 
 type Props = {
@@ -40,12 +44,11 @@ type Props = {
  * Optional upgrade to COACH / STORE.
  * - Only shown to trainee (USER) or coach/seller in any state.
  * - Mutually exclusive: coach ⟂ seller.
- * - No test / placeholder copy.
+ * - Single apply path: /role/coach-apply (never /coach/apply).
  */
 export function ProfessionalUpgradeSection({ user, className }: Props) {
   const lock = user.professionalRoleLock;
 
-  /* Resolver is the single source of truth for where each CTA points. */
   const coachHref = getCoachEntryPath(user);
   const storeHref = getStoreEntryPath(user);
 
@@ -174,7 +177,7 @@ export function ProfessionalUpgradeSection({ user, className }: Props) {
       </div>
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {canCoach && (
+        {canCoach ? (
           <Card className="border-violet-500/20 bg-violet-500/4 shadow-none">
             <CardHeader className="space-y-2 pb-2">
               <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-background">
@@ -209,16 +212,16 @@ export function ProfessionalUpgradeSection({ user, className }: Props) {
                 <Link
                   href={coachHref}
                   onClick={() => {
-                    if (coachHref.includes("coach-apply")) {
+                    if (isCoachApplyPath(coachHref)) {
                       setRoleFlowIntent("coach-apply");
                     } else {
                       clearRoleFlowIntent();
                     }
                   }}
                 >
-                  {coachHref.includes("role-pending")
+                  {isCoachPendingPath(coachHref)
                     ? "وضعیت درخواست مربیگری"
-                    : coachHref.includes("coach-apply")
+                    : isCoachApplyPath(coachHref)
                       ? "درخواست مربیگری"
                       : "ورود به پنل مربی"}
                   <ArrowLeft className="size-4" aria-hidden="true" />
@@ -226,9 +229,9 @@ export function ProfessionalUpgradeSection({ user, className }: Props) {
               </Button>
             </CardContent>
           </Card>
-        )}
+        ) : null}
 
-        {canStore && (
+        {canStore ? (
           <Card className="border-amber-500/20 bg-amber-500/4 shadow-none">
             <CardHeader className="space-y-2 pb-2">
               <div className="flex size-10 items-center justify-center rounded-xl border border-border bg-background">
@@ -269,16 +272,16 @@ export function ProfessionalUpgradeSection({ user, className }: Props) {
                 <Link
                   href={storeHref}
                   onClick={() => {
-                    if (storeHref.includes("seller-apply")) {
+                    if (isStoreApplyPath(storeHref)) {
                       setRoleFlowIntent("seller-apply");
                     } else {
                       clearRoleFlowIntent();
                     }
                   }}
                 >
-                  {storeHref.includes("role-pending")
+                  {isStorePendingPath(storeHref)
                     ? "وضعیت درخواست فروشندگی"
-                    : storeHref.includes("seller-apply")
+                    : isStoreApplyPath(storeHref)
                       ? "درخواست فروشندگی"
                       : "ورود به پنل فروشنده"}
                   <ArrowLeft className="size-4" aria-hidden="true" />
@@ -286,7 +289,7 @@ export function ProfessionalUpgradeSection({ user, className }: Props) {
               </Button>
             </CardContent>
           </Card>
-        )}
+        ) : null}
       </div>
     </section>
   );

@@ -31,5 +31,6 @@ export type CreatePlanRequestInput = {
 };
 
 export type RejectPlanRequestInput = {
+  reason?: string;
   rejectionReason?: string;
 };

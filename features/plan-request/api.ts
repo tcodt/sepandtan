@@ -44,7 +44,8 @@ export function mapPlanRequest(raw: unknown): PlanRequest | null {
       asNullableString((r.user as Record<string, unknown> | undefined)?.id),
     status: (asString(r.status) ?? "PENDING") as PlanRequestStatus,
     note: asNullableString(r.note) ?? asNullableString(r.message),
-    rejectionReason: asNullableString(r.rejectionReason),
+    rejectionReason:
+      asNullableString(r.rejectionReason) ?? asNullableString(r.reason),
     workoutTemplateId: asNullableString(r.workoutTemplateId),
     dietTemplateId: asNullableString(r.dietTemplateId),
     images,
@@ -60,11 +61,19 @@ export function mapPlanRequest(raw: unknown): PlanRequest | null {
 export async function createPlanRequest(
   input: CreatePlanRequestInput,
 ): Promise<PlanRequest> {
-  const body: Record<string, unknown> = { coachId: input.coachId };
-  if (input.workoutTemplateId) body.workoutTemplateId = input.workoutTemplateId;
-  if (input.dietTemplateId) body.dietTemplateId = input.dietTemplateId;
-  if (input.images?.length) body.images = input.images;
-  if (input.note) body.note = input.note;
+  if (!input.coachId?.trim()) throw new Error("شناسه مربی الزامی است");
+
+  const body: Record<string, unknown> = { coachId: input.coachId.trim() };
+  if (input.workoutTemplateId?.trim()) {
+    body.workoutTemplateId = input.workoutTemplateId.trim();
+  }
+  if (input.dietTemplateId?.trim()) {
+    body.dietTemplateId = input.dietTemplateId.trim();
+  }
+  if (input.images?.length) {
+    body.images = input.images.map((u) => u.trim()).filter(Boolean);
+  }
+  if (input.note?.trim()) body.note = input.note.trim();
 
   const { data } = await apiClient.post("/plan-request", body);
   const mapped = mapPlanRequest(data);
@@ -82,6 +91,7 @@ export async function fetchMyPlanRequests(): Promise<PlanRequest[]> {
 
 /** PATCH /plan-request/{id}/cancel */
 export async function cancelPlanRequest(id: string): Promise<PlanRequest> {
+  if (!id?.trim()) throw new Error("شناسه درخواست نامعتبر است");
   const { data } = await apiClient.patch(
     `/plan-request/${encodeURIComponent(id)}/cancel`,
   );
@@ -92,10 +102,15 @@ export async function cancelPlanRequest(id: string): Promise<PlanRequest> {
 
 /** DELETE /plan-request/my/{requestId} */
 export async function deleteMyPlanRequest(requestId: string): Promise<void> {
+  if (!requestId?.trim()) throw new Error("شناسه درخواست نامعتبر است");
   await apiClient.delete(`/plan-request/my/${encodeURIComponent(requestId)}`);
 }
 
-/** GET /plan-request/coach */
+/**
+ * Coach list — prefer features/coach/plan-requests for UI.
+ * Kept for legacy adapters (lib/api/coach-plans).
+ * GET /plan-request/coach
+ */
 export async function fetchCoachPlanRequests(): Promise<PlanRequest[]> {
   const { data } = await apiClient.get("/plan-request/coach");
   return extractList(data)
@@ -107,6 +122,7 @@ export async function fetchCoachPlanRequests(): Promise<PlanRequest[]> {
 export async function fetchCoachPlanRequestById(
   id: string,
 ): Promise<PlanRequest> {
+  if (!id?.trim()) throw new Error("شناسه درخواست نامعتبر است");
   const { data } = await apiClient.get(
     `/plan-request/coach/${encodeURIComponent(id)}`,
   );
@@ -117,24 +133,37 @@ export async function fetchCoachPlanRequestById(
 
 /** PATCH /plan-request/coach/{id}/accept */
 export async function acceptPlanRequest(id: string): Promise<PlanRequest> {
+  if (!id?.trim()) throw new Error("شناسه درخواست نامعتبر است");
   const { data } = await apiClient.patch(
     `/plan-request/coach/${encodeURIComponent(id)}/accept`,
   );
   const mapped = mapPlanRequest(data);
-  if (!mapped) throw new Error("پاسخ تأیید درخواست نامعتبر است");
+  if (!mapped) {
+    return fetchCoachPlanRequestById(id);
+  }
   return mapped;
 }
 
-/** PATCH /plan-request/coach/{id}/reject */
+/**
+ * PATCH /plan-request/coach/{id}/reject
+ * Body MUST be { reason } per RejectPlanRequestDto
+ */
 export async function rejectPlanRequest(
   id: string,
   input: RejectPlanRequestInput = {},
 ): Promise<PlanRequest> {
+  if (!id?.trim()) throw new Error("شناسه درخواست نامعتبر است");
+
+  const reason = (input.reason ?? input.rejectionReason ?? "").trim();
+  if (!reason) throw new Error("دلیل رد الزامی است");
+
   const { data } = await apiClient.patch(
     `/plan-request/coach/${encodeURIComponent(id)}/reject`,
-    input.rejectionReason ? { rejectionReason: input.rejectionReason } : {},
+    { reason },
   );
   const mapped = mapPlanRequest(data);
-  if (!mapped) throw new Error("پاسخ رد درخواست نامعتبر است");
+  if (!mapped) {
+    return fetchCoachPlanRequestById(id);
+  }
   return mapped;
 }

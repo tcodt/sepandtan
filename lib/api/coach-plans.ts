@@ -2,86 +2,11 @@
  * accept/reject/inbox → real plan-request API
  * plan drafts → still local db until user-plan/coach snapshots
  */
-import type { CollaborationRequest } from "@/lib/types/coach";
 import type { ClientRelation } from "@/lib/types/client-relation";
 import type { Plan, PlanStatus } from "@/lib/types/plan";
 import { createId, delay } from "./client";
 import { db } from "./db";
-import {
-  acceptPlanRequest,
-  fetchCoachPlanRequests,
-  rejectPlanRequest,
-} from "@/features/plan-request/api";
-import type { PlanRequest } from "@/features/plan-request/types";
-
-function mapStatus(
-  status: PlanRequest["status"],
-): CollaborationRequest["status"] {
-  switch (status) {
-    case "ACCEPTED":
-    case "PAID":
-    case "DELIVERED":
-      return "accepted";
-    case "REJECTED":
-      return "rejected";
-    case "CANCELLED":
-      return "cancelled";
-    case "PENDING":
-    default:
-      return "pending";
-  }
-}
-
-export function toCollaborationRequest(req: PlanRequest): CollaborationRequest {
-  return {
-    id: req.id,
-    userId: req.userId ?? "",
-    coachId: req.coachId,
-    goal: "",
-    message: req.note ?? "",
-    status: mapStatus(req.status),
-    createdAt: req.createdAt,
-    respondedAt: req.updatedAt,
-    rejectionReason: req.rejectionReason,
-  };
-}
-
-/** GET /plan-request/coach */
-export async function getCoachCollaborationRequests(): Promise<
-  CollaborationRequest[]
-> {
-  const list = await fetchCoachPlanRequests();
-  return list.map(toCollaborationRequest);
-}
-
-/** PATCH /plan-request/coach/{id}/accept */
-export async function acceptCollaborationRequest(
-  requestId: string,
-): Promise<ClientRelation> {
-  const updated = await acceptPlanRequest(requestId);
-  const now = new Date().toISOString();
-
-  return {
-    id: createId("cr"),
-    coachId: updated.coachId,
-    clientId: updated.userId ?? "",
-    status: "active",
-    collaborationRequestId: updated.id,
-    startedAt: now,
-    endedAt: null,
-    createdAt: now,
-  };
-}
-
-/** PATCH /plan-request/coach/{id}/reject */
-export async function rejectCollaborationRequest(
-  requestId: string,
-  reason?: string,
-): Promise<void> {
-  await rejectPlanRequest(requestId, {
-    rejectionReason: reason,
-  });
-}
+import { fetchCoachPlanRequests } from "@/features/plan-request/api";
 
 /** Derived from accepted plan-requests until a client-relation API exists */
 export async function getClientRelationsForCoach(

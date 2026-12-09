@@ -4,7 +4,13 @@
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from "react";
 import { useTheme } from "next-themes";
 import {
   Loader2,
@@ -42,6 +48,11 @@ import {
   Truck,
   Globe2,
   Images,
+  Search,
+  ChevronDown,
+  ChevronLeft,
+  Command,
+  Sparkles,
 } from "lucide-react";
 
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -51,7 +62,6 @@ import {
   Sheet,
   SheetClose,
   SheetContent,
-  SheetDescription,
   SheetTitle,
   SheetTrigger,
 } from "@/components/ui/sheet";
@@ -71,56 +81,126 @@ import { useRequireAuth } from "@/hooks/use-require-auth";
 /*                                Nav config                                  */
 /* -------------------------------------------------------------------------- */
 
-const navItems = [
-  { href: "/admin", label: "نمای کلی", icon: LayoutDashboard },
-  { href: "/admin/users", label: "کاربران", icon: Users },
+type NavItem = {
+  href: string;
+  label: string;
+  icon: ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+};
+
+type NavGroup = {
+  id: string;
+  label: string;
+  items: NavItem[];
+};
+
+const navGroups: NavGroup[] = [
   {
-    href: "/admin/subscription-plans",
-    label: "پلن‌های اشتراک",
-    icon: CreditCard,
+    id: "overview",
+    label: "نمای کلی",
+    items: [{ href: "/admin", label: "داشبورد", icon: LayoutDashboard }],
   },
-  { href: "/admin/coaches", label: "درخواست مربی", icon: UserCheck },
-  { href: "/admin/stores", label: "درخواست فروشنده", icon: Store },
-  { href: "/admin/tickets", label: "تیکت‌ها", icon: MessageSquare },
   {
-    href: "/admin/plan-requests",
-    label: "درخواست برنامه",
-    icon: ClipboardList,
+    id: "people",
+    label: "کاربران و مربیان",
+    items: [
+      { href: "/admin/users", label: "کاربران", icon: Users },
+      { href: "/admin/coaches", label: "درخواست مربی", icon: UserCheck },
+      { href: "/admin/stores", label: "درخواست فروشنده", icon: Store },
+      { href: "/admin/certifications", label: "مدارک مربی", icon: Shield },
+      { href: "/admin/achievements", label: "دستاوردهای مربی", icon: Award },
+    ],
   },
-  { href: "/admin/reviews", label: "نظرات", icon: MessageSquare },
-  { href: "/admin/store-reviews", label: "نظرات فروشگاه", icon: Store },
   {
-    href: "/admin/coach-plans",
-    label: "برنامه‌های مربیان",
-    icon: ClipboardList,
+    id: "content",
+    label: "محتوا و برنامه‌ها",
+    items: [
+      {
+        href: "/admin/coach-plans",
+        label: "برنامه‌های مربیان",
+        icon: ClipboardList,
+      },
+      {
+        href: "/admin/user-plans",
+        label: "برنامه‌های کاربران",
+        icon: FileText,
+      },
+      {
+        href: "/admin/plan-requests",
+        label: "درخواست برنامه",
+        icon: ClipboardList,
+      },
+      { href: "/admin/training-goals", label: "اهداف تمرینی", icon: Target },
+      { href: "/admin/specialty", label: "تخصص‌ها", icon: Tags },
+      { href: "/admin/muscle-group", label: "گروه عضلانی", icon: Dumbbell },
+      { href: "/admin/exercise", label: "تمرین‌ها", icon: Activity },
+      { href: "/admin/equipment", label: "تجهیزات", icon: Wrench },
+      { href: "/admin/food", label: "غذاها", icon: Apple },
+    ],
   },
-  { href: "/admin/user-plans", label: "برنامه‌های کاربران", icon: FileText },
-  { href: "/admin/subscriptions", label: "اشتراک کاربران", icon: CreditCard },
-  { href: "/admin/certifications", label: "مدارک مربی", icon: Shield },
-  { href: "/admin/achievements", label: "دستاوردهای مربی", icon: Award },
-  { href: "/admin/reports", label: "گزارش‌ها", icon: Flag },
-  { href: "/admin/media", label: "رسانه‌ها", icon: Images },
-  { href: "/admin/payments", label: "عملیات پرداخت", icon: CreditCard },
-  { href: "/admin/discounts", label: "کدهای تخفیف", icon: TicketPercent },
-  { href: "/admin/countries", label: "کشورها", icon: Globe2 },
-  { href: "/admin/attribute-definitions", label: "تعریف ویژگی‌ها", icon: Tags },
-  { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
-  { href: "/admin/shipping", label: "روش‌های ارسال", icon: Truck },
-  { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
-  { href: "/admin/wallet", label: "کیف پول", icon: Wallet },
-  { href: "/admin/training-goals", label: "اهداف تمرینی", icon: Target },
-  { href: "/admin/specialty", label: "تخصص‌ها", icon: Tags },
-  { href: "/admin/muscle-group", label: "گروه عضلانی", icon: Dumbbell },
-  { href: "/admin/exercise", label: "تمرین‌ها", icon: Activity },
-  { href: "/admin/equipment", label: "تجهیزات", icon: Wrench },
-  { href: "/admin/food", label: "غذاها", icon: Apple },
-  { href: "/admin/products", label: "محصولات", icon: Package },
-  { href: "/admin/categories", label: "دسته‌بندی‌ها", icon: FolderTree },
-  { href: "/admin/brands", label: "برندها", icon: Award },
-  { href: "/admin/colors", label: "رنگ‌ها", icon: Palette },
-  { href: "/", label: "سایت", icon: Home },
-  { href: "/account", label: "حساب", icon: User },
-] as const;
+  {
+    id: "commerce",
+    label: "فروشگاه و پرداخت",
+    items: [
+      { href: "/admin/products", label: "محصولات", icon: Package },
+      { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
+      { href: "/admin/categories", label: "دسته‌بندی‌ها", icon: FolderTree },
+      { href: "/admin/brands", label: "برندها", icon: Award },
+      { href: "/admin/colors", label: "رنگ‌ها", icon: Palette },
+      {
+        href: "/admin/attribute-definitions",
+        label: "تعریف ویژگی‌ها",
+        icon: Tags,
+      },
+      { href: "/admin/shipping", label: "روش‌های ارسال", icon: Truck },
+      { href: "/admin/payments", label: "عملیات پرداخت", icon: CreditCard },
+      { href: "/admin/discounts", label: "کدهای تخفیف", icon: TicketPercent },
+      { href: "/admin/wallet", label: "کیف پول", icon: Wallet },
+    ],
+  },
+  {
+    id: "subscriptions",
+    label: "اشتراک‌ها",
+    items: [
+      {
+        href: "/admin/subscription-plans",
+        label: "پلن‌های اشتراک",
+        icon: CreditCard,
+      },
+      {
+        href: "/admin/subscriptions",
+        label: "اشتراک کاربران",
+        icon: CreditCard,
+      },
+    ],
+  },
+  {
+    id: "engagement",
+    label: "تعامل و پشتیبانی",
+    items: [
+      { href: "/admin/tickets", label: "تیکت‌ها", icon: MessageSquare },
+      { href: "/admin/reviews", label: "نظرات", icon: MessageSquare },
+      { href: "/admin/store-reviews", label: "نظرات فروشگاه", icon: Store },
+      { href: "/admin/reports", label: "گزارش‌ها", icon: Flag },
+    ],
+  },
+  {
+    id: "system",
+    label: "سیستم",
+    items: [
+      { href: "/admin/countries", label: "کشورها", icon: Globe2 },
+      { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
+      { href: "/admin/media", label: "رسانه‌ها", icon: Images },
+    ],
+  },
+  {
+    id: "quick",
+    label: "دسترسی سریع",
+    items: [
+      { href: "/", label: "سایت", icon: Home },
+      { href: "/account", label: "حساب کاربری", icon: User },
+    ],
+  },
+];
 
 function isActive(pathname: string, href: string) {
   if (href === "/admin") return pathname === "/admin";
@@ -145,7 +225,10 @@ function ThemeToggle({ className }: { className?: string }) {
       <Button
         variant="ghost"
         size="icon"
-        className={cn("h-9 w-9 shrink-0", className)}
+        className={cn(
+          "h-9 w-9 shrink-0 rounded-xl border border-border/60",
+          className,
+        )}
         aria-label="تغییر تم"
         disabled
       >
@@ -162,13 +245,15 @@ function ThemeToggle({ className }: { className?: string }) {
       variant="ghost"
       size="icon"
       className={cn(
-        "h-9 w-9 shrink-0 text-muted-foreground hover:text-foreground",
+        "group relative h-9 w-9 shrink-0 overflow-hidden rounded-xl border border-border/60",
+        "text-muted-foreground transition-colors hover:text-foreground",
         className,
       )}
       onClick={() => setTheme(next)}
       aria-label={isDark ? "حالت روشن" : "حالت تاریک"}
       title={isDark ? "حالت روشن" : "حالت تاریک"}
     >
+      <span className="absolute inset-0 bg-linear-to-br from-primary/10 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100" />
       {isDark ? (
         <Sun className="h-4 w-4" aria-hidden="true" />
       ) : (
@@ -200,7 +285,7 @@ function ThemeLogo({
   if (!mounted) {
     return (
       <div
-        className={cn("rounded-lg bg-muted", className)}
+        className={cn("rounded-xl bg-muted", className)}
         style={{ width: size, height: size }}
         aria-hidden="true"
       />
@@ -215,7 +300,7 @@ function ThemeLogo({
   return (
     <div
       className={cn(
-        "relative flex items-center justify-center overflow-hidden rounded-lg",
+        "relative flex items-center justify-center overflow-hidden rounded-xl ring-1 ring-border/60",
         imageOk ? "bg-transparent" : "bg-primary/10 text-primary",
         className,
       )}
@@ -229,7 +314,7 @@ function ThemeLogo({
         width={size}
         height={size}
         className={cn(
-          "absolute inset-0 h-full w-full rounded-lg object-cover transition-opacity duration-200",
+          "absolute inset-0 h-full w-full rounded-xl object-cover transition-opacity duration-200",
           imageOk ? "opacity-100" : "opacity-0",
         )}
         priority
@@ -246,54 +331,165 @@ function ThemeLogo({
 function NavList({
   pathname,
   onNavigate,
+  query,
+  onQueryChange,
+  searchRef,
 }: {
   pathname: string;
   onNavigate?: () => void;
+  query: string;
+  onQueryChange: (v: string) => void;
+  searchRef?: React.RefObject<HTMLInputElement | null>;
 }) {
+  const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+
+  const filteredGroups = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return navGroups;
+    return navGroups
+      .map((g) => ({
+        ...g,
+        items: g.items.filter(
+          (i) =>
+            i.label.toLowerCase().includes(q) ||
+            i.href.toLowerCase().includes(q),
+        ),
+      }))
+      .filter((g) => g.items.length > 0);
+  }, [query]);
+
+  const toggleGroup = (id: string) =>
+    setCollapsed((c) => ({ ...c, [id]: !c[id] }));
+
+  const hasQuery = query.trim().length > 0;
+
   return (
-    <nav
-      className={cn(
-        "min-h-0 flex-1 space-y-1 overflow-y-auto px-3 py-3",
-        "scrollbar-thin [scrollbar-color:transparent_transparent]",
-        "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
-        "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
-        "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
-        "hover:[&::-webkit-scrollbar-thumb]:bg-zinc-400/30",
-      )}
-      aria-label="منوی ادمین"
-    >
-      {navItems.map((item) => {
-        const Icon = item.icon;
-        const active = isActive(pathname, item.href);
-        return (
-          <Link
-            key={item.href}
-            href={item.href}
-            onClick={onNavigate}
-            aria-current={active ? "page" : undefined}
+    <div className="flex min-h-0 flex-1 flex-col">
+      {/* Search */}
+      <div className="px-3 pb-2 pt-3">
+        <div className="group relative">
+          <Search
+            className="pointer-events-none absolute inset-e-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"
+            aria-hidden="true"
+          />
+          <input
+            ref={searchRef}
+            value={query}
+            onChange={(e) => onQueryChange(e.target.value)}
+            placeholder="جستجوی منو..."
+            aria-label="جستجوی منو"
             className={cn(
-              "group flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium",
-              "transition-colors duration-150",
-              "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-              active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-muted hover:text-foreground",
+              "h-9 w-full rounded-xl border border-border/60 bg-background/60 ps-11 pe-10 text-xs",
+              "placeholder:text-muted-foreground/70",
+              "outline-none transition-all duration-200",
+              "focus:border-primary/50 focus:bg-background focus:ring-2 focus:ring-primary/15",
             )}
+          />
+          <kbd
+            className={cn(
+              "pointer-events-none absolute inset-s-2 top-1/2 -translate-y-1/2 items-center gap-0.5 rounded-md border border-border/60 bg-muted/60 px-1.5 py-0.5 text-[9px] font-medium text-muted-foreground",
+              "sm:flex",
+            )}
+            aria-hidden="true"
           >
-            <Icon
-              className={cn(
-                "h-4 w-4 shrink-0",
-                active
-                  ? "text-primary-foreground"
-                  : "text-muted-foreground group-hover:text-foreground",
+            <Command className="h-2.5 w-2.5" />K
+          </kbd>
+        </div>
+      </div>
+
+      {/* Groups */}
+      <nav
+        className={cn(
+          "min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3",
+          "scrollbar-thin [scrollbar-color:transparent_transparent]",
+          "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
+          "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
+          "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
+          "hover:[&::-webkit-scrollbar-thumb]:bg-zinc-400/30",
+        )}
+        aria-label="منوی ادمین"
+      >
+        {filteredGroups.length === 0 && (
+          <div className="px-3 py-6 text-center text-xs text-muted-foreground">
+            نتیجه‌ای یافت نشد
+          </div>
+        )}
+
+        {filteredGroups.map((group) => {
+          const isCollapsed = !hasQuery && collapsed[group.id];
+          return (
+            <div key={group.id} className="pb-1">
+              <button
+                type="button"
+                onClick={() => toggleGroup(group.id)}
+                className={cn(
+                  "flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-xs font-semibold uppercase tracking-wider",
+                  "text-muted-foreground/80 transition-colors hover:text-foreground",
+                  hasQuery && "cursor-default",
+                )}
+                aria-expanded={!isCollapsed}
+                disabled={hasQuery}
+              >
+                <span>{group.label}</span>
+                <ChevronDown
+                  className={cn(
+                    "h-3 w-3 transition-transform duration-200",
+                    isCollapsed && "-rotate-90",
+                    hasQuery && "opacity-0",
+                  )}
+                  aria-hidden="true"
+                />
+              </button>
+
+              {!isCollapsed && (
+                <div className="mt-0.5 space-y-0.5">
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    const active = isActive(pathname, item.href);
+                    return (
+                      <Link
+                        key={item.href}
+                        href={item.href}
+                        onClick={onNavigate}
+                        aria-current={active ? "page" : undefined}
+                        className={cn(
+                          "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium",
+                          "transition-all duration-150",
+                          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                          active
+                            ? "bg-linear-to-r from-primary/15 to-primary/5 text-foreground shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)]"
+                            : "text-muted-foreground hover:bg-muted/70 hover:text-foreground",
+                        )}
+                      >
+                        {/* Active left accent bar */}
+                        <span
+                          className={cn(
+                            "absolute inset-y-1.5 inset-s-0 w-0.5 rounded-full bg-primary transition-all duration-200",
+                            active ? "opacity-100" : "opacity-0",
+                          )}
+                          aria-hidden="true"
+                        />
+                        <span
+                          className={cn(
+                            "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg transition-colors",
+                            active
+                              ? "bg-primary/15 text-primary"
+                              : "bg-muted/60 text-muted-foreground group-hover:bg-muted group-hover:text-foreground",
+                          )}
+                        >
+                          <Icon className="h-3.5 w-3.5" aria-hidden={true} />
+                        </span>
+                        <span className="truncate">{item.label}</span>
+                      </Link>
+                    );
+                  })}
+                </div>
               )}
-              aria-hidden="true"
-            />
-            <span className="truncate">{item.label}</span>
-          </Link>
-        );
-      })}
-    </nav>
+            </div>
+          );
+        })}
+      </nav>
+    </div>
   );
 }
 
@@ -303,18 +499,71 @@ function NavList({
 
 function BrandHeader() {
   return (
-    <div className="flex h-14 shrink-0 items-center gap-2.5 border-b border-border px-4">
-      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-        <ThemeLogo size={40} className="h-full w-full" />
-      </div>
-      <div className="min-w-0">
-        <div className="truncate text-sm font-bold text-foreground">
-          پنل ادمین
+    <div className="relative flex h-16 shrink-0 items-center gap-3 border-b border-border/60 px-4">
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent" />
+      <ThemeLogo size={36} className="h-9 w-9" />
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-1.5">
+          <span className="truncate text-[13px] font-bold text-foreground">
+            پنل ادمین
+          </span>
+          <Sparkles
+            className="h-3 w-3 shrink-0 text-primary/70"
+            aria-hidden="true"
+          />
         </div>
-        <div className="truncate text-[10px] text-muted-foreground">سپندتن</div>
+        <div className="truncate text-[10px] text-muted-foreground">
+          سپندتن · مربی شخصی هوشمند
+        </div>
       </div>
     </div>
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                User chip                                   */
+/* -------------------------------------------------------------------------- */
+
+function UserChip({ onLogout }: { onLogout: () => void }) {
+  // Derive initials from auth user if available; keep resilient.
+  const initials = "AD"; // replace with real user initials if you have them
+
+  return (
+    <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/60 p-1.5">
+      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-primary to-primary/60 text-[11px] font-bold text-primary-foreground">
+        {initials}
+      </div>
+      <div className="min-w-0 flex-1">
+        <div className="truncate text-[11px] font-semibold text-foreground">
+          مدیر سیستم
+        </div>
+        <div className="truncate text-[9px] text-muted-foreground">Admin</div>
+      </div>
+      <Button
+        variant="ghost"
+        size="icon"
+        onClick={onLogout}
+        aria-label="خروج"
+        title="خروج"
+        className="h-7 w-7 shrink-0 rounded-lg text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+      >
+        <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                            Breadcrumb helper                               */
+/* -------------------------------------------------------------------------- */
+
+function findLabel(pathname: string): string {
+  for (const g of navGroups) {
+    for (const i of g.items) {
+      if (isActive(pathname, i.href)) return i.label;
+    }
+  }
+  return "پنل ادمین";
 }
 
 /* -------------------------------------------------------------------------- */
@@ -330,19 +579,49 @@ export default function AdminLayout({
     allowedRoles: ["admin"],
     redirectToLogin: "/login",
   });
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [logoutOpen, setLogoutOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const desktopSearchRef = useRef<HTMLInputElement | null>(null);
+
+  // Global ⌘K / Ctrl+K to focus search, Esc to clear
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        desktopSearchRef.current?.focus();
+        desktopSearchRef.current?.select();
+      }
+      if (
+        e.key === "Escape" &&
+        document.activeElement === desktopSearchRef.current
+      ) {
+        setQuery("");
+        desktopSearchRef.current?.blur();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  // Close mobile sheet on route change
+  useEffect(() => {
+    setMobileOpen(false);
+  }, [pathname]);
 
   if (!isReady) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-background">
         <div className="flex flex-col items-center gap-3">
-          <Loader2
-            className="h-8 w-8 animate-spin text-primary"
-            aria-hidden="true"
-          />
+          <div className="relative">
+            <div className="absolute inset-0 rounded-full bg-primary/20 blur-xl" />
+            <Loader2
+              className="relative h-8 w-8 animate-spin text-primary"
+              aria-hidden="true"
+            />
+          </div>
           <p className="text-xs text-muted-foreground">در حال بارگذاری...</p>
         </div>
       </div>
@@ -351,130 +630,148 @@ export default function AdminLayout({
 
   if (!isAuthenticated) return null;
 
-  const currentLabel =
-    navItems.find((i) => isActive(pathname, i.href))?.label ?? "پنل ادمین";
+  const currentLabel = findLabel(pathname);
 
   return (
-    // h-screen + overflow-hidden → sidebar owns the viewport; main column scrolls
     <div className="flex h-screen overflow-hidden bg-background">
       {/* --------------------------- Desktop sidebar -------------------------- */}
       <aside
-        className="hidden h-screen w-60 shrink-0 flex-col border-e border-border bg-muted/30 md:sticky md:top-0 md:flex"
+        className={cn(
+          "relative hidden h-screen w-64 shrink-0 flex-col border-e border-border/60 md:sticky md:top-0 md:flex",
+          "bg-linear-to-b from-muted/40 via-background to-background",
+        )}
         aria-label="نوار کناری ادمین"
       >
+        {/* Subtle top glow */}
+        <div
+          className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-linear-to-b from-primary/6 to-transparent"
+          aria-hidden="true"
+        />
         <BrandHeader />
-        <NavList pathname={pathname} />
+        <NavList
+          pathname={pathname}
+          query={query}
+          onQueryChange={setQuery}
+          searchRef={desktopSearchRef}
+        />
 
-        <div className="flex shrink-0 items-center gap-1 border-t border-border p-3">
-          <Button
-            variant="ghost"
-            className="flex-1 justify-start gap-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-            onClick={() => setLogoutOpen(true)}
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-            خروج
-          </Button>
-          <ThemeToggle />
+        <div className="shrink-0 space-y-2 border-t border-border/60 p-3">
+          <UserChip onLogout={() => setLogoutOpen(true)} />
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-[10px] text-muted-foreground/70">
+              ظاهر برنامه
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
       </aside>
 
       {/* ------------------------------- Main -------------------------------- */}
       <div className="flex h-screen min-w-0 flex-1 flex-col overflow-hidden">
-        {/* Mobile top bar */}
-        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border bg-background/80 px-3 backdrop-blur md:hidden">
-          <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-            <SheetTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-9 w-9 shrink-0"
-                aria-label="باز کردن منو"
-              >
-                <Menu className="h-5 w-5" />
-              </Button>
-            </SheetTrigger>
-
-            <SheetContent
-              side="right"
-              className="flex h-full w-[85vw] max-w-xs flex-col gap-0 p-0 sm:w-72"
-              showCloseButton={false}
-            >
-              {/* Row 1: title + close at the end */}
-              <div className="shrink-0 border-b border-border">
-                <div className="flex items-start justify-between gap-2 px-4 pt-3">
-                  <div className="min-w-0 flex-1">
-                    <SheetTitle className="truncate text-sm font-bold text-foreground">
-                      پنل ادمین
-                    </SheetTitle>
-                    <SheetDescription className="truncate text-[10px] text-muted-foreground">
-                      سپندتن
-                    </SheetDescription>
-                  </div>
-                  <SheetClose asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-foreground"
-                      aria-label="بستن منو"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                  </SheetClose>
-                </div>
-
-                <div className="flex items-center gap-2.5 px-4 pb-3 pt-2">
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg">
-                    <ThemeLogo size={32} className="h-full w-full" />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="truncate text-xs font-medium text-foreground">
-                      سپندتن
-                    </div>
-                    <div className="truncate text-[10px] text-muted-foreground">
-                      مربی شخصی هوشمند شما
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <NavList
-                pathname={pathname}
-                onNavigate={() => setMobileOpen(false)}
-              />
-
-              <div className="flex shrink-0 items-center gap-1 border-t border-border bg-background/95 p-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+        {/* Top bar (unified mobile + desktop) */}
+        <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-2 border-b border-border/60 bg-background/70 px-3 backdrop-blur-xl supports-backdrop-filter:bg-background/50 sm:px-5">
+          {/* Mobile menu trigger */}
+          <div className="md:hidden">
+            <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+              <SheetTrigger asChild>
                 <Button
                   variant="ghost"
-                  className="flex-1 justify-start gap-2 text-muted-foreground"
-                  onClick={() => {
-                    setMobileOpen(false);
-                    setLogoutOpen(true);
-                  }}
+                  size="icon"
+                  className="h-9 w-9 shrink-0 rounded-xl border border-border/60"
+                  aria-label="باز کردن منو"
                 >
-                  <LogOut className="h-4 w-4" aria-hidden="true" />
-                  خروج
+                  <Menu className="h-5 w-5" />
                 </Button>
-                <ThemeToggle />
-              </div>
-            </SheetContent>
-          </Sheet>
+              </SheetTrigger>
 
-          <div className="flex min-w-0 flex-1 items-center gap-2">
-            <ShieldCheck
-              className="h-4 w-4 shrink-0 text-primary"
-              aria-hidden="true"
-            />
-            <span className="truncate text-sm font-semibold text-foreground">
-              {currentLabel}
-            </span>
+              <SheetContent
+                side="right"
+                className="flex h-full w-[85vw] max-w-xs flex-col gap-0 overflow-hidden p-0 sm:w-80"
+                showCloseButton={false}
+              >
+                {/* Sheet header */}
+                <div className="relative shrink-0 border-b border-border/60">
+                  <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent" />
+                  <div className="flex items-center gap-3 px-4 pt-4">
+                    <ThemeLogo size={36} className="h-9 w-9" />
+                    <div className="min-w-0 flex-1">
+                      <SheetTitle className="truncate text-[13px] font-bold text-foreground">
+                        {user?.name || "پنل ادمین"}
+                      </SheetTitle>
+                      <p className="truncate text-[10px] text-muted-foreground">
+                        سپندتن · مربی شخصی هوشمند
+                      </p>
+                    </div>
+                    <SheetClose asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 rounded-lg text-muted-foreground hover:text-foreground"
+                        aria-label="بستن منو"
+                      >
+                        <X className="h-4 w-4" aria-hidden="true" />
+                      </Button>
+                    </SheetClose>
+                  </div>
+                </div>
+
+                <NavList
+                  pathname={pathname}
+                  onNavigate={() => setMobileOpen(false)}
+                  query={query}
+                  onQueryChange={setQuery}
+                />
+
+                <div className="shrink-0 space-y-2 border-t border-border/60 bg-background/95 p-3 backdrop-blur supports-backdrop-filter:bg-background/80">
+                  <UserChip
+                    onLogout={() => {
+                      setMobileOpen(false);
+                      setLogoutOpen(true);
+                    }}
+                  />
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="text-[10px] text-muted-foreground/70">
+                      ظاهر برنامه
+                    </span>
+                    <ThemeToggle />
+                  </div>
+                </div>
+              </SheetContent>
+            </Sheet>
           </div>
 
-          <ThemeToggle />
+          {/* Breadcrumb / title */}
+          <div className="flex min-w-0 flex-1 items-center gap-2">
+            <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+              <ShieldCheck
+                className="h-3.5 w-3.5 shrink-0 text-primary"
+                aria-hidden="true"
+              />
+              <span className="hidden sm:inline">ادمین</span>
+              <ChevronLeft
+                className="hidden h-3 w-3 shrink-0 opacity-60 sm:inline"
+                aria-hidden="true"
+              />
+            </div>
+            <h1 className="truncate text-sm font-semibold text-foreground">
+              {currentLabel}
+            </h1>
+          </div>
+
+          {/* Desktop theme toggle */}
+          <div className="hidden md:block">
+            <ThemeToggle />
+          </div>
         </header>
 
         {/* ONLY main scrolls */}
-        <main className="flex-1 overflow-y-auto bg-muted/30 dark:bg-background">
-          <div className="mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
+        <main className="relative flex-1 overflow-y-auto bg-muted/20 dark:bg-background">
+          {/* Soft ambient linear */}
+          <div
+            className="pointer-events-none absolute inset-x-0 top-0 h-48 bg-linear-to-b from-primary/4 to-transparent"
+            aria-hidden="true"
+          />
+          <div className="relative mx-auto w-full max-w-6xl px-4 py-4 sm:px-6 sm:py-6">
             {children}
           </div>
         </main>
@@ -484,7 +781,7 @@ export default function AdminLayout({
       <AlertDialog open={logoutOpen} onOpenChange={setLogoutOpen}>
         <AlertDialogContent
           dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
+          className="max-w-[calc(100vw-2rem)] rounded-2xl border-border/60 sm:max-w-md"
         >
           <AlertDialogHeader>
             <AlertDialogTitle>خروج از حساب</AlertDialogTitle>
@@ -493,11 +790,11 @@ export default function AdminLayout({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel className="w-full sm:w-auto">
+            <AlertDialogCancel className="w-full rounded-xl sm:w-auto">
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
+              className="w-full rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
               onClick={() => logout()}
             >
               <LogOut className="me-2 h-4 w-4" aria-hidden="true" />
