@@ -1,3 +1,4 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -10,8 +11,6 @@ import {
   RefreshCw,
   AlertTriangle,
   Trash2,
-  ChevronLeft,
-  ChevronRight,
   ImageIcon,
   Upload,
   X,
@@ -43,14 +42,6 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import {
   Sheet,
   SheetContent,
   SheetDescription,
@@ -68,13 +59,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useMediaQuery } from "@/hooks/use-media-query";
-
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
+import {
+  DataTable,
+  DataTableColumnHeader,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 
 const PAGE_SIZE = 20;
 const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
@@ -95,10 +87,6 @@ type BrandFormValues = z.infer<typeof brandSchema>;
 function fa(n: number) {
   return n.toLocaleString("fa-IR");
 }
-
-/* -------------------------------------------------------------------------- */
-/* Logo field: preview + URL + upload                                         */
-/* -------------------------------------------------------------------------- */
 
 function LogoField({
   value,
@@ -286,7 +274,6 @@ function BrandFormSheet({
         logo: editing.logo ?? "",
         sortOrder: String(editing.sortOrder ?? 0),
       });
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSlugTouched(true);
     } else {
       form.reset({
@@ -358,7 +345,7 @@ function BrandFormSheet({
               "min-h-0 flex-1 space-y-4 overflow-y-auto",
               isMobile ? "pb-4" : "pb-4",
               // Transparent scrollbar (Firefox)
-              "[scrollbar-width:thin] [scrollbar-color:transparent_transparent]",
+              "scrollbar-thin [scrollbar-color:transparent_transparent]",
               "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
               // Transparent scrollbar (WebKit)
               "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
@@ -469,15 +456,18 @@ function BrandFormSheet({
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
 
+const col = createDataTableColumnHelper<BrandAdmin>();
+
 export default function AdminBrandsPage() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [editing, setEditing] = useState<BrandAdmin | null>(null);
   const [pendingDelete, setPendingDelete] = useState<BrandAdmin | null>(null);
 
   const filters = useMemo(
-    () => ({ page, limit: PAGE_SIZE, order: "desc" as const }),
-    [page],
+    () => ({ page, limit: pageSize, order: "desc" as const }),
+    [page, pageSize],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } =
@@ -488,7 +478,6 @@ export default function AdminBrandsPage() {
 
   const brands = data?.brands ?? [];
   const total = data?.pagination.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
   const formPending = createMutation.isPending || updateMutation.isPending;
 
   const openCreate = useCallback(() => {
@@ -517,12 +506,116 @@ export default function AdminBrandsPage() {
     [editing, createMutation, updateMutation],
   );
 
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.display({
+          id: "brand",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="برند" />
+          ),
+          cell: ({ row }) => {
+            const b = row.original;
+            return (
+              <div className="flex items-center gap-2.5">
+                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40">
+                  {b.logo ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={b.logo}
+                      alt=""
+                      className="size-full object-contain"
+                    />
+                  ) : (
+                    <ImageIcon className="size-4 text-muted-foreground" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium">{b.name}</p>
+                  {b.description ? (
+                    <p className="truncate text-[11px] text-muted-foreground">
+                      {b.description}
+                    </p>
+                  ) : null}
+                </div>
+              </div>
+            );
+          },
+        }),
+        col.accessor("slug", {
+          header: "اسلاگ",
+          cell: (info) => (
+            <span className="font-mono text-xs" dir="ltr">
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        col.accessor("sortOrder", {
+          header: "ترتیب",
+          cell: (info) => (
+            <span className="tabular-nums text-xs">
+              {fa(info.getValue() ?? 0)}
+            </span>
+          ),
+        }),
+        col.accessor("productCount", {
+          header: "محصول",
+          cell: (info) => (
+            <Badge variant="secondary" className="text-[10px] tabular-nums">
+              {fa(info.getValue() ?? 0)}
+            </Badge>
+          ),
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const b = row.original;
+            return (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    aria-label={`گزینه‌های ${b.name}`}
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem onClick={() => openEdit(b)}>
+                    <Pencil className="me-2 size-4" />
+                    ویرایش
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem
+                    className="text-destructive focus:text-destructive"
+                    onClick={() => setPendingDelete(b)}
+                  >
+                    <Trash2 className="me-2 size-4" />
+                    حذف
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          },
+        }),
+      ]) as AppColumnDef<BrandAdmin>[],
+    [openEdit],
+  );
+
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8">
+    <div
+      dir="rtl"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8"
+    >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
-            <Award className="size-5 text-primary" />
+            <Award className="size-5 text-primary" aria-hidden />
             برندها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
@@ -531,10 +624,11 @@ export default function AdminBrandsPage() {
         </div>
         <div className="flex gap-2">
           <Button
+            type="button"
             variant="outline"
             size="icon"
-            className="h-10 w-10"
-            onClick={() => refetch()}
+            className="size-10"
+            onClick={() => void refetch()}
             disabled={isFetching}
             aria-label="به‌روزرسانی"
           >
@@ -544,236 +638,70 @@ export default function AdminBrandsPage() {
               <RefreshCw className="size-4" />
             )}
           </Button>
-          <Button className="h-10" onClick={openCreate}>
+          <Button type="button" className="h-10" onClick={openCreate}>
             <Plus className="me-2 size-4" />
             برند جدید
           </Button>
         </div>
       </header>
 
-      <section className="overflow-hidden rounded-2xl border border-border bg-card">
-        {isLoading ? (
-          <div className="space-y-3 p-4">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Skeleton key={i} className="h-12 w-full rounded-xl" />
-            ))}
-          </div>
-        ) : isError ? (
-          <div className="flex flex-col items-center gap-3 py-16">
-            <AlertTriangle className="size-8 text-destructive" />
-            <p className="text-sm text-muted-foreground">
-              {error instanceof Error ? error.message : "خطا در دریافت برندها"}
-            </p>
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              تلاش دوباره
-            </Button>
-          </div>
-        ) : brands.length === 0 ? (
-          <div className="flex flex-col items-center gap-3 py-16">
-            <Award className="size-8 text-muted-foreground" />
-            <p className="text-sm text-muted-foreground">برندی ثبت نشده</p>
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="me-2 size-4" />
-              ایجاد اولین برند
-            </Button>
-          </div>
-        ) : (
-          <>
-            {/* Mobile */}
-            <div className="space-y-3 p-3 md:hidden">
-              {brands.map((b) => (
-                <article
-                  key={b.id}
-                  className="rounded-xl border border-border bg-background p-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex min-w-0 items-center gap-2.5">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-muted/50">
-                        {b.logo ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img
-                            src={b.logo}
-                            alt={b.name}
-                            className="h-full w-full object-contain"
-                          />
-                        ) : (
-                          <Award
-                            className="h-4 w-4 text-muted-foreground"
-                            aria-hidden="true"
-                          />
-                        )}
-                      </div>
-                      <div className="min-w-0">
-                        <h3 className="truncate text-sm font-semibold">
-                          {b.name}
-                        </h3>
-                        <p className="truncate font-mono text-xs text-muted-foreground">
-                          {b.slug}
-                        </p>
-                      </div>
-                    </div>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-9 w-9">
-                          <MoreHorizontal className="size-4" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEdit(b)}>
-                          <Pencil className="me-2 size-4" />
-                          ویرایش
-                        </DropdownMenuItem>
-                        <DropdownMenuSeparator />
-                        <DropdownMenuItem
-                          className="text-destructive focus:text-destructive"
-                          onClick={() => setPendingDelete(b)}
-                        >
-                          <Trash2 className="me-2 size-4" />
-                          حذف
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    <Badge
-                      variant="secondary"
-                      className="text-[10px] tabular-nums"
-                    >
-                      {fa(b.productCount)} محصول
-                    </Badge>
-                    <Badge
-                      variant="outline"
-                      className="text-[10px] tabular-nums"
-                    >
-                      ترتیب {fa(b.sortOrder)}
-                    </Badge>
-                  </div>
-                </article>
-              ))}
-            </div>
-
-            {/* Desktop */}
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="text-start">نام</TableHead>
-                    <TableHead className="text-start">اسلاگ</TableHead>
-                    <TableHead className="text-start">محصولات</TableHead>
-                    <TableHead className="text-start">ترتیب</TableHead>
-                    <TableHead className="w-12" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {brands.map((b) => (
-                    <TableRow key={b.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-3">
-                          <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-md bg-muted/50">
-                            {b.logo ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={b.logo}
-                                alt={b.name}
-                                className="h-full w-full object-contain"
-                              />
-                            ) : (
-                              <Award
-                                className="h-4 w-4 text-muted-foreground"
-                                aria-hidden="true"
-                              />
-                            )}
-                          </div>
-                          <span className="font-medium">{b.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <span className="font-mono text-xs text-muted-foreground">
-                          {b.slug}
-                        </span>
-                      </TableCell>
-                      <TableCell className="tabular-nums text-sm">
-                        {fa(b.productCount)}
-                      </TableCell>
-                      <TableCell className="tabular-nums text-sm">
-                        {fa(b.sortOrder)}
-                      </TableCell>
-                      <TableCell>
-                        <DropdownMenu>
-                          <DropdownMenuTrigger asChild>
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              className="h-9 w-9"
-                            >
-                              <MoreHorizontal className="size-4" />
-                            </Button>
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent align="end">
-                            <DropdownMenuItem onClick={() => openEdit(b)}>
-                              <Pencil className="me-2 size-4" />
-                              ویرایش
-                            </DropdownMenuItem>
-                            <DropdownMenuSeparator />
-                            <DropdownMenuItem
-                              className="text-destructive focus:text-destructive"
-                              onClick={() => setPendingDelete(b)}
-                            >
-                              <Trash2 className="me-2 size-4" />
-                              حذف
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className="flex items-center justify-between border-t border-border px-4 py-3">
-              <p className="text-xs text-muted-foreground">
-                {fa(total)} برند
-                {isFetching ? " · در حال به‌روزرسانی…" : ""}
-              </p>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1 || isFetching}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                >
-                  <ChevronRight className="me-1 size-4" />
-                  قبلی
-                </Button>
-                <span className="text-sm tabular-nums text-muted-foreground">
-                  {fa(page)} / {fa(totalPages)}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= totalPages || isFetching}
-                  onClick={() => setPage((p) => p + 1)}
-                >
-                  بعدی
-                  <ChevronLeft className="ms-1 size-4" />
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-      </section>
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت برندها ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={brands}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (size) => {
+              setPageSize(size);
+              setPage(1);
+            },
+          }}
+          density="compact"
+          emptyTitle="برندی ثبت نشده"
+          emptyDescription="اولین برند را اضافه کنید."
+          onRowClick={(row) => openEdit(row.original)}
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} برند
+            </span>
+          }
+        />
+      )}
 
       <BrandFormSheet
         open={sheetOpen}
         onOpenChange={setSheetOpen}
         editing={editing}
-        onSubmit={handleSubmit}
         isPending={formPending}
+        onSubmit={handleSubmit}
       />
 
       <AlertDialog
-        open={!!pendingDelete}
+        open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
       >
         <AlertDialogContent
@@ -787,14 +715,15 @@ export default function AdminBrandsPage() {
               ممکن است سرور خطا بدهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
             <AlertDialogCancel className="w-full sm:w-auto">
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
               className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
               disabled={deleteMutation.isPending}
-              onClick={() => {
+              onClick={(e) => {
+                e.preventDefault();
                 if (!pendingDelete) return;
                 deleteMutation.mutate(pendingDelete.id, {
                   onSettled: () => setPendingDelete(null),

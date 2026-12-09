@@ -1,6 +1,7 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useMemo, useState, useCallback } from "react";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -11,12 +12,7 @@ import {
   Trash2,
   RefreshCw,
   FolderTree,
-  Folder,
   AlertTriangle,
-  ChevronLeft,
-  ChevronRight,
-  Package,
-  Hash,
 } from "lucide-react";
 
 import {
@@ -59,12 +55,14 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Switch } from "@/components/ui/switch";
-import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
-
-/* -------------------------------------------------------------------------- */
-/*                                Constants                                   */
-/* -------------------------------------------------------------------------- */
+import {
+  DataTable,
+  DataTableColumnHeader,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 
 const PAGE_SIZE = 20;
 
@@ -78,16 +76,15 @@ const formSchema = z.object({
       "فقط حروف کوچک انگلیسی، عدد و خط تیره",
     ),
   parentId: z.string().optional(),
-  sortOrder: z.coerce.number().int().min(0).default(0),
-  isActive: z.boolean().default(true),
+  sortOrder: z.number().int().min(0).max(9999),
+  isActive: z.boolean(),
   metaTitle: z.string().optional(),
   metaDescription: z.string().optional(),
 });
 
-type FormInput = z.input<typeof formSchema>;
-type FormOutput = z.output<typeof formSchema>;
+type FormValues = z.infer<typeof formSchema>;
 
-const EMPTY_DEFAULTS: FormInput = {
+const EMPTY_DEFAULTS: FormValues = {
   name: "",
   slug: "",
   parentId: "",
@@ -97,113 +94,34 @@ const EMPTY_DEFAULTS: FormInput = {
   metaDescription: "",
 };
 
-/* -------------------------------------------------------------------------- */
-/*                                Sub-components                              */
-/* -------------------------------------------------------------------------- */
-
-function StatusBadge({ isActive }: { isActive: boolean }) {
-  return (
-    <Badge
-      variant="outline"
-      className={cn(
-        "text-[10px] font-medium",
-        isActive
-          ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-          : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500 dark:text-zinc-400",
-      )}
-    >
-      {isActive ? "فعال" : "غیرفعال"}
-    </Badge>
-  );
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
 }
 
-function CategorySkeletonRow() {
-  return (
-    <li className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
-      <div className="min-w-0 flex-1 space-y-2">
-        <div className="flex items-center gap-2">
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-12 rounded-full" />
-        </div>
-        <Skeleton className="h-3 w-40" />
-        <Skeleton className="h-3 w-48" />
-      </div>
-      <div className="flex gap-2">
-        <Skeleton className="h-8 w-20" />
-        <Skeleton className="h-8 w-16" />
-      </div>
-    </li>
-  );
-}
-
-function EmptyState({ onCreate }: { onCreate: () => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center sm:py-20">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-muted/40">
-        <FolderTree
-          className="h-7 w-7 text-muted-foreground"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">
-          هنوز دسته‌ای ایجاد نشده
-        </h3>
-        <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-          دسته‌بندی‌ها ساختار فروشگاه شما را می‌سازند. با اولین دسته شروع کنید.
-        </p>
-      </div>
-      <Button onClick={onCreate}>
-        <Plus className="me-1 h-4 w-4" />
-        ساخت اولین دسته
-      </Button>
-    </div>
-  );
-}
-
-function ErrorState({ onRetry }: { onRetry: () => void }) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center sm:py-20">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5">
-        <AlertTriangle
-          className="h-7 w-7 text-destructive"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">
-          خطا در دریافت دسته‌بندی‌ها
-        </h3>
-        <p className="mx-auto max-w-md text-sm text-muted-foreground">
-          اتصال را بررسی کنید یا دوباره تلاش کنید.
-        </p>
-      </div>
-      <Button variant="outline" onClick={onRetry}>
-        <RefreshCw className="me-1 h-4 w-4" />
-        تلاش دوباره
-      </Button>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/*                                Page                                        */
-/* -------------------------------------------------------------------------- */
+const col = createDataTableColumnHelper<CategoryAdmin>();
 
 export default function AdminCategoriesPage() {
   const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<CategoryAdmin | null>(null);
   const [pendingDelete, setPendingDelete] = useState<CategoryAdmin | null>(
     null,
   );
+  const [slugTouched, setSlugTouched] = useState(false);
+
+  const nameId = useId();
+  const slugId = useId();
+  const sortId = useId();
+  const metaTitleId = useId();
+  const metaDescId = useId();
 
   const filters = useMemo(
-    () => ({ page, limit: PAGE_SIZE, order: "desc" as const }),
-    [page],
+    () => ({ page, limit: pageSize, order: "desc" as const }),
+    [page, pageSize],
   );
 
-  const { data, isLoading, isError, isFetching, refetch } =
+  const { data, isLoading, isError, isFetching, error, refetch } =
     useCategoriesAdmin(filters);
   const { data: selector = [] } = useCategorySelector(false);
 
@@ -213,460 +131,449 @@ export default function AdminCategoriesPage() {
 
   const categories = data?.categories ?? [];
   const total = data?.pagination.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+  const saving = createMutation.isPending || updateMutation.isPending;
 
-  const form = useForm<FormInput, unknown, FormOutput>({
+  const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY_DEFAULTS,
   });
 
-  const watchedParentId = useWatch({
-    control: form.control,
-    name: "parentId",
-  });
-  const watchedIsActive = useWatch({
-    control: form.control,
-    name: "isActive",
-  });
+  const watchedParentId = useWatch({ control: form.control, name: "parentId" });
+  const watchedIsActive = useWatch({ control: form.control, name: "isActive" });
+  const isDirty = form.formState.isDirty;
+
+  useEffect(() => {
+    if (!dialogOpen) return;
+    if (editing) {
+      form.reset({
+        name: editing.name,
+        slug: editing.slug,
+        parentId: editing.parentId ?? "",
+        sortOrder: editing.sortOrder ?? 0,
+        isActive: editing.isActive,
+        metaTitle: editing.metaTitle ?? "",
+        metaDescription: editing.metaDescription ?? "",
+      });
+      setSlugTouched(true);
+    } else {
+      form.reset(EMPTY_DEFAULTS);
+      setSlugTouched(false);
+    }
+  }, [dialogOpen, editing, form]);
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    form.reset(EMPTY_DEFAULTS);
     setDialogOpen(true);
-  }, [form]);
+  }, []);
 
-  const openEdit = useCallback(
-    (cat: CategoryAdmin) => {
-      setEditing(cat);
-      form.reset({
-        name: cat.name,
-        slug: cat.slug,
-        parentId: cat.parentId ?? "",
-        sortOrder: cat.sortOrder,
-        isActive: cat.isActive,
-        metaTitle: cat.metaTitle ?? "",
-        metaDescription: cat.metaDescription ?? "",
-      });
-      setDialogOpen(true);
-    },
-    [form],
-  );
+  const openEdit = useCallback((cat: CategoryAdmin) => {
+    setEditing(cat);
+    setDialogOpen(true);
+  }, []);
 
-  const onSubmit = useCallback(
-    async (values: FormOutput) => {
-      const payload = {
-        name: values.name.trim(),
-        slug: values.slug.trim(),
-        parentId: values.parentId || null,
-        sortOrder: values.sortOrder,
-        isActive: values.isActive,
-        metaTitle: values.metaTitle?.trim() || undefined,
-        metaDescription: values.metaDescription?.trim() || undefined,
-      };
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    if (isDirty) {
+      const ok = window.confirm("تغییرات ذخیره نشده‌اند. بستن بدون ذخیره؟");
+      if (!ok) return;
+    }
+    setDialogOpen(false);
+    setEditing(null);
+  }, [saving, isDirty]);
 
-      try {
-        if (editing) {
-          await updateMutation.mutateAsync({ id: editing.id, payload });
-        } else {
-          await createMutation.mutateAsync(payload);
-        }
-        setDialogOpen(false);
-        setEditing(null);
-      } catch {
-        // handled by hook (toast)
+  const handleNameChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const name = e.target.value;
+      form.setValue("name", name, { shouldDirty: true, shouldValidate: true });
+      if (!slugTouched) {
+        form.setValue("slug", toSlug(name), {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
       }
     },
-    [editing, createMutation, updateMutation],
+    [form, slugTouched],
   );
 
-  const saving = createMutation.isPending || updateMutation.isPending;
+  const onSubmit = form.handleSubmit(async (values) => {
+    const payload = {
+      name: values.name.trim(),
+      slug: values.slug.trim(),
+      parentId: values.parentId?.trim() || null,
+      sortOrder: values.sortOrder,
+      isActive: values.isActive,
+      metaTitle: values.metaTitle?.trim() || undefined,
+      metaDescription: values.metaDescription?.trim() || undefined,
+    };
+    try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+      } else {
+        await createMutation.mutateAsync(payload);
+      }
+      setDialogOpen(false);
+      setEditing(null);
+    } catch {
+      // hooks toast
+    }
+  });
+
+  const parentOptions = useMemo(() => {
+    return selector.filter((c) => !editing || c.id !== editing.id);
+  }, [selector, editing]);
+
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.display({
+          id: "category",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="دسته" />
+          ),
+          cell: ({ row }) => {
+            const c = row.original;
+            return (
+              <div className="min-w-0 max-w-56">
+                <p className="truncate text-sm font-medium">{c.name}</p>
+                <p className="truncate font-mono text-[11px] text-muted-foreground">
+                  {c.slug}
+                </p>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "parent",
+          header: "والد",
+          cell: ({ row }) => {
+            const pid = row.original.parentId;
+            if (!pid)
+              return (
+                <span className="text-xs text-muted-foreground">ریشه</span>
+              );
+            const parent = selector.find((s) => s.id === pid);
+            return <span className="text-xs">{parent?.name ?? "—"}</span>;
+          },
+        }),
+        col.accessor("sortOrder", {
+          header: "ترتیب",
+          cell: (info) => (
+            <span className="tabular-nums text-xs">
+              {fa(info.getValue() ?? 0)}
+            </span>
+          ),
+        }),
+        col.accessor("productCount", {
+          header: "محصول",
+          cell: (info) => (
+            <Badge variant="secondary" className="text-[10px] tabular-nums">
+              {fa(info.getValue() ?? 0)}
+            </Badge>
+          ),
+        }),
+        col.display({
+          id: "active",
+          header: "وضعیت",
+          cell: ({ row }) => (
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px]",
+                row.original.isActive
+                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                  : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500",
+              )}
+            >
+              {row.original.isActive ? "فعال" : "غیرفعال"}
+            </Badge>
+          ),
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const c = row.original;
+            return (
+              <div className="flex justify-end gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(c);
+                  }}
+                  aria-label={`ویرایش ${c.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive hover:text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDelete(c);
+                  }}
+                  aria-label={`حذف ${c.name}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
+        }),
+      ]) as AppColumnDef<CategoryAdmin>[],
+    [openEdit, selector],
+  );
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6">
-      {/* ----------------------------- Header ----------------------------- */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h1 className="flex items-center gap-2 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 text-primary">
-              <FolderTree className="h-4 w-4" aria-hidden="true" />
-            </span>
+    <div
+      dir="rtl"
+      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+    >
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <FolderTree className="size-5 text-primary" aria-hidden />
             دسته‌بندی‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            مدیریت درخت دسته‌بندی فروشگاه
-            {isFetching && (
-              <span className="ms-1 inline-flex items-center gap-1">
-                <Loader2 className="inline h-3 w-3 animate-spin" />
-                در حال به‌روزرسانی...
-              </span>
-            )}
+            ساختار درختی کاتالوگ فروشگاه
           </p>
         </div>
-
-        <div className="flex shrink-0 gap-2">
+        <div className="flex gap-2">
           <Button
+            type="button"
             variant="outline"
             size="icon"
-            onClick={() => refetch()}
+            className="size-10"
+            onClick={() => void refetch()}
             disabled={isFetching}
-            aria-label="بازخوانی"
+            aria-label="به‌روزرسانی"
           >
-            <RefreshCw
-              className={cn("h-4 w-4", isFetching && "animate-spin")}
-            />
+            {isFetching ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <RefreshCw className="size-4" />
+            )}
           </Button>
-          <Button size="sm" onClick={openCreate}>
-            <Plus className="me-1 h-4 w-4" />
+          <Button type="button" className="h-10" onClick={openCreate}>
+            <Plus className="me-2 size-4" />
             دسته جدید
           </Button>
         </div>
       </header>
 
-      {/* ----------------------------- List ------------------------------- */}
-      <section
-        aria-label="لیست دسته‌بندی‌ها"
-        aria-busy={isLoading || isFetching}
-        className="overflow-hidden rounded-xl border border-border bg-card shadow-sm"
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت دسته‌ها ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={categories}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (s) => {
+              setPageSize(s);
+              setPage(1);
+            },
+          }}
+          density="compact"
+          emptyTitle="دسته‌ای ثبت نشده"
+          emptyDescription="اولین دسته را برای ساختار فروشگاه بسازید."
+          onRowClick={(row) => openEdit(row.original)}
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} دسته
+            </span>
+          }
+        />
+      )}
+
+      <Dialog
+        open={dialogOpen}
+        onOpenChange={(open) => {
+          if (!open) requestClose();
+          else setDialogOpen(true);
+        }}
       >
-        {isLoading ? (
-          <ul className="divide-y divide-border">
-            {Array.from({ length: 4 }).map((_, i) => (
-              <CategorySkeletonRow key={i} />
-            ))}
-          </ul>
-        ) : isError ? (
-          <ErrorState onRetry={() => refetch()} />
-        ) : categories.length === 0 ? (
-          <EmptyState onCreate={openCreate} />
-        ) : (
-          <ul className="divide-y divide-border">
-            {categories.map((cat) => (
-              <li
-                key={cat.id}
-                className="flex flex-col gap-3 p-4 transition-colors hover:bg-muted/30 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                      {cat.parentId ? (
-                        <Folder className="h-3.5 w-3.5" aria-hidden="true" />
-                      ) : (
-                        <FolderTree
-                          className="h-3.5 w-3.5"
-                          aria-hidden="true"
-                        />
-                      )}
-                    </span>
-                    <p
-                      className="truncate text-sm font-semibold text-foreground"
-                      title={cat.name}
-                    >
-                      {cat.name}
-                    </p>
-                    <StatusBadge isActive={cat.isActive} />
-                    {cat.parentId && (
-                      <Badge
-                        variant="outline"
-                        className="border-sky-500/20 bg-sky-500/10 text-[10px] text-sky-600 dark:text-sky-400"
-                      >
-                        زیردسته
-                      </Badge>
-                    )}
-                  </div>
-
-                  <p
-                    dir="ltr"
-                    className="truncate font-mono text-xs text-muted-foreground"
-                    title={cat.slug}
-                  >
-                    /{cat.slug}
-                  </p>
-
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
-                    <span className="inline-flex items-center gap-1">
-                      <Package className="h-3 w-3" aria-hidden="true" />
-                      {cat.productCount.toLocaleString("fa-IR")} محصول
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <Hash className="h-3 w-3" aria-hidden="true" />
-                      ترتیب {cat.sortOrder.toLocaleString("fa-IR")}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={() => openEdit(cat)}
-                  >
-                    <Pencil className="me-1 h-3.5 w-3.5" aria-hidden="true" />
-                    ویرایش
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    className="text-muted-foreground hover:text-destructive"
-                    onClick={() => setPendingDelete(cat)}
-                    aria-label={`حذف ${cat.name}`}
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span className="hidden sm:inline ms-1">حذف</span>
-                  </Button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-
-        {/* --------------------------- Pagination ------------------------- */}
-        {totalPages > 1 && !isLoading && !isError && (
-          <div className="flex flex-col gap-3 border-t border-border px-3 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-4">
-            <p className="order-2 text-center text-xs text-muted-foreground sm:order-1 sm:text-start">
-              صفحه {page.toLocaleString("fa-IR")} از{" "}
-              {totalPages.toLocaleString("fa-IR")}
-              <span className="mx-1">·</span>
-              {total.toLocaleString("fa-IR")} دسته
-            </p>
-            <div className="order-1 flex gap-2 sm:order-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page <= 1 || isFetching}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="h-9 flex-1 sm:flex-none"
-              >
-                <ChevronRight
-                  className="me-1 h-4 w-4 sm:hidden"
-                  aria-hidden="true"
-                />
-                <ChevronLeft
-                  className="me-1 hidden h-4 w-4 sm:inline"
-                  aria-hidden="true"
-                />
-                قبلی
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={page >= totalPages || isFetching}
-                onClick={() => setPage((p) => p + 1)}
-                className="h-9 flex-1 sm:flex-none"
-              >
-                بعدی
-                <ChevronLeft
-                  className="ms-1 h-4 w-4 sm:hidden"
-                  aria-hidden="true"
-                />
-                <ChevronRight
-                  className="ms-1 hidden h-4 w-4 sm:inline"
-                  aria-hidden="true"
-                />
-              </Button>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* ------------------------ Create / Edit dialog --------------------- */}
-      <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-        <DialogContent
-          dir="rtl"
-          className="max-h-[90vh] max-w-[calc(100vw-2rem)] overflow-y-auto sm:max-w-md"
-        >
-          <DialogHeader className="ps-4">
-            <DialogTitle className="text-start">
-              {editing ? "ویرایش دسته‌بندی" : "دسته جدید"}
-            </DialogTitle>
-            <DialogDescription className="text-start">
-              {editing
-                ? "اطلاعات دسته را به‌روزرسانی کنید."
-                : "یک دسته جدید برای ساختار فروشگاه خود بسازید."}
+        <DialogContent dir="rtl" className="max-w-md sm:max-w-lg">
+          <DialogHeader className="p-3">
+            <DialogTitle>{editing ? "ویرایش دسته" : "دسته جدید"}</DialogTitle>
+            <DialogDescription>
+              نام، اسلاگ و والد اختیاری را تنظیم کنید.
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={form.handleSubmit(onSubmit)}
-            className="space-y-4 pt-2"
-          >
+          <form onSubmit={onSubmit} className="space-y-4">
             <div className="space-y-1.5">
-              <Label htmlFor="name">نام</Label>
+              <Label htmlFor={nameId}>نام</Label>
               <Input
-                id="name"
+                id={nameId}
+                className="h-10"
                 {...form.register("name")}
-                onChange={(e) => {
-                  form.setValue("name", e.target.value, {
-                    shouldValidate: true,
-                  });
-                  if (!editing) {
-                    form.setValue("slug", toSlug(e.target.value), {
-                      shouldValidate: true,
-                    });
-                  }
-                }}
-                aria-invalid={!!form.formState.errors.name}
+                onChange={handleNameChange}
               />
-              {form.formState.errors.name && (
+              {form.formState.errors.name ? (
                 <p className="text-xs text-destructive">
                   {form.formState.errors.name.message}
                 </p>
-              )}
+              ) : null}
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="slug">اسلاگ</Label>
+              <Label htmlFor={slugId}>اسلاگ</Label>
               <Input
-                id="slug"
+                id={slugId}
+                className="h-10 font-mono text-xs"
                 dir="ltr"
-                className="font-mono text-sm"
-                {...form.register("slug")}
-                aria-invalid={!!form.formState.errors.slug}
-                onChange={(e) => {
-                  const name = e.target.value;
-                  form.setValue("name", name, { shouldValidate: true });
-                  if (!editing) {
-                    const slug = toSlug(name);
-                    // فقط وقتی حداقل یک کاراکتر لاتین در نتیجه هست یا fallback
-                    form.setValue("slug", slug, { shouldValidate: true });
-                  }
-                }}
+                {...form.register("slug", {
+                  onChange: () => setSlugTouched(true),
+                })}
               />
               {form.formState.errors.slug ? (
                 <p className="text-xs text-destructive">
                   {form.formState.errors.slug.message}
                 </p>
-              ) : (
-                <p className="text-xs text-muted-foreground">
-                  فقط حروف کوچک انگلیسی، عدد و خط تیره.
-                </p>
-              )}
+              ) : null}
             </div>
 
             <div className="space-y-1.5">
-              <Label>دسته والد (اختیاری)</Label>
+              <Label>دسته والد</Label>
               <Select
-                value={watchedParentId || "none"}
+                value={watchedParentId || "__none__"}
                 onValueChange={(v) =>
-                  form.setValue("parentId", v === "none" ? "" : v)
+                  form.setValue("parentId", v === "__none__" ? "" : v, {
+                    shouldDirty: true,
+                  })
                 }
               >
-                <SelectTrigger aria-label="دسته والد">
-                  <SelectValue placeholder="بدون والد" />
+                <SelectTrigger className="h-10">
+                  <SelectValue placeholder="بدون والد (ریشه)" />
                 </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">بدون والد (ریشه)</SelectItem>
-                  {selector
-                    .filter((s) => s.id !== editing?.id)
-                    .map((s) => (
-                      <SelectItem key={s.id} value={s.id}>
-                        {s.name}
-                      </SelectItem>
-                    ))}
+                <SelectContent dir="rtl">
+                  <SelectItem value="__none__">بدون والد (ریشه)</SelectItem>
+                  {parentOptions.map((p) => (
+                    <SelectItem key={p.id} value={p.id}>
+                      {p.name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor="sortOrder">ترتیب</Label>
-              <Input
-                id="sortOrder"
-                type="number"
-                inputMode="numeric"
-                min={0}
-                {...form.register("sortOrder")}
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3 py-2.5">
-              <div className="min-w-0">
-                <Label
-                  htmlFor="isActive"
-                  className="cursor-pointer text-sm font-medium"
-                >
-                  فعال
-                </Label>
-                <p className="text-xs text-muted-foreground">
-                  فقط دسته‌های فعال در فروشگاه نمایش داده می‌شوند.
-                </p>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label htmlFor={sortId}>ترتیب</Label>
+                <Input
+                  id={sortId}
+                  type="number"
+                  className="h-10"
+                  dir="ltr"
+                  {...form.register("sortOrder", { valueAsNumber: true })}
+                />
               </div>
-              <Switch
-                id="isActive"
-                checked={watchedIsActive ?? false}
-                onCheckedChange={(v) => form.setValue("isActive", v)}
+              <div className="flex items-end justify-between gap-2 pb-1">
+                <Label htmlFor="cat-active">فعال</Label>
+                <Switch
+                  id="cat-active"
+                  checked={Boolean(watchedIsActive)}
+                  onCheckedChange={(v) =>
+                    form.setValue("isActive", v, { shouldDirty: true })
+                  }
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor={metaTitleId}>عنوان متا</Label>
+              <Input
+                id={metaTitleId}
+                className="h-10"
+                {...form.register("metaTitle")}
               />
             </div>
 
             <div className="space-y-1.5">
-              <Label htmlFor="metaTitle">Meta Title</Label>
-              <Input id="metaTitle" {...form.register("metaTitle")} />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor="metaDescription">Meta Description</Label>
-              <Input
-                id="metaDescription"
+              <Label htmlFor={metaDescId}>توضیحات متا</Label>
+              <Textarea
+                id={metaDescId}
+                rows={2}
+                className="resize-none"
                 {...form.register("metaDescription")}
               />
             </div>
 
-            <DialogFooter className="flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end sm:gap-0 sm:space-x-2">
+            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setDialogOpen(false)}
-                disabled={saving}
                 className="w-full sm:w-auto"
+                disabled={saving}
+                onClick={requestClose}
               >
                 انصراف
               </Button>
               <Button
                 type="submit"
-                disabled={saving}
                 className="w-full sm:w-auto"
+                disabled={saving}
               >
                 {saving ? (
-                  <>
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                    ذخیره...
-                  </>
-                ) : editing ? (
-                  "ذخیره تغییرات"
-                ) : (
-                  "ایجاد دسته"
-                )}
+                  <Loader2 className="me-2 size-4 animate-spin" />
+                ) : null}
+                {editing ? "ذخیره" : "ایجاد"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* ----------------------------- Delete ----------------------------- */}
       <AlertDialog
-        open={!!pendingDelete}
+        open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
       >
-        <AlertDialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>حذف دسته‌بندی</AlertDialogTitle>
+            <AlertDialogTitle>حذف دسته؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{pendingDelete?.name}» حذف شود؟ اگر محصولی زیر این دسته باشد،
-              بک‌اند ممکن است خطا بدهد.
+              «{pendingDelete?.name}» حذف می‌شود. اگر زیردسته یا محصول داشته
+              باشد ممکن است سرور خطا بدهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel
-              className="w-full sm:w-auto"
-              disabled={deleteMutation.isPending}
-            >
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteMutation.isPending}
-              onClick={() => {
+              onClick={(e) => {
+                e.preventDefault();
                 if (!pendingDelete) return;
                 deleteMutation.mutate(pendingDelete.id, {
                   onSettled: () => setPendingDelete(null),
@@ -674,16 +581,11 @@ export default function AdminCategoriesPage() {
               }}
             >
               {deleteMutation.isPending ? (
-                <>
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  حذف...
-                </>
+                <Loader2 className="me-2 size-4 animate-spin" />
               ) : (
-                <>
-                  <Trash2 className="me-2 h-4 w-4" />
-                  حذف
-                </>
+                <Trash2 className="me-2 size-4" />
               )}
+              حذف
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

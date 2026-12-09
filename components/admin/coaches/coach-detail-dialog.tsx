@@ -15,7 +15,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient } from "@/lib/api/client";
 import type { AdminCoachItem } from "@/features/admin/coaches/types";
@@ -262,7 +261,7 @@ export function CoachDetailDialog({
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent
-        className="flex max-h-[92vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg"
+        className="flex h-[88dvh] max-h-[88dvh] flex-col gap-0 overflow-hidden p-4 sm:max-w-lg"
         dir="rtl"
       >
         <DialogHeader className="shrink-0 space-y-2 border-b border-border/60 px-4 py-4 text-right sm:px-5">
@@ -288,8 +287,16 @@ export function CoachDetailDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <ScrollArea className="min-h-0 flex-1">
-          <div className="space-y-4 px-4 py-4 sm:px-5">
+        <div
+          className={cn(
+            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5",
+            "scrollbar-thin [scrollbar-color:transparent_transparent]",
+            "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5",
+            "[&::-webkit-scrollbar-track]:bg-transparent",
+            "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
+          )}
+        >
+          <div className="space-y-4">
             {loadingDetail && !detail ? (
               <div className="space-y-2">
                 <Skeleton className="h-16 w-full" />
@@ -392,7 +399,7 @@ export function CoachDetailDialog({
               </>
             )}
           </div>
-        </ScrollArea>
+        </div>
 
         <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border/60 px-4 py-3 sm:flex-row sm:justify-between sm:px-5">
           <Button

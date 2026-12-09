@@ -1,14 +1,8 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -18,17 +12,12 @@ import {
   Trash2,
   Dumbbell,
   RefreshCw,
-  Search,
-  X,
   AlertTriangle,
-  Hash,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -47,7 +36,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 import {
   useAdminMuscleGroups,
   useCreateMuscleGroup,
@@ -56,12 +50,7 @@ import {
 } from "@/features/admin/muscle-group/hooks/use-admin-muscle-group";
 import type { MuscleGroupAdmin } from "@/features/admin/muscle-group/types";
 
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
-/* -------------------------------------------------------------------------- */
-
-const SEARCH_DEBOUNCE_MS = 350;
-const PAGE_SIZE = 100;
+const PAGE_SIZE = 20;
 
 function toSlug(text: string): string {
   return text
@@ -73,32 +62,9 @@ function toSlug(text: string): string {
     .replace(/^-|-$/g, "");
 }
 
-/* -------------------------------------------------------------------------- */
-/* Debounce hook                                                              */
-/* -------------------------------------------------------------------------- */
-
-function useDebounced(
-  input: string,
-  current: string,
-  commit: (v: string) => void,
-  delay: number,
-) {
-  const lastRef = useRef(input);
-  useEffect(() => {
-    const trimmed = input.trim();
-    if (trimmed === current) return;
-    if (lastRef.current === input) return;
-    lastRef.current = input;
-    const t = setTimeout(() => {
-      commit(trimmed);
-    }, delay);
-    return () => clearTimeout(t);
-  }, [input, current, commit, delay]);
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
 }
-
-/* -------------------------------------------------------------------------- */
-/* Schema                                                                     */
-/* -------------------------------------------------------------------------- */
 
 const formSchema = z.object({
   title: z
@@ -121,132 +87,11 @@ type FormValues = z.infer<typeof formSchema>;
 
 const EMPTY_FORM: FormValues = { title: "", slug: "" };
 
-/* -------------------------------------------------------------------------- */
-/* Sub-components                                                             */
-/* -------------------------------------------------------------------------- */
-
-function ListSkeleton({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-2" aria-busy="true">
-      <span className="sr-only">در حال بارگذاری گروه‌های عضلانی…</span>
-      {Array.from({ length: rows }).map((_, i) => (
-        <Card
-          key={i}
-          className="border-border/60"
-          style={{ opacity: 1 - i * 0.08 }}
-        >
-          <CardContent className="flex items-center gap-3 p-4">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-40" />
-              <Skeleton className="h-3 w-28" />
-            </div>
-            <div className="flex gap-1">
-              <Skeleton className="h-8 w-8 rounded-md" />
-              <Skeleton className="h-8 w-8 rounded-md" />
-            </div>
-          </CardContent>
-        </Card>
-      ))}
-    </div>
-  );
-}
-
-function EmptyState({
-  hasSearch,
-  onCreate,
-  onClearSearch,
-}: {
-  hasSearch: boolean;
-  onCreate: () => void;
-  onClearSearch: () => void;
-}) {
-  return (
-    <Card className="border-dashed">
-      <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted/40">
-          <Dumbbell
-            className="h-6 w-6 text-muted-foreground"
-            aria-hidden="true"
-          />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">
-            {hasSearch
-              ? "گروهی با این جستجو یافت نشد"
-              : "هنوز گروه عضلانی ثبت نشده است"}
-          </p>
-          <p className="text-xs text-muted-foreground">
-            {hasSearch
-              ? "عبارت جستجو را تغییر دهید یا پاک کنید."
-              : "اولین گروه عضلانی را برای استفاده در تمرین‌ها بسازید."}
-          </p>
-        </div>
-        {hasSearch ? (
-          <Button variant="outline" size="sm" onClick={onClearSearch}>
-            <X className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            پاک کردن جستجو
-          </Button>
-        ) : (
-          <Button size="sm" onClick={onCreate}>
-            <Plus className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            ایجاد اولین گروه
-          </Button>
-        )}
-      </CardContent>
-    </Card>
-  );
-}
-
-function ErrorState({
-  message,
-  onRetry,
-  isRetrying,
-}: {
-  message: string;
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
-  return (
-    <Card className="border-destructive/30 bg-destructive/5">
-      <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/10">
-          <AlertTriangle
-            className="h-6 w-6 text-destructive"
-            aria-hidden="true"
-          />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-semibold text-foreground">
-            دریافت گروه‌ها ناموفق بود
-          </p>
-          <p className="mx-auto max-w-md wrap-break-word text-xs text-muted-foreground">
-            {message}
-          </p>
-        </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          disabled={isRetrying}
-        >
-          {isRetrying ? (
-            <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" />
-          ) : (
-            <RefreshCw className="me-2 h-4 w-4" aria-hidden="true" />
-          )}
-          تلاش دوباره
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
+const col = createDataTableColumnHelper<MuscleGroupAdmin>();
 
 export default function AdminMuscleGroupPage() {
-  const [searchInput, setSearchInput] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<MuscleGroupAdmin | null>(null);
@@ -255,14 +100,17 @@ export default function AdminMuscleGroupPage() {
   );
   const [slugTouched, setSlugTouched] = useState(false);
 
-  const searchId = useId();
-  const resultCountId = useId();
-
-  /* ----------------------------- Query state ----------------------------- */
+  const titleId = useId();
+  const slugId = useId();
 
   const filters = useMemo(
-    () => ({ search: search || undefined, limit: PAGE_SIZE }),
-    [search],
+    () => ({
+      page,
+      limit: pageSize,
+      order: "desc" as const,
+      search: search || undefined,
+    }),
+    [page, pageSize, search],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } =
@@ -273,81 +121,62 @@ export default function AdminMuscleGroupPage() {
 
   const items = data?.data ?? [];
   const total = data?.pagination.total ?? items.length;
-  const hasSearch = !!search;
   const saving = createMutation.isPending || updateMutation.isPending;
-
-  /* --------------------------- Debounced search --------------------------- */
-
-  const commitSearch = useCallback((v: string) => setSearch(v), []);
-  useDebounced(searchInput, search, commitSearch, SEARCH_DEBOUNCE_MS);
-
-  /* ------------------------------ Form setup ------------------------------ */
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY_FORM,
   });
 
-  // Hook-based, memoizable. Only `slug` is watched for the label preview.
-  const slugValue = useWatch({ control: form.control, name: "slug" });
   const isDirty = form.formState.isDirty;
 
-  /* --------------------------- Auto-slug handler -------------------------- */
+  useEffect(() => {
+    if (!editorOpen) return;
+    if (editing) {
+      form.reset({ title: editing.title, slug: editing.slug });
+      setSlugTouched(true);
+    } else {
+      form.reset(EMPTY_FORM);
+      setSlugTouched(false);
+    }
+  }, [editorOpen, editing, form]);
+
+  const openCreate = useCallback(() => {
+    setEditing(null);
+    setEditorOpen(true);
+  }, []);
+
+  const openEdit = useCallback((item: MuscleGroupAdmin) => {
+    setEditing(item);
+    setEditorOpen(true);
+  }, []);
+
+  const requestCloseEditor = useCallback(() => {
+    if (saving) return;
+    if (isDirty) {
+      const ok = window.confirm("تغییرات ذخیره نشده‌اند. بستن بدون ذخیره؟");
+      if (!ok) return;
+    }
+    setEditorOpen(false);
+    setEditing(null);
+  }, [saving, isDirty]);
 
   const handleTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      const next = e.target.value;
+      const title = e.target.value;
+      form.setValue("title", title, {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
       if (!slugTouched) {
-        const latin = toSlug(next);
-        if (latin.length >= 2) {
-          form.setValue("slug", latin, {
-            shouldValidate: true,
-            shouldDirty: true,
-          });
-        }
+        form.setValue("slug", toSlug(title), {
+          shouldDirty: true,
+          shouldValidate: true,
+        });
       }
     },
     [form, slugTouched],
   );
-
-  /* ---------------------------- Open handlers ---------------------------- */
-
-  const openCreate = useCallback(() => {
-    setEditing(null);
-    setSlugTouched(false);
-    form.reset(EMPTY_FORM);
-    setEditorOpen(true);
-  }, [form]);
-
-  const openEdit = useCallback(
-    (item: MuscleGroupAdmin) => {
-      setEditing(item);
-      setSlugTouched(true);
-      form.reset({ title: item.title, slug: item.slug });
-      setEditorOpen(true);
-    },
-    [form],
-  );
-
-  const closeEditor = useCallback(
-    (next: boolean) => {
-      if (next) return;
-      if (saving) return;
-      if (isDirty) {
-        const ok = window.confirm(
-          editing
-            ? "تغییرات ذخیره‌نشده دارید. بستن بدون ذخیره؟"
-            : "فرم ناقص است. بستن بدون ذخیره؟",
-        );
-        if (!ok) return;
-      }
-      setEditorOpen(false);
-      setEditing(null);
-    },
-    [saving, isDirty, editing],
-  );
-
-  /* ------------------------------ Submit ------------------------------ */
 
   const onSubmit = form.handleSubmit(async (values) => {
     const input = {
@@ -363,273 +192,232 @@ export default function AdminMuscleGroupPage() {
       setEditorOpen(false);
       setEditing(null);
     } catch {
-      // Hook's onError toasts; keep form open for retry.
+      // hooks toast
     }
   });
 
-  /* ----------------------------- Delete ----------------------------- */
-
-  const confirmDelete = useCallback(async () => {
-    if (!deleteTarget) return;
-    try {
-      await deleteMutation.mutateAsync(deleteTarget.id);
-      setDeleteTarget(null);
-    } catch {
-      // Hook's onError toasts; keep dialog open for retry.
-    }
-  }, [deleteTarget, deleteMutation]);
-
-  /* ------------------------------- Render ------------------------------- */
-
-  const displayError = error instanceof Error ? error.message : "خطای ناشناخته";
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.accessor("title", {
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column as never} title="عنوان" />
+          ),
+          cell: (info) => (
+            <span className="font-medium">{info.getValue()}</span>
+          ),
+        }),
+        col.accessor("slug", {
+          header: "اسلاگ",
+          cell: (info) => (
+            <span className="font-mono text-xs" dir="ltr">
+              {info.getValue()}
+            </span>
+          ),
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const item = row.original;
+            return (
+              <div className="flex justify-end gap-1">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(item);
+                  }}
+                  aria-label={`ویرایش ${item.title}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive hover:text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(item);
+                  }}
+                  aria-label={`حذف ${item.title}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
+        }),
+      ]) as AppColumnDef<MuscleGroupAdmin>[],
+    [openEdit],
+  );
 
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
     >
-      {/* ------------------------------ Header ------------------------------ */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <Dumbbell className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="flex flex-col gap-0.5">
-            <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-              گروه‌های عضلانی
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              مدیریت گروه‌های عضلانی برای تمرین‌ها
-            </p>
-          </div>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Dumbbell className="size-5 text-primary" aria-hidden />
+            گروه‌های عضلانی
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مدیریت گروه‌های عضله برای تمرین‌ها
+          </p>
         </div>
-
-        <div className="flex shrink-0 gap-2 self-start sm:self-auto">
+        <div className="flex gap-2">
           <Button
+            type="button"
             variant="outline"
-            size="sm"
-            className="h-9 gap-1.5"
+            size="icon"
+            className="size-10"
             onClick={() => void refetch()}
             disabled={isFetching}
+            aria-label="به‌روزرسانی"
           >
-            <RefreshCw
-              className={cn("h-3.5 w-3.5", isFetching && "animate-spin")}
-              aria-hidden="true"
-            />
-            بروزرسانی
+            {isFetching ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <RefreshCw className="size-4" />
+            )}
           </Button>
-          <Button size="sm" className="h-9 gap-1.5" onClick={openCreate}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
+          <Button type="button" className="h-10" onClick={openCreate}>
+            <Plus className="me-2 size-4" />
             گروه جدید
           </Button>
         </div>
       </header>
 
-      {/* ----------------------------- Filters ----------------------------- */}
-      <section aria-label="جستجو" className="space-y-2">
-        <div className="relative w-full sm:max-w-sm">
-          <Search className="pointer-events-none absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <label htmlFor={searchId} className="sr-only">
-            جستجوی گروه عضلانی
-          </label>
-          <Input
-            id={searchId}
-            placeholder="جستجوی عنوان یا slug…"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && searchInput) {
-                setSearchInput("");
-                setSearch("");
-              }
-            }}
-            className="h-10 ps-10 pe-10"
-            aria-describedby={resultCountId}
-          />
-          {searchInput && (
-            <button
-              type="button"
-              onClick={() => {
-                setSearchInput("");
-                setSearch("");
-              }}
-              className="absolute inset-e-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label="پاک کردن جستجو"
-            >
-              <X className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          )}
-          {isFetching && !isLoading && (
-            <Loader2 className="pointer-events-none absolute inset-e-8 top-1/2 h-3.5 w-3.5 -translate-y-1/2 animate-spin text-muted-foreground" />
-          )}
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت گروه‌ها ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
         </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={items}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          searchValue={search}
+          onSearchChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          searchPlaceholder="جستجوی عنوان یا اسلاگ…"
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (size) => {
+              setPageSize(size);
+              setPage(1);
+            },
+          }}
+          density="compact"
+          emptyTitle={search ? "نتیجه‌ای پیدا نشد" : "گروهی ثبت نشده"}
+          emptyDescription={
+            search
+              ? "عبارت جستجو را تغییر دهید."
+              : "اولین گروه عضلانی را بسازید."
+          }
+          onRowClick={(row) => openEdit(row.original)}
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} مورد
+            </span>
+          }
+        />
+      )}
 
-        <p
-          id={resultCountId}
-          className="text-xs text-muted-foreground"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {isLoading
-            ? "در حال بارگذاری…"
-            : isError
-              ? "—"
-              : `${total.toLocaleString("fa-IR")} گروه${
-                  hasSearch ? " (با جستجو)" : ""
-                }`}
-        </p>
-      </section>
-
-      {/* ------------------------------ List ------------------------------ */}
-      <section aria-label="لیست گروه‌ها" aria-busy={isLoading || isFetching}>
-        {isLoading ? (
-          <ListSkeleton />
-        ) : isError ? (
-          <ErrorState
-            message={displayError}
-            onRetry={() => void refetch()}
-            isRetrying={isFetching}
-          />
-        ) : items.length === 0 ? (
-          <EmptyState
-            hasSearch={hasSearch}
-            onCreate={openCreate}
-            onClearSearch={() => {
-              setSearchInput("");
-              setSearch("");
-            }}
-          />
-        ) : (
-          <div className="space-y-2">
-            {items.map((item) => (
-              <Card key={item.id} className="border-border/60">
-                <CardContent className="flex items-center gap-3 p-4">
-                  <div className="min-w-0 flex-1 space-y-0.5">
-                    <p className="truncate text-sm font-semibold text-foreground">
-                      {item.title}
-                    </p>
-                    <p
-                      dir="ltr"
-                      className="truncate text-start font-mono text-[11px] text-muted-foreground"
-                    >
-                      {item.slug}
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-1">
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8"
-                      onClick={() => openEdit(item)}
-                      aria-label={`ویرایش ${item.title}`}
-                    >
-                      <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                    <Button
-                      size="icon"
-                      variant="ghost"
-                      className="h-8 w-8 text-destructive hover:text-destructive"
-                      onClick={() => setDeleteTarget(item)}
-                      aria-label={`حذف ${item.title}`}
-                    >
-                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        )}
-      </section>
-
-      {/* ----------------------------- Editor ----------------------------- */}
-      <Dialog open={editorOpen} onOpenChange={closeEditor}>
-        <DialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+      <Dialog
+        open={editorOpen}
+        onOpenChange={(open) => {
+          if (!open) requestCloseEditor();
+          else setEditorOpen(true);
+        }}
+      >
+        <DialogContent dir="rtl" className="max-w-md">
           <DialogHeader className="p-3">
-            <DialogTitle className="text-start">
+            <DialogTitle>
               {editing ? "ویرایش گروه عضلانی" : "گروه عضلانی جدید"}
             </DialogTitle>
-            <DialogDescription className="text-start">
-              {editing
-                ? "عنوان و slug را ویرایش کنید."
-                : "گروه جدید را با عنوان فارسی و slug انگلیسی یکتا بسازید."}
+            <DialogDescription>
+              عنوان فارسی و اسلاگ لاتین را وارد کنید.
             </DialogDescription>
           </DialogHeader>
 
           <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="muscle-group-title">عنوان (فارسی)</Label>
+            <div className="space-y-1.5">
+              <Label htmlFor={titleId}>عنوان</Label>
               <Input
-                id="muscle-group-title"
-                className="h-11"
-                autoFocus
-                {...form.register("title", {
-                  onChange: handleTitleChange,
-                })}
-                aria-invalid={!!form.formState.errors.title}
+                id={titleId}
+                className="h-10"
+                {...form.register("title")}
+                onChange={handleTitleChange}
               />
-              {form.formState.errors.title && (
-                <p className="text-xs text-destructive" role="alert">
+              {form.formState.errors.title ? (
+                <p className="text-xs text-destructive">
                   {form.formState.errors.title.message}
                 </p>
-              )}
+              ) : null}
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="muscle-group-slug">slug (یکتا)</Label>
-                {slugValue && (
-                  <span className="inline-flex items-center gap-1 text-[10px] text-muted-foreground">
-                    <Hash className="h-2.5 w-2.5" aria-hidden="true" />
-                    <span dir="ltr" className="font-mono">
-                      {slugValue}
-                    </span>
-                  </span>
-                )}
-              </div>
+            <div className="space-y-1.5">
+              <Label htmlFor={slugId}>اسلاگ</Label>
               <Input
-                id="muscle-group-slug"
+                id={slugId}
+                className="h-10 font-mono text-xs"
                 dir="ltr"
-                className="h-11 font-mono text-sm"
-                placeholder="chest"
                 {...form.register("slug", {
                   onChange: () => setSlugTouched(true),
                 })}
-                aria-invalid={!!form.formState.errors.slug}
               />
-              {form.formState.errors.slug && (
-                <p className="text-xs text-destructive" role="alert">
+              {form.formState.errors.slug ? (
+                <p className="text-xs text-destructive">
                   {form.formState.errors.slug.message}
                 </p>
-              )}
-              <p className="text-[11px] text-muted-foreground">
-                برای عنوان فارسی، slug را دستی انگلیسی وارد کنید (مثلاً chest).
-              </p>
+              ) : null}
             </div>
 
-            <DialogFooter className="flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => closeEditor(false)}
-                disabled={saving}
                 className="w-full sm:w-auto"
+                disabled={saving}
+                onClick={requestCloseEditor}
               >
                 انصراف
               </Button>
               <Button
                 type="submit"
+                className="w-full sm:w-auto"
                 disabled={saving}
-                className="w-full gap-1.5 sm:w-auto"
               >
                 {saving ? (
-                  <Loader2
-                    className="h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
+                  <Loader2 className="me-2 size-4 animate-spin" />
                 ) : null}
                 {editing ? "ذخیره" : "ایجاد"}
               </Button>
@@ -638,59 +426,39 @@ export default function AdminMuscleGroupPage() {
         </DialogContent>
       </Dialog>
 
-      {/* ----------------------------- Delete ----------------------------- */}
       <AlertDialog
-        open={!!deleteTarget}
-        onOpenChange={(open) => {
-          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
-        }}
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(null)}
       >
-        <AlertDialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <div className="flex items-start gap-3">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-destructive/25 bg-destructive/10 text-destructive">
-                <Trash2 className="h-5 w-5" aria-hidden="true" />
-              </div>
-              <div className="min-w-0 flex-1">
-                <AlertDialogTitle className="text-start">
-                  حذف گروه عضلانی
-                </AlertDialogTitle>
-                <AlertDialogDescription className="mt-1 text-start">
-                  «{deleteTarget?.title}» حذف می‌شود. اگر به تمرین‌ها وصل باشد
-                  ممکن است بک‌اند خطا بدهد.
-                </AlertDialogDescription>
-              </div>
-            </div>
+            <AlertDialogTitle>حذف گروه عضلانی؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{deleteTarget?.title}» حذف می‌شود. اگر به تمرینی وصل باشد ممکن
+              است سرور خطا بدهد.
+            </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel
-              className="w-full sm:w-auto"
-              disabled={deleteMutation.isPending}
-            >
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                void confirmDelete();
+                if (!deleteTarget) return;
+                deleteMutation.mutate(deleteTarget.id, {
+                  onSettled: () => setDeleteTarget(null),
+                });
               }}
-              disabled={deleteMutation.isPending}
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
             >
               {deleteMutation.isPending ? (
-                <>
-                  <Loader2
-                    className="me-2 h-4 w-4 animate-spin"
-                    aria-hidden="true"
-                  />
-                  در حال حذف…
-                </>
+                <Loader2 className="me-2 size-4 animate-spin" />
               ) : (
-                "حذف"
+                <Trash2 className="me-2 size-4" />
               )}
+              حذف
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
