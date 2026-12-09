@@ -1,73 +1,256 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
-import { useState } from "react";
+import { useId, useState } from "react";
 import { useRouter } from "next/navigation";
-import { PlanBuilderShell } from "@/components/coach/plan-builder/plan-builder-shell";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { Loader2 } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
-  createCoachPlanDraft,
-  updateCoachPlanDraft,
-  publishCoachPlan,
-} from "@/lib/api/coach-plans";
-import { useUserStore } from "@/lib/store/user-store";
-import { db } from "@/lib/api/db";
-import { toast } from "sonner";
-import type { Plan } from "@/lib/types/plan";
+  useCreateDietPlan,
+  useCreateWorkoutPlan,
+} from "@/features/coach/plans/hooks";
+import type { PlanKind } from "@/features/coach/plans/types";
+import { cn } from "@/lib/utils";
 
-export default function NewPlanPage() {
+/**
+ * Do NOT use z.coerce.number() with zodResolver — input/output types diverge
+ * and break Resolver generics. Use z.number() + register({ valueAsNumber: true }).
+ */
+const schema = z.object({
+  title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
+  description: z.string().trim().max(2000).optional(),
+  price: z.number().min(0, "قیمت نامعتبر"),
+  discountPrice: z.number().min(0).optional(),
+  durationWeeks: z.number().min(1).max(52).optional(),
+  coverUrl: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^https?:\/\//i.test(v), {
+      message: "آدرس تصویر معتبر نیست",
+    }),
+  note: z.string().trim().max(1000).optional(),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+export default function NewCoachPlanPage() {
   const router = useRouter();
-  const user = useUserStore((s) => s.user);
-  const [saving, setSaving] = useState(false);
-  const [planId, setPlanId] = useState<string | null>(null);
+  const [kind, setKind] = useState<PlanKind>("workout");
+  const createWorkout = useCreateWorkoutPlan();
+  const createDiet = useCreateDietPlan();
 
-  const handleSaveDraft = async (data: Partial<Plan>) => {
-    if (!user?.id) return;
-    setSaving(true);
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      title: "",
+      description: "",
+      price: 0,
+      discountPrice: undefined,
+      durationWeeks: 4,
+      coverUrl: "",
+      note: "",
+    },
+  });
 
-    try {
-      const coach = db.coaches.find((c) => c.userId === user.id);
-      if (!coach) throw new Error("مربی پیدا نشد");
+  const pending = createWorkout.isPending || createDiet.isPending;
+  const titleId = useId();
 
-      if (!planId) {
-        const created = await createCoachPlanDraft(coach.id, data);
-        setPlanId(created.id);
-        toast.success("پیش‌نویس ساخته شد");
-        router.replace(`/coach/plans/${created.id}/edit`);
-      } else {
-        await updateCoachPlanDraft(planId, data);
-        toast.success("ذخیره شد");
-      }
-    } catch (err: any) {
-      toast.error(err.message || "خطا در ذخیره");
-      throw err;
-    } finally {
-      setSaving(false);
-    }
-  };
+  const coverUrl = useWatch({
+    control: form.control,
+    name: "coverUrl",
+    defaultValue: "",
+  });
 
-  const handlePublish = async () => {
-    if (!planId) {
-      toast.error("ابتدا برنامه را ذخیره کنید");
+  const onSubmit = form.handleSubmit(async (values) => {
+    const coverImage = values.coverUrl?.trim() ? [values.coverUrl.trim()] : [];
+    if (coverImage.length === 0) {
+      form.setError("coverUrl", { message: "کاور الزامی است" });
       return;
     }
-    setSaving(true);
-    try {
-      await publishCoachPlan(planId);
-      toast.success("برنامه منتشر شد");
-      router.push("/coach/plans");
-    } catch (err: any) {
-      toast.error(err.message || "خطا در انتشار");
-      throw err;
-    } finally {
-      setSaving(false);
+
+    const discount =
+      typeof values.discountPrice === "number" &&
+      !Number.isNaN(values.discountPrice)
+        ? values.discountPrice
+        : undefined;
+    const weeks =
+      typeof values.durationWeeks === "number" &&
+      !Number.isNaN(values.durationWeeks)
+        ? values.durationWeeks
+        : undefined;
+
+    if (kind === "workout") {
+      const plan = await createWorkout.mutateAsync({
+        title: values.title,
+        description: values.description || undefined,
+        price: values.price,
+        discountPrice: discount,
+        durationWeeks: weeks,
+        coverImage,
+        note: values.note || undefined,
+        source: "COACH",
+      });
+      router.replace(`/coach/plans/${plan.id}/edit?kind=workout`);
+      return;
     }
-  };
+
+    const plan = await createDiet.mutateAsync({
+      title: values.title,
+      description: values.description || undefined,
+      price: values.price,
+      discountPrice: discount,
+      durationWeeks: weeks,
+      coverImage,
+      note: values.note || undefined,
+      source: "COACH",
+    });
+    router.replace(`/coach/plans/${plan.id}/edit?kind=diet`);
+  });
 
   return (
-    <PlanBuilderShell
-      onSaveDraft={handleSaveDraft}
-      onPublish={handlePublish}
-      saving={saving}
-    />
+    <div
+      dir="rtl"
+      className="mx-auto w-full max-w-lg space-y-5 px-4 py-5 sm:px-6 sm:py-7"
+    >
+      <header className="space-y-1">
+        <h1 className="text-xl font-bold tracking-tight">برنامه جدید</h1>
+        <p className="text-xs text-muted-foreground">
+          مشخصات پایه را وارد کنید؛ جزئیات روزها را بعداً ویرایش می‌کنید.
+        </p>
+      </header>
+
+      <div className="flex gap-2">
+        {(
+          [
+            ["workout", "تمرین"],
+            ["diet", "تغذیه"],
+          ] as const
+        ).map(([id, label]) => (
+          <Button
+            key={id}
+            type="button"
+            size="sm"
+            variant={kind === id ? "default" : "outline"}
+            className="h-9 flex-1"
+            onClick={() => setKind(id)}
+          >
+            {label}
+          </Button>
+        ))}
+      </div>
+
+      <Card className="border-border/70">
+        <CardContent className="p-4 sm:p-5">
+          <form onSubmit={onSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor={titleId}>عنوان</Label>
+              <Input
+                id={titleId}
+                className="h-11"
+                {...form.register("title")}
+              />
+              {form.formState.errors.title ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.title.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>توضیح</Label>
+              <Textarea
+                rows={3}
+                className="resize-none"
+                {...form.register("description")}
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>قیمت (تومان)</Label>
+                <Input
+                  type="number"
+                  className="h-11"
+                  {...form.register("price", { valueAsNumber: true })}
+                />
+                {form.formState.errors.price ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.price.message}
+                  </p>
+                ) : null}
+              </div>
+              <div className="space-y-1.5">
+                <Label>قیمت با تخفیف</Label>
+                <Input
+                  type="number"
+                  className="h-11"
+                  {...form.register("discountPrice", { valueAsNumber: true })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>مدت (هفته)</Label>
+                <Input
+                  type="number"
+                  className="h-11"
+                  {...form.register("durationWeeks", { valueAsNumber: true })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>آدرس تصویر کاور</Label>
+              <Input
+                className="h-11 font-mono text-xs"
+                dir="ltr"
+                placeholder="https://…"
+                {...form.register("coverUrl")}
+              />
+              {form.formState.errors.coverUrl ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.coverUrl.message}
+                </p>
+              ) : null}
+              {coverUrl?.trim() ? (
+                <div className="overflow-hidden rounded-lg border border-border/60">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverUrl}
+                    alt=""
+                    className="h-32 w-full object-cover"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>یادداشت داخلی</Label>
+              <Textarea
+                rows={2}
+                className="resize-none"
+                {...form.register("note")}
+              />
+            </div>
+
+            <Button type="submit" className="h-11 w-full" disabled={pending}>
+              {pending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : null}
+              ایجاد و ادامه ویرایش
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      <p className={cn("text-center text-[11px] text-muted-foreground")}>
+        برای انتشار، بعداً فاز و روزها را کامل کنید.
+      </p>
+    </div>
   );
 }

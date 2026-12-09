@@ -8,7 +8,6 @@
 import type { Coach, CollaborationRequest } from "@/lib/types/coach";
 import type { UserProfile } from "@/lib/types/plan";
 import {
-  createCoachProfile,
   fetchCoachBySlug,
   fetchMyCoachProfile,
   fetchPublicCoaches,
@@ -108,43 +107,6 @@ export async function getCoachNameById(
   }
 }
 
-export async function upsertCoachProfile(payload: {
-  userId: string;
-  name: string;
-  bio: string;
-  specialties: string[];
-  experienceYears: number;
-  avatarUrl?: string | null;
-  instagram?: string | null;
-  website?: string | null;
-  city?: string | null;
-}): Promise<Coach> {
-  void payload.specialties;
-  void payload.experienceYears;
-  void payload.avatarUrl;
-  void payload.website;
-  void payload.city;
-
-  const existing = await fetchMyCoachProfile();
-  if (existing) {
-    const updated = await updateCoachProfile(existing.id, {
-      title: payload.name,
-      bio: payload.bio,
-      instagram: payload.instagram ?? undefined,
-      isAcceptingClients: true,
-    });
-    return toLegacyCoachFromMy(updated, payload.userId);
-  }
-
-  const created = await createCoachProfile({
-    title: payload.name,
-    bio: payload.bio,
-    instagram: payload.instagram ?? undefined,
-    isAcceptingClients: true,
-  });
-  return toLegacyCoachFromMy(created, payload.userId);
-}
-
 /** POST /plan-request */
 export async function createCollaborationRequest(input: {
   userId: string;
@@ -180,95 +142,4 @@ export async function cancelCollaborationRequest(
 /** DELETE /plan-request/my/{requestId} */
 export async function deleteCollaborationRequest(id: string): Promise<void> {
   await deleteMyPlanRequest(id);
-}
-
-/**
- * Promote / create coach profile.
- * Backend may still return role=USER until admin approval.
- * Locally we mark coach+approved so /coach layout opens.
- * Sync again from GET /user/profile when backend is source of truth.
- */
-export async function promoteUserToCoach(payload: {
-  userId: string;
-  specialties: string[];
-  experienceYears: number;
-  bio: string;
-  instagram?: string | null;
-  website?: string | null;
-  name?: string;
-}): Promise<{ user: UserProfile; coach: Coach }> {
-  const displayName = payload.name?.trim() || "مربی";
-
-  const coach = await upsertCoachProfile({
-    userId: payload.userId,
-    name: displayName,
-    bio: payload.bio,
-    specialties: payload.specialties,
-    experienceYears: payload.experienceYears,
-    instagram: payload.instagram,
-    website: payload.website,
-  });
-
-  // Prefer backend profile, but FORCE coach access flags for panel
-  let base: UserProfile | null = null;
-  try {
-    const { getMyProfile } = await import("@/lib/api/auth");
-    const res = await getMyProfile();
-    base = mapProfileResponseToUser(res);
-  } catch {
-    base = null;
-  }
-
-  const user: UserProfile = {
-    ...(base ?? {
-      id: payload.userId,
-      name: displayName,
-      email: undefined,
-      phone: undefined,
-      roles: ["coach"],
-      accountStatus: "ACTIVE",
-      professionalRoleLock: "coach",
-      onboardingCompleted: true,
-      onboardingStatus: "completed",
-      currentOnboardingStep: 0,
-      subscriptionStatus: "free",
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-    }),
-    id: payload.userId,
-    name: base?.name || displayName,
-    role: "coach",
-    roles: Array.from(
-      new Set([...(base?.roles ?? []), "coach" as const]),
-    ) as UserProfile["roles"],
-    roleStatus: "approved",
-    professionalRoleLock: "coach",
-  };
-
-  return { user, coach };
-}
-
-export async function getOrCreateCoachProfileForUser(input: {
-  userId: string;
-  name: string;
-  avatarUrl?: string;
-}): Promise<Coach> {
-  void input.avatarUrl;
-
-  const existing = await fetchMyCoachProfile();
-  if (existing) return toLegacyCoachFromMy(existing, input.userId);
-
-  // Create only if missing — do not swallow 403 (not a coach yet)
-  try {
-    return await upsertCoachProfile({
-      userId: input.userId,
-      name: input.name || "مربی",
-      bio: "مربی سپندتن",
-      specialties: [],
-      experienceYears: 0,
-    });
-  } catch (err) {
-    console.error("[getOrCreateCoachProfileForUser]", err);
-    throw err;
-  }
 }
