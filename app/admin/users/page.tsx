@@ -1,9 +1,8 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useMemo, useState, useCallback, useEffect, useId } from "react";
+import { useMemo, useState, useCallback, useEffect } from "react";
 import {
-  Search,
   Loader2,
   MoreHorizontal,
   UserX,
@@ -11,19 +10,9 @@ import {
   AlertTriangle,
   RefreshCw,
   CheckCircle2,
-  MinusCircle,
-  Mail,
-  Phone,
-  ChevronLeft,
-  ChevronRight,
-  SlidersHorizontal,
   Pencil,
   Shield,
   Ban,
-  X,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   Inbox,
   UserPlus,
   Trash2,
@@ -65,14 +54,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
@@ -84,7 +65,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Sheet,
   SheetContent,
@@ -101,6 +81,14 @@ import {
   lockFromRole,
   rememberAdminRoleLock,
 } from "@/lib/role-lock";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
+
 import { CreateUserSheet } from "@/components/admin/users/create-user-sheet";
 
 /* -------------------------------------------------------------------------- */
@@ -108,7 +96,6 @@ import { CreateUserSheet } from "@/components/admin/users/create-user-sheet";
 /* -------------------------------------------------------------------------- */
 
 const DEFAULT_PAGE_SIZE = 20;
-const PAGE_SIZE_OPTIONS = [10, 20, 50, 100] as const;
 
 const ROLE_LABEL: Record<BackendRole, string> = {
   USER: "کاربر",
@@ -142,6 +129,21 @@ const STATUS_STYLES: Record<BackendUserStatus, string> = {
   DELETED: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
 };
 
+function formatFaDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  try {
+    return new Intl.DateTimeFormat("fa-IR", {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+    }).format(d);
+  } catch {
+    return iso.slice(0, 10);
+  }
+}
+
 const ROLE_STYLES: Record<BackendRole, string> = {
   USER: "bg-zinc-500/10 text-zinc-700 dark:text-zinc-300 border-zinc-500/25",
   COACH: "bg-sky-500/10 text-sky-700 dark:text-sky-400 border-sky-500/25",
@@ -167,9 +169,6 @@ const editSchema = z.object({
 });
 
 type EditFormValues = z.infer<typeof editSchema>;
-
-type SortField = "name" | "createdAt" | "updatedAt";
-type SortDir = "asc" | "desc";
 
 /* -------------------------------------------------------------------------- */
 /* Confirm Dialog                                                             */
@@ -296,38 +295,6 @@ function ConfirmDialog({
 /* -------------------------------------------------------------------------- */
 /* Verified / Badges                                                          */
 /* -------------------------------------------------------------------------- */
-
-function VerifiedIndicator({
-  verified,
-  label,
-  icon: Icon,
-}: {
-  verified: boolean;
-  label: string;
-  icon: React.ComponentType<{ className?: string }>;
-}) {
-  return (
-    <div className="flex items-center gap-1.5 text-xs">
-      <Icon
-        className="h-3.5 w-3.5 shrink-0 text-muted-foreground"
-        aria-hidden="true"
-      />
-      <span className="text-muted-foreground">{label}</span>
-      {verified ? (
-        <CheckCircle2
-          className="h-3.5 w-3.5 text-emerald-600 dark:text-emerald-400"
-          aria-hidden
-        />
-      ) : (
-        <MinusCircle
-          className="h-3.5 w-3.5 text-muted-foreground"
-          aria-hidden
-        />
-      )}
-      <span className="sr-only">{verified ? "تأیید شده" : "تأیید نشده"}</span>
-    </div>
-  );
-}
 
 function RoleBadge({ role }: { role: BackendRole }) {
   const Icon = ROLE_ICON[role];
@@ -728,325 +695,10 @@ function EditUserSheet({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Skeletons / Empty / Error                                                  */
+/* Page — DataTable                                                            */
 /* -------------------------------------------------------------------------- */
 
-function TableSkeleton({ rows = 8 }: { rows?: number }) {
-  return (
-    <div className="p-4" aria-busy="true" aria-live="polite">
-      <span className="sr-only">در حال بارگذاری کاربران…</span>
-      <div className="space-y-2">
-        <div className="flex gap-3 border-b border-border pb-3">
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="ms-auto h-4 w-8" />
-        </div>
-        {Array.from({ length: rows }).map((_, i) => (
-          <div
-            key={i}
-            className="flex items-center gap-3 py-2.5"
-            style={{ opacity: 1 - i * 0.06 }}
-          >
-            <Skeleton className="h-4 w-24" />
-            <div className="space-y-1.5">
-              <Skeleton className="h-3 w-40" />
-              <Skeleton className="h-3 w-28" />
-            </div>
-            <Skeleton className="h-5 w-16 rounded-full" />
-            <Skeleton className="h-5 w-16 rounded-full" />
-            <div className="space-y-1">
-              <Skeleton className="h-3 w-20" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-            <Skeleton className="ms-auto h-8 w-8 rounded-md" />
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function MobileCardsSkeleton({ rows = 4 }: { rows?: number }) {
-  return (
-    <div className="space-y-3 p-3" aria-busy="true" aria-live="polite">
-      <span className="sr-only">در حال بارگذاری کاربران…</span>
-      {Array.from({ length: rows }).map((_, i) => (
-        <div
-          key={i}
-          className="rounded-xl border border-border bg-background p-4"
-          style={{ opacity: 1 - i * 0.1 }}
-        >
-          <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-44" />
-              <Skeleton className="h-3 w-28" />
-            </div>
-            <Skeleton className="h-8 w-8 rounded-md" />
-          </div>
-          <div className="mt-3 flex gap-2">
-            <Skeleton className="h-5 w-16 rounded-full" />
-            <Skeleton className="h-5 w-16 rounded-full" />
-          </div>
-          <div className="mt-3 flex gap-4 border-t border-border pt-3">
-            <Skeleton className="h-3 w-20" />
-            <Skeleton className="h-3 w-20" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function EmptyState({
-  hasFilters,
-  onClear,
-  onAdd,
-}: {
-  hasFilters: boolean;
-  onClear: () => void;
-  onAdd: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-border bg-muted/40">
-        <Users className="h-6 w-6 text-muted-foreground" aria-hidden="true" />
-      </div>
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">
-          {hasFilters
-            ? "کاربری با این فیلترها یافت نشد"
-            : "هنوز کاربری وجود ندارد"}
-        </p>
-        <p className="text-xs text-muted-foreground">
-          {hasFilters
-            ? "عبارت جستجو یا فیلترهای نقش و وضعیت را تغییر دهید."
-            : "اولین کاربر را بسازید تا این لیست پر شود."}
-        </p>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-2">
-        {hasFilters && (
-          <Button variant="outline" size="sm" onClick={onClear}>
-            <X className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            پاک کردن فیلترها
-          </Button>
-        )}
-        <Button size="sm" onClick={onAdd}>
-          <UserPlus className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          افزودن کاربر
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function ErrorState({
-  message,
-  onRetry,
-  isRetrying,
-}: {
-  message: string;
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
-  return (
-    <div className="flex flex-col items-center gap-4 px-6 py-16 text-center">
-      <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-destructive/25 bg-destructive/10">
-        <AlertTriangle
-          className="h-6 w-6 text-destructive"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="space-y-1">
-        <p className="text-sm font-semibold text-foreground">
-          دریافت کاربران ناموفق بود
-        </p>
-        <p className="max-w-md text-xs text-muted-foreground">{message}</p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onRetry}
-        disabled={isRetrying}
-      >
-        {isRetrying ? (
-          <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden="true" />
-        ) : (
-          <RefreshCw className="me-2 h-4 w-4" aria-hidden="true" />
-        )}
-        تلاش دوباره
-      </Button>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Bulk Actions                                                               */
-/* -------------------------------------------------------------------------- */
-
-type BulkAction =
-  | { kind: "role"; role: BackendRole }
-  | { kind: "status"; status: BackendUserStatus }
-  | { kind: "softDelete" }
-  | { kind: "deleteAccount" }
-  | { kind: "hardDelete" };
-
-type BulkResult = {
-  attempted: number;
-  succeeded: number;
-  failed: number;
-  skipped: number;
-  failures: Array<{ name: string; reason: string }>;
-  skips: Array<{ name: string; reason: string }>;
-};
-
-const BULK_ROLE_ITEMS: Array<{ role: BackendRole; label: string }> = [
-  { role: "USER", label: "کاربر عادی" },
-  { role: "COACH", label: "مربی" },
-  { role: "STORE", label: "فروشنده" },
-  { role: "ADMIN", label: "ادمین" },
-];
-
-const BULK_STATUS_ITEMS: Array<{
-  status: BackendUserStatus;
-  label: string;
-}> = [
-  { status: "ACTIVE", label: "فعال" },
-  { status: "SUSPENDED", label: "تعلیق" },
-];
-
-function BulkActionsBar({
-  count,
-  onClearSelection,
-  onRequestBulk,
-  isBulkRunning,
-}: {
-  count: number;
-  onClearSelection: () => void;
-  onRequestBulk: (action: BulkAction) => void;
-  isBulkRunning: boolean;
-}) {
-  if (count === 0) return null;
-
-  return (
-    <div
-      role="region"
-      aria-label="اقدامات گروهی"
-      className={cn(
-        "sticky top-0 z-20 flex flex-wrap items-center gap-2 rounded-xl border px-3 py-2 shadow-sm transition-colors",
-        isBulkRunning
-          ? "border-primary/40 bg-primary/10"
-          : "border-primary/25 bg-primary/5",
-      )}
-    >
-      <span className="flex items-center gap-1.5 text-xs font-medium text-foreground">
-        {isBulkRunning ? (
-          <Loader2
-            className="h-3.5 w-3.5 animate-spin text-primary"
-            aria-hidden="true"
-          />
-        ) : (
-          <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        )}
-        {count.toLocaleString("fa-IR")} مورد انتخاب شده
-      </span>
-
-      <span className="h-4 w-px bg-border" aria-hidden="true" />
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7"
-            disabled={isBulkRunning}
-          >
-            <Shield className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            تغییر نقش
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-44">
-          {BULK_ROLE_ITEMS.map((item) => (
-            <DropdownMenuItem
-              key={item.role}
-              onClick={() => onRequestBulk({ kind: "role", role: item.role })}
-            >
-              {item.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7"
-            disabled={isBulkRunning}
-          >
-            <CheckCircle2 className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            تغییر وضعیت
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="w-36">
-          {BULK_STATUS_ITEMS.map((item) => (
-            <DropdownMenuItem
-              key={item.status}
-              onClick={() =>
-                onRequestBulk({ kind: "status", status: item.status })
-              }
-            >
-              {item.label}
-            </DropdownMenuItem>
-          ))}
-        </DropdownMenuContent>
-      </DropdownMenu>
-
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 text-amber-700 hover:text-amber-800 dark:text-amber-400 dark:hover:text-amber-300"
-        disabled={isBulkRunning}
-        onClick={() => onRequestBulk({ kind: "softDelete" })}
-      >
-        <Ban className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-        غیرفعال‌سازی
-      </Button>
-
-      <Button
-        variant="outline"
-        size="sm"
-        className="h-7 text-destructive hover:text-destructive"
-        disabled={isBulkRunning}
-        onClick={() => onRequestBulk({ kind: "hardDelete" })}
-      >
-        <Trash2 className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-        حذف دائمی
-      </Button>
-
-      <div className="ms-auto flex items-center gap-1">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-7"
-          onClick={onClearSelection}
-          disabled={isBulkRunning}
-        >
-          <X className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-          لغو انتخاب
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
+const col = createDataTableColumnHelper<AdminUser>();
 
 export default function AdminUsersPage() {
   const [page, setPage] = useState(1);
@@ -1054,19 +706,12 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState("");
   const [role, setRole] = useState<BackendRole | "ALL">("ALL");
   const [status, setStatus] = useState<BackendUserStatus | "ALL">("ACTIVE");
-  const [searchInput, setSearchInput] = useState("");
-  const [sortField, setSortField] = useState<SortField>("createdAt");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
+  const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [confirm, setConfirm] = useState<ConfirmState>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [isBulkRunning, setIsBulkRunning] = useState(false);
-
-  const searchId = useId();
-  const filtersPanelId = useId();
-  const resultCountId = useId();
 
   const [isDesktop, setIsDesktop] = useState(false);
   useEffect(() => {
@@ -1098,64 +743,17 @@ export default function AdminUsersPage() {
 
   const users = useMemo(() => data?.users ?? [], [data?.users]);
   const total = data?.pagination.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const hasActiveFilters = !!search || role !== "ALL" || status !== "ACTIVE";
-
-  useEffect(() => {
-    const t = setTimeout(() => {
-      setSearch((prev) => {
-        const next = searchInput.trim();
-        if (next !== prev) setPage(1);
-        return next;
-      });
-    }, 350);
-    return () => clearTimeout(t);
-  }, [searchInput]);
 
   useEffect(() => {
     setSelectedIds(new Set());
   }, [page, pageSize, search, role, status]);
 
-  useEffect(() => {
-    if (page > totalPages) setPage(totalPages);
-  }, [page, totalPages]);
-
-  const clearSearch = useCallback(() => {
-    setSearchInput("");
-    setSearch("");
-    setPage(1);
-  }, []);
-
   const handleReset = useCallback(() => {
     setSearch("");
-    setSearchInput("");
     setRole("ALL");
     setStatus("ACTIVE");
     setPage(1);
   }, []);
-
-  const toggleSort = useCallback((field: SortField) => {
-    setSortField(field);
-    setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    setPage(1);
-  }, []);
-
-  /* ---------------------------- Selection ---------------------------- */
-  const allOnPageSelected =
-    users.length > 0 && users.every((u) => selectedIds.has(u.id));
-
-  const toggleAll = useCallback(() => {
-    setSelectedIds((prev) => {
-      if (users.every((u) => prev.has(u.id))) {
-        const next = new Set(prev);
-        users.forEach((u) => next.delete(u.id));
-        return next;
-      }
-      const next = new Set(prev);
-      users.forEach((u) => next.add(u.id));
-      return next;
-    });
-  }, [users]);
 
   const toggleOne = useCallback((id: string) => {
     setSelectedIds((prev) => {
@@ -1166,64 +764,46 @@ export default function AdminUsersPage() {
     });
   }, []);
 
-  /* ---------------------------- Role change ---------------------------- */
+  const toggleAll = useCallback(() => {
+    setSelectedIds((prev) => {
+      if (users.length > 0 && users.every((u) => prev.has(u.id))) {
+        const next = new Set(prev);
+        users.forEach((u) => next.delete(u.id));
+        return next;
+      }
+      const next = new Set(prev);
+      users.forEach((u) => next.add(u.id));
+      return next;
+    });
+  }, [users]);
+
+  const allOnPageSelected =
+    users.length > 0 && users.every((u) => selectedIds.has(u.id));
+
+  /* Role / status / delete requests — same as before */
   const requestRoleChange = useCallback(
     (user: AdminUser, newRole: BackendRole) => {
       if (user.role === newRole) return;
-
       const lock = getAdminRoleLock(user.id, user.role);
       const gate = canAdminAssignRole(user.role, lock, newRole);
       if (!gate.ok) {
         toast.error(gate.message);
         return;
       }
-
       const currentLabel = ROLE_LABEL[user.role] ?? user.role;
       const nextLabel = ROLE_LABEL[newRole] ?? newRole;
-
-      const isDemoteStore = user.role === "STORE" && newRole === "USER";
-      const isPromoteStore = newRole === "STORE";
-      const isPromoteCoach = newRole === "COACH";
-      const isDemoteCoach = user.role === "COACH" && newRole === "USER";
-
-      const intent: ConfirmIntent =
-        isDemoteStore || isDemoteCoach ? "warning" : "primary";
-
+      const isDemote =
+        (user.role === "STORE" || user.role === "COACH") && newRole === "USER";
       setConfirm({
         title: "تغییر نقش کاربر",
         description: (
-          <span className="block space-y-2">
-            <span className="block">
-              نقش «{user.name}» از{" "}
-              <strong className="text-foreground">{currentLabel}</strong> به{" "}
-              <strong className="text-foreground">{nextLabel}</strong> تغییر
-              می‌کند.
-            </span>
-            {isDemoteStore && (
-              <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
-                دسترسی پنل فروشنده پس از همگام‌سازی پروفایل قطع می‌شود.
-              </span>
-            )}
-            {isPromoteStore && (
-              <span className="block rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-2.5 py-2 text-xs text-emerald-900 dark:text-emerald-100">
-                کاربر به مسیر <span className="font-mono">/seller</span> هدایت
-                می‌شود.
-              </span>
-            )}
-            {isDemoteCoach && (
-              <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
-                دسترسی پنل مربی قطع می‌شود.
-              </span>
-            )}
-            {isPromoteCoach && (
-              <span className="block rounded-lg border border-sky-500/25 bg-sky-500/10 px-2.5 py-2 text-xs text-sky-900 dark:text-sky-100">
-                کاربر به‌عنوان مربی علامت‌گذاری می‌شود.
-              </span>
-            )}
+          <span>
+            نقش «{user.name}» از <strong>{currentLabel}</strong> به{" "}
+            <strong>{nextLabel}</strong> تغییر می‌کند.
           </span>
         ),
-        confirmLabel: "ثبت نقش",
-        intent,
+        confirmLabel: "تأیید تغییر نقش",
+        intent: isDemote ? "warning" : "primary",
         icon: Shield,
         action: async () => {
           await updateMutation.mutateAsync({
@@ -1238,56 +818,24 @@ export default function AdminUsersPage() {
     [updateMutation],
   );
 
-  /* --------------------------- Status change --------------------------- */
   const requestStatusChange = useCallback(
     (user: AdminUser, newStatus: BackendUserStatus) => {
       if (user.status === newStatus) return;
-
-      const currentLabel = STATUS_LABEL[user.status] ?? user.status;
-      const nextLabel = STATUS_LABEL[newStatus] ?? newStatus;
-
-      const intent: ConfirmIntent =
-        newStatus === "SUSPENDED"
-          ? "warning"
-          : newStatus === "DELETED"
-            ? "danger"
-            : "primary";
-
-      const icon =
-        newStatus === "SUSPENDED"
-          ? Ban
-          : newStatus === "DELETED"
-            ? UserX
-            : CheckCircle2;
-
       setConfirm({
-        title: "تغییر وضعیت حساب",
+        title: "تغییر وضعیت",
         description: (
-          <span className="block space-y-2">
-            <span className="block">
-              وضعیت «{user.name}» از «{currentLabel}» به «{nextLabel}» تغییر
-              می‌کند.
-            </span>
-            {newStatus === "SUSPENDED" && (
-              <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
-                کاربر از پنل‌ها خارج و به صفحه ورود هدایت می‌شود.
-              </span>
-            )}
-            {newStatus === "DELETED" && (
-              <span className="block rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
-                حساب غیرفعال می‌شود و اطلاعات کاربر در سیستم باقی می‌ماند.
-              </span>
-            )}
+          <span>
+            وضعیت «{user.name}» به{" "}
+            <strong>{STATUS_LABEL[newStatus] ?? newStatus}</strong> تغییر
+            می‌کند.
           </span>
         ),
-        confirmLabel:
-          newStatus === "SUSPENDED"
-            ? "تعلیق"
-            : newStatus === "ACTIVE"
-              ? "فعال‌سازی"
-              : "ثبت وضعیت",
-        intent,
-        icon,
+        confirmLabel: "تأیید",
+        intent:
+          newStatus === "SUSPENDED" || newStatus === "DELETED"
+            ? "warning"
+            : "primary",
+        icon: Ban,
         action: async () => {
           await updateMutation.mutateAsync({
             id: user.id,
@@ -1299,18 +847,14 @@ export default function AdminUsersPage() {
     [updateMutation],
   );
 
-  /* ---------------------------- Soft delete ---------------------------- */
   const requestSoftDelete = useCallback(
     (user: AdminUser) => {
       setConfirm({
-        title: "غیرفعال‌سازی حساب کاربر",
+        title: "غیرفعال‌سازی حساب",
         description: (
-          <>
-            حساب «{user.name}» غیرفعال می‌شود. اطلاعات کاربر در سیستم باقی
-            می‌ماند.
-          </>
+          <>حساب «{user.name}» غیرفعال می‌شود؛ داده‌ها باقی می‌ماند.</>
         ),
-        confirmLabel: "غیرفعال‌سازی حساب",
+        confirmLabel: "غیرفعال‌سازی",
         intent: "warning",
         icon: Ban,
         action: async () => {
@@ -1321,17 +865,11 @@ export default function AdminUsersPage() {
     [softDeleteMutation],
   );
 
-  /* --------------------------- Account deletion ------------------------ */
   const requestDeleteAccount = useCallback(
     (user: AdminUser) => {
       setConfirm({
         title: "حذف حساب کاربری",
-        description: (
-          <>
-            آیا از حذف حساب کاربری «{user.name}» اطمینان دارید؟ این عملیات ممکن
-            است دسترسی کاربر به خدمات را قطع کند.
-          </>
-        ),
+        description: <>آیا از حذف حساب «{user.name}» اطمینان دارید؟</>,
         confirmLabel: "حذف حساب",
         intent: "danger",
         icon: UserX,
@@ -1343,16 +881,12 @@ export default function AdminUsersPage() {
     [deleteAccountMutation],
   );
 
-  /* --------------------------- Permanent deletion ---------------------- */
   const requestHardDelete = useCallback(
     (user: AdminUser) => {
       setConfirm({
         title: "حذف دائمی کاربر",
         description: (
-          <>
-            اطلاعات کاربر «{user.name}» برای همیشه حذف می‌شود. این عملیات قابل
-            بازگشت نیست.
-          </>
+          <>اطلاعات «{user.name}» برای همیشه حذف می‌شود و قابل بازگشت نیست.</>
         ),
         confirmLabel: "حذف دائمی",
         intent: "danger",
@@ -1365,7 +899,6 @@ export default function AdminUsersPage() {
     [hardDeleteMutation],
   );
 
-  /* ----------------------------- Edit submit --------------------------- */
   const handleEditSubmit = useCallback(
     (id: string, payload: UpdateAdminUserPayload) => {
       updateMutation.mutate(
@@ -1384,681 +917,339 @@ export default function AdminUsersPage() {
     [updateMutation],
   );
 
-  /* --------------------------- Bulk operations ------------------------- */
   const selectedUsers = useMemo(
     () => users.filter((u) => selectedIds.has(u.id)),
     [users, selectedIds],
   );
 
-  const runBulk = useCallback(
-    async (action: BulkAction): Promise<BulkResult> => {
-      const targets = selectedUsers;
-      const result: BulkResult = {
-        attempted: targets.length,
-        succeeded: 0,
-        failed: 0,
-        skipped: 0,
-        failures: [],
-        skips: [],
-      };
-
-      const tasks = targets.map(async (user) => {
+  const runBulkStatus = useCallback(
+    async (newStatus: BackendUserStatus) => {
+      if (selectedUsers.length === 0) return;
+      setIsBulkRunning(true);
+      let ok = 0;
+      let fail = 0;
+      for (const u of selectedUsers) {
         try {
-          if (action.kind === "role") {
-            const lock = getAdminRoleLock(user.id, user.role);
-            const gate = canAdminAssignRole(user.role, lock, action.role);
-            if (!gate.ok) {
-              result.skipped += 1;
-              result.skips.push({ name: user.name, reason: gate.message });
-              return;
-            }
-            await updateMutation.mutateAsync({
-              id: user.id,
-              payload: { role: action.role },
-            });
-            const nextLock = lockFromRole(action.role);
-            if (nextLock) rememberAdminRoleLock(user.id, nextLock);
-          } else if (action.kind === "status") {
-            await updateMutation.mutateAsync({
-              id: user.id,
-              payload: { status: action.status },
-            });
-          } else if (action.kind === "softDelete") {
-            await softDeleteMutation.mutateAsync(user.id);
-          } else if (action.kind === "deleteAccount") {
-            await deleteAccountMutation.mutateAsync(user.id);
-          } else if (action.kind === "hardDelete") {
-            await hardDeleteMutation.mutateAsync(user.id);
-          }
-          result.succeeded += 1;
-        } catch (err) {
-          result.failed += 1;
-          result.failures.push({
-            name: user.name,
-            reason: err instanceof Error ? err.message : "خطای نامشخص",
+          await updateMutation.mutateAsync({
+            id: u.id,
+            payload: { status: newStatus },
           });
+          ok += 1;
+        } catch {
+          fail += 1;
         }
-      });
-
-      const CHUNK = 5;
-      for (let i = 0; i < tasks.length; i += CHUNK) {
-        await Promise.all(tasks.slice(i, i + CHUNK));
       }
-
-      return result;
+      setIsBulkRunning(false);
+      setSelectedIds(new Set());
+      if (ok) toast.success(`${ok.toLocaleString("fa-IR")} کاربر به‌روز شد`);
+      if (fail) toast.error(`${fail.toLocaleString("fa-IR")} مورد ناموفق`);
     },
+    [selectedUsers, updateMutation],
+  );
+
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.display({
+          id: "select",
+          header: () => (
+            <Checkbox
+              checked={allOnPageSelected}
+              onCheckedChange={() => toggleAll()}
+              aria-label="انتخاب همه"
+            />
+          ),
+          cell: ({ row }) => (
+            <Checkbox
+              checked={selectedIds.has(row.original.id)}
+              onCheckedChange={() => toggleOne(row.original.id)}
+              onClick={(e) => e.stopPropagation()}
+              aria-label={`انتخاب ${row.original.name}`}
+            />
+          ),
+        }),
+        col.accessor("name", {
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column as never} title="کاربر" />
+          ),
+          cell: ({ row }) => {
+            const u = row.original;
+            return (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium">{u.name}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {formatFaDate(u.createdAt)}
+                </p>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "contact",
+          header: "ارتباط",
+          cell: ({ row }) => {
+            const u = row.original;
+            return (
+              <div className="space-y-0.5 text-xs">
+                {u.phone ? (
+                  <p className="font-mono tabular-nums" dir="ltr">
+                    {u.phone}
+                  </p>
+                ) : null}
+                {u.email ? (
+                  <p className="truncate text-muted-foreground" dir="ltr">
+                    {u.email}
+                  </p>
+                ) : null}
+                {!u.phone && !u.email ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : null}
+              </div>
+            );
+          },
+        }),
+        col.accessor("role", {
+          header: "نقش",
+          cell: ({ row }) => <RoleBadge role={row.original.role} />,
+        }),
+        col.accessor("status", {
+          header: "وضعیت",
+          cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        }),
+        col.display({
+          id: "verified",
+          header: "تأیید",
+          cell: ({ row }) => {
+            const u = row.original;
+            return (
+              <div className="flex flex-col gap-0.5 text-[10px] text-muted-foreground">
+                <span>{u.isPhoneVerified ? "موبایل ✓" : "موبایل —"}</span>
+                <span>{u.isEmailVerified ? "ایمیل ✓" : "ایمیل —"}</span>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => (
+            <UserActions
+              user={row.original}
+              onEdit={setEditingUser}
+              onChangeRole={requestRoleChange}
+              onChangeStatus={requestStatusChange}
+              onSoftDelete={requestSoftDelete}
+              onDeleteAccount={requestDeleteAccount}
+              onHardDelete={requestHardDelete}
+            />
+          ),
+        }),
+      ]) as AppColumnDef<AdminUser>[],
     [
-      selectedUsers,
-      updateMutation,
-      softDeleteMutation,
-      deleteAccountMutation,
-      hardDeleteMutation,
+      allOnPageSelected,
+      selectedIds,
+      toggleAll,
+      toggleOne,
+      requestRoleChange,
+      requestStatusChange,
+      requestSoftDelete,
+      requestDeleteAccount,
+      requestHardDelete,
     ],
   );
 
-  const summarizeBulk = useCallback((r: BulkResult): string => {
-    const parts: string[] = [];
-    if (r.succeeded) parts.push(`${r.succeeded} موفق`);
-    if (r.skipped) parts.push(`${r.skipped} رد شده`);
-    if (r.failed) parts.push(`${r.failed} ناموفق`);
-    return parts.join(" · ") || "نتیجه‌ای ثبت نشد";
-  }, []);
-
-  const notifyBulkResult = useCallback(
-    (label: string, result: BulkResult) => {
-      const message = `${label}: ${summarizeBulk(result)}`;
-
-      if (result.failed > 0) {
-        toast.error(message);
-      } else if (result.skipped > 0) {
-        toast.warning(message);
-      } else if (result.succeeded > 0) {
-        toast.success(message);
-      } else {
-        toast.info(message);
-      }
-    },
-    [summarizeBulk],
-  );
-
-  const requestBulk = useCallback(
-    (action: BulkAction) => {
-      if (selectedUsers.length === 0) return;
-
-      const n = selectedUsers.length;
-      const namesPreview = selectedUsers
-        .slice(0, 3)
-        .map((u) => u.name)
-        .join("، ");
-      const more = n > 3 ? ` و ${n - 3} نفر دیگر` : "";
-
-      const buildDescription = (extra?: React.ReactNode) => (
-        <span className="block space-y-2">
-          <span className="block">
-            این عملیات روی <strong className="text-foreground">{n}</strong>{" "}
-            کاربر انتخاب‌شده ({namesPreview}
-            {more}) اعمال می‌شود.
-          </span>
-          {extra}
-        </span>
-      );
-
-      let opts: ConfirmOptions & { action: () => Promise<void> | void };
-
-      if (action.kind === "role") {
-        const targetLabel = ROLE_LABEL[action.role];
-        opts = {
-          title: "تغییر گروهی نقش",
-          description: buildDescription(
-            <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
-              کاربرانی که قفل مربی/فروشنده دارند رد می‌شوند.
-            </span>,
-          ),
-          confirmLabel: `تبدیل به ${targetLabel}`,
-          intent: "primary",
-          icon: Shield,
-          action: async () => {
-            setIsBulkRunning(true);
-            try {
-              const r = await runBulk(action);
-              notifyBulkResult("تغییر گروهی نقش", r);
-              if (r.failed === 0 && r.skipped === 0) {
-                setSelectedIds(new Set());
-              }
-            } finally {
-              setIsBulkRunning(false);
-            }
-          },
-        };
-      } else if (action.kind === "status") {
-        const targetLabel = STATUS_LABEL[action.status];
-        opts = {
-          title: "تغییر گروهی وضعیت",
-          description: buildDescription(),
-          confirmLabel: `تبدیل به ${targetLabel}`,
-          intent: action.status === "SUSPENDED" ? "warning" : "primary",
-          icon: action.status === "SUSPENDED" ? Ban : CheckCircle2,
-          action: async () => {
-            setIsBulkRunning(true);
-            try {
-              const r = await runBulk(action);
-              notifyBulkResult("تغییر گروهی وضعیت", r);
-              if (r.failed === 0 && r.skipped === 0) {
-                setSelectedIds(new Set());
-              }
-            } finally {
-              setIsBulkRunning(false);
-            }
-          },
-        };
-      } else if (action.kind === "softDelete") {
-        opts = {
-          title: "غیرفعال‌سازی گروهی حساب‌ها",
-          description: buildDescription(
-            <span className="block rounded-lg border border-amber-500/25 bg-amber-500/10 px-2.5 py-2 text-xs text-amber-900 dark:text-amber-100">
-              حساب‌های انتخاب‌شده غیرفعال می‌شوند و اطلاعات آن‌ها در سیستم باقی
-              می‌ماند.
-            </span>,
-          ),
-          confirmLabel: "غیرفعال‌سازی حساب‌ها",
-          intent: "warning",
-          icon: Ban,
-          action: async () => {
-            setIsBulkRunning(true);
-            try {
-              const r = await runBulk(action);
-              notifyBulkResult("غیرفعال‌سازی گروهی حساب‌ها", r);
-              if (r.failed === 0 && r.skipped === 0) {
-                setSelectedIds(new Set());
-              }
-            } finally {
-              setIsBulkRunning(false);
-            }
-          },
-        };
-      } else {
-        // hardDelete (DB)
-        opts = {
-          title: "حذف دائمی گروهی کاربران",
-          description: buildDescription(
-            <span className="block rounded-lg border border-destructive/20 bg-destructive/10 px-2.5 py-2 text-xs text-destructive">
-              تمام اطلاعات کاربران انتخاب‌شده برای همیشه حذف می‌شود. این عملیات
-              قابل بازگشت نیست.
-            </span>,
-          ),
-          confirmLabel: "حذف دائمی کاربران",
-          intent: "danger",
-          icon: Trash2,
-          action: async () => {
-            setIsBulkRunning(true);
-            try {
-              const r = await runBulk(action);
-              notifyBulkResult("حذف دائمی گروهی کاربران", r);
-              if (r.failed === 0 && r.skipped === 0) {
-                setSelectedIds(new Set());
-              }
-            } finally {
-              setIsBulkRunning(false);
-            }
-          },
-        };
-      }
-
-      setConfirm(opts);
-    },
-    [selectedUsers, runBulk, notifyBulkResult],
-  );
-
-  const displayError =
-    error instanceof Error ? error.message : "خطا در دریافت کاربران";
-
-  const actionsProps = {
-    onEdit: setEditingUser,
-    onChangeRole: requestRoleChange,
-    onChangeStatus: requestStatusChange,
-    onSoftDelete: requestSoftDelete,
-    onDeleteAccount: requestDeleteAccount,
-    onHardDelete: requestHardDelete,
-  };
+  const hasActiveFilters =
+    Boolean(search) || role !== "ALL" || status !== "ACTIVE";
 
   return (
     <div
       dir="rtl"
       className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8"
     >
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-            مدیریت کاربران
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Users className="size-5 text-primary" aria-hidden />
+            کاربران
           </h1>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            مشاهده، ویرایش و مدیریت نقش و وضعیت کاربران پلتفرم
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مدیریت نقش، وضعیت و حساب کاربران
           </p>
         </div>
-        <Button
-          size="sm"
-          className="h-9 shrink-0 self-start sm:self-auto"
-          onClick={() => setCreateOpen(true)}
-        >
-          <UserPlus className="me-1.5 h-4 w-4" aria-hidden="true" />
-          کاربر جدید
-        </Button>
-      </header>
-
-      <section aria-label="فیلترها" className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <label htmlFor={searchId} className="sr-only">
-              جستجوی کاربران
-            </label>
-            <Input
-              id={searchId}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  setSearch(searchInput.trim());
-                  setPage(1);
-                } else if (e.key === "Escape" && searchInput) {
-                  clearSearch();
-                }
-              }}
-              placeholder="جستجوی نام، ایمیل یا موبایل…"
-              className="h-10 ps-10 pe-10"
-              aria-describedby={resultCountId}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                className="absolute inset-e-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="پاک کردن جستجو"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-
+        <div className="flex flex-wrap gap-2">
           <Button
+            type="button"
             variant="outline"
-            className="h-10 shrink-0 sm:hidden"
-            onClick={() => setMobileFiltersOpen((v) => !v)}
-            aria-expanded={mobileFiltersOpen}
-            aria-controls={filtersPanelId}
+            size="icon"
+            className="size-10"
+            onClick={() => void refetch()}
+            disabled={isFetching}
+            aria-label="به‌روزرسانی"
           >
-            <SlidersHorizontal className="me-2 h-4 w-4" aria-hidden="true" />
-            فیلتر
+            {isFetching ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <RefreshCw className="size-4" />
+            )}
+          </Button>
+          <Button
+            type="button"
+            className="h-10"
+            onClick={() => setCreateOpen(true)}
+          >
+            <UserPlus className="me-2 size-4" />
+            کاربر جدید
           </Button>
         </div>
+      </header>
 
-        <div
-          id={filtersPanelId}
-          className={cn(
-            "flex flex-col gap-3 sm:flex-row sm:items-end",
-            !mobileFiltersOpen && "hidden sm:flex",
-          )}
-        >
-          <div className="w-full space-y-1.5 sm:w-40">
-            <label className="text-xs font-medium text-muted-foreground">
-              نقش
-            </label>
-            <Select
-              value={role}
-              onValueChange={(v) => {
-                setRole(v as BackendRole | "ALL");
-                setPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10" dir="rtl" aria-label="فیلتر نقش">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent dir="rtl">
-                <SelectItem value="ALL">همه</SelectItem>
-                <SelectItem value="USER">کاربر</SelectItem>
-                <SelectItem value="COACH">مربی</SelectItem>
-                <SelectItem value="STORE">فروشنده</SelectItem>
-                <SelectItem value="ADMIN">ادمین</SelectItem>
-                <SelectItem value="SUPERADMIN">سوپرادمین</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full space-y-1.5 sm:w-40">
-            <label className="text-xs font-medium text-muted-foreground">
-              وضعیت
-            </label>
-            <Select
-              value={status}
-              onValueChange={(v) => {
-                setStatus(v as BackendUserStatus | "ALL");
-                setPage(1);
-              }}
-            >
-              <SelectTrigger
-                className="h-10"
-                dir="rtl"
-                aria-label="فیلتر وضعیت"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent dir="rtl">
-                <SelectItem value="ACTIVE">فعال</SelectItem>
-                <SelectItem value="SUSPENDED">معلق</SelectItem>
-                <SelectItem value="DELETED">حذف‌شده (دائمی)</SelectItem>
-                <SelectItem value="ALL">همه</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full space-y-1.5 sm:w-36">
-            <label className="text-xs font-medium text-muted-foreground">
-              مرتب‌سازی
-            </label>
-            <Select
-              value={sortDir}
-              onValueChange={(v) => {
-                setSortDir(v as SortDir);
-                setPage(1);
-              }}
-            >
-              <SelectTrigger className="h-10" dir="rtl">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent dir="rtl">
-                <SelectItem value="desc">جدیدترین</SelectItem>
-                <SelectItem value="asc">قدیمی‌ترین</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          {hasActiveFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleReset}
-              className="self-start sm:self-auto"
-            >
-              <X className="me-1.5 h-3.5 w-3.5" aria-hidden="true" />
-              پاک کردن فیلترها
-            </Button>
-          )}
+      {selectedIds.size > 0 ? (
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-border/70 bg-muted/30 px-3 py-2">
+          <span className="text-xs tabular-nums text-muted-foreground">
+            {selectedIds.size.toLocaleString("fa-IR")} انتخاب‌شده
+          </span>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs"
+            disabled={isBulkRunning}
+            onClick={() => void runBulkStatus("ACTIVE")}
+          >
+            فعال‌سازی
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-8 text-xs"
+            disabled={isBulkRunning}
+            onClick={() => void runBulkStatus("SUSPENDED")}
+          >
+            تعلیق
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            className="h-8 text-xs"
+            onClick={() => setSelectedIds(new Set())}
+          >
+            لغو انتخاب
+          </Button>
         </div>
-      </section>
+      ) : null}
 
-      <p
-        id={resultCountId}
-        className="text-xs text-muted-foreground"
-        aria-live="polite"
-      >
-        {isLoading
-          ? "در حال بارگذاری…"
-          : isError
-            ? "—"
-            : `${total.toLocaleString("fa-IR")} کاربر یافت شد`}
-      </p>
-
-      <BulkActionsBar
-        count={selectedIds.size}
-        onClearSelection={() => setSelectedIds(new Set())}
-        onRequestBulk={requestBulk}
-        isBulkRunning={isBulkRunning}
-      />
-
-      <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-        {isLoading ? (
-          <>
-            <div className="md:hidden">
-              <MobileCardsSkeleton />
-            </div>
-            <div className="hidden md:block">
-              <TableSkeleton rows={8} />
-            </div>
-          </>
-        ) : isError ? (
-          <ErrorState
-            message={displayError}
-            onRetry={() => void refetch()}
-            isRetrying={isFetching}
-          />
-        ) : users.length === 0 ? (
-          <EmptyState
-            hasFilters={hasActiveFilters}
-            onClear={handleReset}
-            onAdd={() => setCreateOpen(true)}
-          />
-        ) : (
-          <>
-            <div className="space-y-3 p-3 md:hidden">
-              {users.map((user) => {
-                const selected = selectedIds.has(user.id);
-                return (
-                  <article
-                    key={user.id}
-                    className={cn(
-                      "rounded-xl border bg-background p-4 transition-colors",
-                      selected
-                        ? "border-primary/40 bg-primary/5"
-                        : "border-border",
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="flex min-w-0 items-start gap-2.5">
-                        <Checkbox
-                          checked={selected}
-                          onCheckedChange={() => toggleOne(user.id)}
-                          aria-label={`انتخاب ${user.name}`}
-                          className="mt-0.5"
-                        />
-                        <div className="min-w-0">
-                          <h3 className="truncate text-sm font-semibold">
-                            {user.name}
-                          </h3>
-                          <p className="truncate text-xs text-muted-foreground">
-                            {user.email || "—"}
-                          </p>
-                          <p
-                            className="truncate text-xs text-muted-foreground"
-                            dir="ltr"
-                          >
-                            {user.phone || "—"}
-                          </p>
-                        </div>
-                      </div>
-                      <UserActions user={user} {...actionsProps} />
-                    </div>
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      <RoleBadge role={user.role} />
-                      <StatusBadge status={user.status} />
-                    </div>
-                    <div className="mt-3 flex gap-4 border-t border-border pt-3">
-                      <VerifiedIndicator
-                        verified={user.isEmailVerified}
-                        label="ایمیل"
-                        icon={Mail}
-                      />
-                      <VerifiedIndicator
-                        verified={user.isPhoneVerified}
-                        label="موبایل"
-                        icon={Phone}
-                      />
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-backdrop-filter:bg-card/75">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-10">
-                      <Checkbox
-                        checked={allOnPageSelected}
-                        onCheckedChange={toggleAll}
-                        aria-label="انتخاب همه در این صفحه"
-                      />
-                    </TableHead>
-                    <TableHead className="text-start">
-                      <button
-                        type="button"
-                        onClick={() => toggleSort("name")}
-                        className="inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-xs font-medium text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        نام
-                        {sortField === "name" ? (
-                          sortDir === "asc" ? (
-                            <ArrowUp className="h-3 w-3" />
-                          ) : (
-                            <ArrowDown className="h-3 w-3" />
-                          )
-                        ) : (
-                          <ArrowUpDown className="h-3 w-3 opacity-50" />
-                        )}
-                      </button>
-                    </TableHead>
-                    <TableHead className="text-start">ارتباط</TableHead>
-                    <TableHead className="text-start">نقش</TableHead>
-                    <TableHead className="text-start">وضعیت</TableHead>
-                    <TableHead className="text-start">تأیید</TableHead>
-                    <TableHead className="w-12" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {users.map((user) => {
-                    const selected = selectedIds.has(user.id);
-                    return (
-                      <TableRow
-                        key={user.id}
-                        data-state={selected ? "selected" : undefined}
-                        className={cn(
-                          "transition-colors duration-150",
-                          selected ? "bg-primary/5" : "hover:bg-muted/40",
-                        )}
-                      >
-                        <TableCell>
-                          <Checkbox
-                            checked={selected}
-                            onCheckedChange={() => toggleOne(user.id)}
-                            aria-label={`انتخاب ${user.name}`}
-                          />
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          <span className="line-clamp-1 max-w-48">
-                            {user.name}
-                          </span>
-                        </TableCell>
-                        <TableCell>
-                          <div className="text-xs text-muted-foreground">
-                            <div className="max-w-64 truncate">
-                              {user.email || "—"}
-                            </div>
-                            <div
-                              dir="ltr"
-                              className="max-w-48 truncate text-start"
-                            >
-                              {user.phone || "—"}
-                            </div>
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <RoleBadge role={user.role} />
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge status={user.status} />
-                        </TableCell>
-                        <TableCell>
-                          <div className="space-y-1">
-                            <VerifiedIndicator
-                              verified={user.isEmailVerified}
-                              label="ایمیل"
-                              icon={Mail}
-                            />
-                            <VerifiedIndicator
-                              verified={user.isPhoneVerified}
-                              label="موبایل"
-                              icon={Phone}
-                            />
-                          </div>
-                        </TableCell>
-                        <TableCell>
-                          <UserActions user={user} {...actionsProps} />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="order-2 flex items-center justify-between gap-3 sm:order-1 sm:justify-start">
-                <p className="text-xs text-muted-foreground">
-                  {total.toLocaleString("fa-IR")} کاربر
-                  {isFetching && (
-                    <span className="ms-1 inline-flex items-center gap-1">
-                      <Loader2 className="inline h-3 w-3 animate-spin" />
-                      در حال به‌روزرسانی…
-                    </span>
-                  )}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="page-size"
-                    className="text-xs text-muted-foreground"
-                  >
-                    هر صفحه:
-                  </label>
-                  <Select
-                    value={String(pageSize)}
-                    onValueChange={(v) => {
-                      setPageSize(Number(v));
-                      setPage(1);
-                    }}
-                  >
-                    <SelectTrigger id="page-size" className="h-8 w-18 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {PAGE_SIZE_OPTIONS.map((n) => (
-                        <SelectItem key={n} value={String(n)}>
-                          {n.toLocaleString("fa-IR")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="order-1 flex items-center justify-center gap-2 sm:order-2">
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت کاربران ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={users}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          searchValue={search}
+          onSearchChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          searchPlaceholder="نام، موبایل یا ایمیل…"
+          toolbarLeft={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <FilterChips
+                value={status}
+                onChange={(v) => {
+                  setStatus(v as BackendUserStatus | "ALL");
+                  setPage(1);
+                }}
+                size="xs"
+                options={[
+                  { id: "ALL", label: "همه وضعیت" },
+                  { id: "ACTIVE", label: "فعال" },
+                  { id: "SUSPENDED", label: "معلق" },
+                  { id: "DELETED", label: "حذف‌شده" },
+                ]}
+              />
+              <FilterChips
+                value={role}
+                onChange={(v) => {
+                  setRole(v as BackendRole | "ALL");
+                  setPage(1);
+                }}
+                size="xs"
+                options={[
+                  { id: "ALL", label: "همه نقش" },
+                  { id: "USER", label: "کاربر" },
+                  { id: "COACH", label: "مربی" },
+                  { id: "STORE", label: "فروشنده" },
+                  { id: "ADMIN", label: "ادمین" },
+                ]}
+              />
+              {hasActiveFilters ? (
                 <Button
-                  variant="outline"
+                  type="button"
+                  variant="ghost"
                   size="sm"
-                  disabled={page <= 1 || isFetching}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="h-9 flex-1 sm:flex-none"
+                  className="h-7 text-xs"
+                  onClick={handleReset}
                 >
-                  <ChevronRight className="me-1 h-4 w-4" />
-                  قبلی
+                  پاک‌سازی فیلتر
                 </Button>
-                <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-                  {page.toLocaleString("fa-IR")} /{" "}
-                  {totalPages.toLocaleString("fa-IR")}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= totalPages || isFetching}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="h-9 flex-1 sm:flex-none"
-                >
-                  بعدی
-                  <ChevronLeft className="ms-1 h-4 w-4" />
-                </Button>
-              </div>
+              ) : null}
             </div>
-          </>
-        )}
-      </section>
+          }
+          toolbarRight={
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 text-xs"
+                onClick={() =>
+                  setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+                }
+              >
+                مرتب‌سازی: {sortDir === "desc" ? "جدیدترین" : "قدیمی‌ترین"}
+              </Button>
+              <span className="text-xs tabular-nums text-muted-foreground">
+                {total.toLocaleString("fa-IR")} کاربر
+              </span>
+            </div>
+          }
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (size) => {
+              setPageSize(size);
+              setPage(1);
+            },
+          }}
+          pageSizeOptions={[10, 20, 50, 100]}
+          density="compact"
+          emptyTitle="کاربری یافت نشد"
+          emptyDescription="فیلتر یا جستجو را تغییر دهید."
+          onRowClick={(row) => setEditingUser(row.original)}
+        />
+      )}
 
       <EditUserSheet
         user={editingUser}

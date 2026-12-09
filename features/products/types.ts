@@ -102,6 +102,7 @@ export type AdminProductVariant = {
 };
 
 export type AdminProductDetail = {
+  brand: any;
   id: string;
   title: string;
   slug: string;

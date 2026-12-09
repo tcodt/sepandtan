@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState, useCallback, useEffect, useId } from "react";
+import { useCallback, useMemo, useState } from "react";
 import {
   Loader2,
   CheckCircle2,
@@ -9,17 +9,10 @@ import {
   Store,
   AlertTriangle,
   RefreshCw,
-  X,
-  Mail,
-  Phone,
-  SlidersHorizontal,
-  ChevronLeft,
-  ChevronRight,
-  MessageSquareQuote,
-  Search,
   Ban,
   Archive,
 } from "lucide-react";
+import { toast } from "sonner";
 
 import {
   useAdminStores,
@@ -32,15 +25,8 @@ import type {
 } from "@/features/admin/stores/types";
 
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,15 +35,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -76,24 +53,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Sheet,
-  SheetContent,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "@/components/ui/sheet";
+import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
-import { toast } from "sonner";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
-
-const DEFAULT_PAGE_SIZE = 20;
-const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
-const SEARCH_DEBOUNCE_MS = 350;
+const PAGE_SIZE = 20;
 
 const STATUS_LABEL: Record<StoreRequestStatus, string> = {
   PENDING: "در انتظار",
@@ -105,23 +75,15 @@ const STATUS_LABEL: Record<StoreRequestStatus, string> = {
 
 const STATUS_STYLES: Record<StoreRequestStatus, string> = {
   PENDING:
-    "bg-amber-500/10 text-amber-700 dark:text-amber-400 border-amber-500/25",
+    "bg-amber-500/10 text-amber-700 border-amber-500/25 dark:text-amber-400",
   APPROVED:
-    "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border-emerald-500/25",
+    "bg-emerald-500/10 text-emerald-700 border-emerald-500/25 dark:text-emerald-400",
   REJECTED:
-    "bg-rose-500/10 text-rose-700 dark:text-rose-400 border-rose-500/25",
+    "bg-rose-500/10 text-rose-700 border-rose-500/25 dark:text-rose-400",
   SUSPENDED:
-    "bg-orange-500/10 text-orange-700 dark:text-orange-400 border-orange-500/25",
-  DELETED: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/25",
+    "bg-orange-500/10 text-orange-700 border-orange-500/25 dark:text-orange-400",
+  DELETED: "bg-zinc-500/10 text-zinc-600 border-zinc-500/25 dark:text-zinc-400",
 };
-
-// const STATUS_DOT: Record<StoreRequestStatus, string> = {
-//   PENDING: "bg-amber-500",
-//   APPROVED: "bg-emerald-500",
-//   REJECTED: "bg-rose-500",
-//   SUSPENDED: "bg-orange-500",
-//   DELETED: "bg-zinc-400",
-// };
 
 const STATUS_ICON: Record<StoreRequestStatus, typeof Store> = {
   PENDING: Store,
@@ -131,10 +93,6 @@ const STATUS_ICON: Record<StoreRequestStatus, typeof Store> = {
   DELETED: Archive,
 };
 
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                    */
-/* -------------------------------------------------------------------------- */
-
 function isStoreStatus(value: unknown): value is StoreRequestStatus {
   return (
     typeof value === "string" &&
@@ -142,436 +100,53 @@ function isStoreStatus(value: unknown): value is StoreRequestStatus {
   );
 }
 
-function statusLabel(status?: string | null): string {
-  return isStoreStatus(status) ? STATUS_LABEL[status] : status || "—";
+function StatusBadge({ status }: { status?: string | null }) {
+  const key = isStoreStatus(status) ? status : null;
+  const Icon = key ? STATUS_ICON[key] : Store;
+  return (
+    <Badge
+      variant="outline"
+      className={cn(
+        "gap-1 text-[10px] font-medium",
+        key ? STATUS_STYLES[key] : "border-border",
+      )}
+    >
+      <Icon className="size-3" aria-hidden />
+      {key ? STATUS_LABEL[key] : status || "—"}
+    </Badge>
+  );
 }
 
-function statusStyle(status?: string | null): string {
-  return isStoreStatus(status) ? STATUS_STYLES[status] : "";
+const dateFmt = new Intl.DateTimeFormat("fa-IR", {
+  dateStyle: "medium",
+});
+
+function formatDate(iso?: string | null): string {
+  if (!iso) return "—";
+  try {
+    return dateFmt.format(new Date(iso));
+  } catch {
+    return "—";
+  }
 }
 
 type PendingAction =
   | { kind: "approve"; store: AdminStoreItem }
   | { kind: "reject"; store: AdminStoreItem }
+  | { kind: "suspend"; store: AdminStoreItem }
   | null;
 
-/* -------------------------------------------------------------------------- */
-/* Sub-components                                                             */
-/* -------------------------------------------------------------------------- */
-
-function StatusBadge({ status }: { status?: string | null }) {
-  const key: StoreRequestStatus | null = isStoreStatus(status) ? status : null;
-  const Icon = key ? STATUS_ICON[key] : null;
-
-  return (
-    <Badge
-      variant="outline"
-      className={cn("gap-1.5 text-xs font-medium", statusStyle(status))}
-    >
-      {Icon ? (
-        <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
-      ) : (
-        <span
-          className="h-1.5 w-1.5 rounded-full bg-zinc-400"
-          aria-hidden="true"
-        />
-      )}
-      {statusLabel(status)}
-    </Badge>
-  );
-}
-
-function StoreIdentity({ store }: { store: AdminStoreItem }) {
-  const primary = store.name || "—";
-  const secondary = store.slug || store.ownerName || null;
-
-  return (
-    <div className="min-w-0">
-      <div
-        className="truncate text-sm font-medium text-foreground"
-        title={primary}
-      >
-        {primary}
-      </div>
-      {secondary && (
-        <div
-          className="truncate text-xs text-muted-foreground"
-          title={secondary}
-        >
-          {secondary}
-        </div>
-      )}
-      {!store.ownerId && (
-        <div className="mt-0.5 text-[10px] text-amber-600 dark:text-amber-400">
-          مالک نامشخص — همگام‌سازی نقش انجام نمی‌شود
-        </div>
-      )}
-    </div>
-  );
-}
-
-function StoreContact({ store }: { store: AdminStoreItem }) {
-  return (
-    <div className="min-w-0 space-y-0.5 text-sm text-muted-foreground">
-      <div className="flex items-center gap-1.5">
-        <Mail className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate" title={store.email || "—"}>
-          {store.email || "—"}
-        </span>
-      </div>
-      <div className="flex items-center gap-1.5" dir="ltr">
-        <Phone className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        <span className="truncate text-xs">{store.phone || "—"}</span>
-      </div>
-    </div>
-  );
-}
-
-function RejectionReason({
-  reason,
-  className,
-}: {
-  reason?: string | null;
-  className?: string;
-}) {
-  if (!reason) {
-    return <span className="text-xs text-muted-foreground/60">—</span>;
-  }
-  return (
-    <div
-      className={cn(
-        "flex items-start gap-1.5 rounded-md border border-rose-500/15 bg-rose-500/5 px-2 py-1 text-xs text-rose-700 dark:text-rose-400",
-        className,
-      )}
-    >
-      <MessageSquareQuote
-        className="mt-0.5 h-3.5 w-3.5 shrink-0"
-        aria-hidden="true"
-      />
-      <span className="line-clamp-2 wrap-break-word" title={reason}>
-        {reason}
-      </span>
-    </div>
-  );
-}
-
-function StoreActions({
-  store,
-  onApprove,
-  onReject,
-  busy,
-  isRowBusy,
-}: {
-  store: AdminStoreItem;
-  onApprove: (s: AdminStoreItem) => void;
-  onReject: (s: AdminStoreItem) => void;
-  busy: boolean;
-  isRowBusy: boolean;
-}) {
-  const hasId = Boolean(store.id?.trim());
-  const canApprove = hasId && store.status !== "APPROVED";
-  const canReject = hasId && store.status !== "REJECTED";
-
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="h-9 w-9 shrink-0 data-[state=open]:bg-muted"
-          aria-label={`گزینه‌های ${store.name || "فروشگاه"}`}
-          disabled={busy}
-        >
-          {isRowBusy ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
-          ) : (
-            <MoreHorizontal className="h-4 w-4" />
-          )}
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="text-xs text-muted-foreground">
-          اقدامات
-        </DropdownMenuLabel>
-
-        {!hasId && (
-          <p className="px-2 py-1.5 text-[11px] text-destructive">
-            شناسه فروشگاه نامعتبر است — تأیید ممکن نیست
-          </p>
-        )}
-
-        <DropdownMenuItem
-          disabled={!canApprove || busy}
-          onClick={() => onApprove(store)}
-          className="text-emerald-700 focus:text-emerald-700 dark:text-emerald-400 dark:focus:text-emerald-400"
-        >
-          <CheckCircle2 className="me-2 h-4 w-4" />
-          تأیید درخواست
-        </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          disabled={!canReject || busy}
-          className="text-destructive focus:text-destructive"
-          onClick={() => onReject(store)}
-        >
-          <XCircle className="me-2 h-4 w-4" />
-          رد کردن
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  );
-}
-
-function StoreCard({
-  store,
-  onApprove,
-  onReject,
-  busy,
-  isRowBusy,
-}: {
-  store: AdminStoreItem;
-  onApprove: (s: AdminStoreItem) => void;
-  onReject: (s: AdminStoreItem) => void;
-  busy: boolean;
-  isRowBusy: boolean;
-}) {
-  return (
-    <article
-      className={cn(
-        "rounded-xl border bg-card p-4 shadow-sm transition-colors duration-150",
-        isRowBusy
-          ? "border-primary/30 bg-primary/5"
-          : "border-border hover:bg-muted/30",
-      )}
-    >
-      <div className="flex items-start justify-between gap-3">
-        <StoreIdentity store={store} />
-        <StoreActions
-          store={store}
-          onApprove={onApprove}
-          onReject={onReject}
-          busy={busy}
-          isRowBusy={isRowBusy}
-        />
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <StatusBadge status={store.status} />
-        <Badge variant="secondary" className="text-[10px]">
-          {store.source === "store" ? "فروشگاه" : "درخواست نقش"}
-        </Badge>
-      </div>
-
-      <div className="mt-3 border-t border-border pt-3">
-        <StoreContact store={store} />
-      </div>
-
-      {store.statusReason && (
-        <div className="mt-3 border-t border-border pt-3">
-          <RejectionReason reason={store.statusReason} />
-        </div>
-      )}
-    </article>
-  );
-}
-
-function MobileSkeleton({ rows = 5 }: { rows?: number }) {
-  return (
-    <div className="space-y-3 p-3" aria-busy="true">
-      <span className="sr-only">در حال بارگذاری درخواست‌ها…</span>
-      {Array.from({ length: rows }).map((_, i) => (
-        <div
-          key={i}
-          className="rounded-xl border border-border bg-card p-4"
-          style={{ opacity: 1 - i * 0.08 }}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-2">
-              <Skeleton className="h-4 w-32" />
-              <Skeleton className="h-3 w-40" />
-            </div>
-            <Skeleton className="h-9 w-9 rounded-md" />
-          </div>
-          <Skeleton className="mt-2 h-5 w-16 rounded-full" />
-          <div className="mt-3 space-y-2 border-t border-border pt-3">
-            <Skeleton className="h-3 w-44" />
-            <Skeleton className="h-3 w-32" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function DesktopSkeleton({ rows = 6 }: { rows?: number }) {
-  return (
-    <div className="divide-y divide-border" aria-busy="true">
-      <span className="sr-only">در حال بارگذاری درخواست‌ها…</span>
-      <div className="grid grid-cols-[1.5fr_1.4fr_1fr_1.3fr_2rem] gap-4 px-4 py-3">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Skeleton key={i} className="h-3 w-20" />
-        ))}
-      </div>
-      {Array.from({ length: rows }).map((_, row) => (
-        <div
-          key={row}
-          className="grid grid-cols-[1.5fr_1.4fr_1fr_1.3fr_2rem] items-center gap-4 px-4 py-4"
-          style={{ opacity: 1 - row * 0.07 }}
-        >
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-3 w-24" />
-          </div>
-          <div className="space-y-2">
-            <Skeleton className="h-3 w-40" />
-            <Skeleton className="h-3 w-28" />
-          </div>
-          <Skeleton className="h-5 w-16 rounded-full" />
-          <Skeleton className="h-6 w-36 rounded-md" />
-          <Skeleton className="h-8 w-8 rounded-md" />
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function EmptyState({
-  hasFilters,
-  onReset,
-}: {
-  hasFilters: boolean;
-  onReset: () => void;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center sm:py-20">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-border bg-muted/40">
-        <Store className="h-7 w-7 text-muted-foreground" aria-hidden="true" />
-      </div>
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">
-          {hasFilters
-            ? "درخواستی با این فیلترها یافت نشد"
-            : "هنوز درخواست فروشندگی وجود ندارد"}
-        </h3>
-        <p className="mx-auto max-w-sm text-sm text-muted-foreground">
-          {hasFilters
-            ? "وضعیت دیگری را انتخاب کنید یا فیلترها را پاک کنید."
-            : "به‌محض ارسال اولین درخواست فروشندگی، اینجا نمایش داده می‌شود."}
-        </p>
-      </div>
-      {hasFilters && (
-        <Button variant="outline" size="sm" onClick={onReset}>
-          <X className="me-1.5 h-3.5 w-3.5" />
-          پاک کردن فیلترها
-        </Button>
-      )}
-    </div>
-  );
-}
-
-function ErrorState({
-  message,
-  onRetry,
-  isRetrying,
-}: {
-  message: string;
-  onRetry: () => void;
-  isRetrying: boolean;
-}) {
-  return (
-    <div className="flex flex-col items-center justify-center gap-4 px-6 py-16 text-center sm:py-20">
-      <div className="flex h-16 w-16 items-center justify-center rounded-2xl border border-destructive/20 bg-destructive/5">
-        <AlertTriangle
-          className="h-7 w-7 text-destructive"
-          aria-hidden="true"
-        />
-      </div>
-      <div className="space-y-1">
-        <h3 className="text-base font-semibold text-foreground">
-          دریافت درخواست‌ها ناموفق بود
-        </h3>
-        <p className="mx-auto max-w-md wrap-break-word text-sm text-muted-foreground">
-          {message}
-        </p>
-      </div>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onRetry}
-        disabled={isRetrying}
-      >
-        {isRetrying ? (
-          <Loader2 className="me-2 h-4 w-4 animate-spin" />
-        ) : (
-          <RefreshCw className="me-2 h-4 w-4" />
-        )}
-        تلاش دوباره
-      </Button>
-    </div>
-  );
-}
-
-function StatusSelect({
-  value,
-  onChange,
-  id,
-}: {
-  value: StoreRequestStatus | "ALL";
-  onChange: (v: StoreRequestStatus | "ALL") => void;
-  id?: string;
-}) {
-  return (
-    <Select
-      value={value}
-      onValueChange={(v) => onChange(v as StoreRequestStatus | "ALL")}
-    >
-      <SelectTrigger id={id} className="h-10 w-full" aria-label="فیلتر وضعیت">
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="ALL">همه وضعیت‌ها</SelectItem>
-        <SelectItem value="PENDING">در انتظار</SelectItem>
-        <SelectItem value="APPROVED">تأیید شده</SelectItem>
-        <SelectItem value="REJECTED">رد شده</SelectItem>
-        <SelectItem value="SUSPENDED">معلق</SelectItem>
-        <SelectItem value="DELETED">حذف‌شده</SelectItem>
-      </SelectContent>
-    </Select>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
+const col = createDataTableColumnHelper<AdminStoreItem>();
 
 export default function AdminStoresPage() {
   const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(DEFAULT_PAGE_SIZE);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [status, setStatus] = useState<StoreRequestStatus | "ALL">("ALL");
-  const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
   const [pending, setPending] = useState<PendingAction>(null);
   const [rejectReason, setRejectReason] = useState("");
-  const [activeRowId, setActiveRowId] = useState<string | null>(null);
-
-  const searchId = useId();
-  const statusId = useId();
-  const resultCountId = useId();
 
   const updateMutation = useUpdateStoreByAdmin();
-
-  // Debounced search.
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const next = searchInput.trim();
-      if (next !== search) {
-        setSearch(next);
-        setPage(1);
-      }
-    }, SEARCH_DEBOUNCE_MS);
-    return () => clearTimeout(t);
-  }, [searchInput, search]);
 
   const filters: AdminStoresFilters = useMemo(
     () => ({
@@ -587,17 +162,8 @@ export default function AdminStoresPage() {
   const { data, isLoading, isFetching, isError, error, refetch } =
     useAdminStores(filters);
 
-  const stores: AdminStoreItem[] = data?.data ?? [];
+  const stores = data?.data ?? [];
   const total = data?.pagination?.total ?? 0;
-  const totalPages = Math.max(1, Math.ceil(total / pageSize));
-  const hasActiveFilters = status !== "ALL" || !!search;
-
-  const resetFilters = useCallback(() => {
-    setStatus("ALL");
-    setSearch("");
-    setSearchInput("");
-    setPage(1);
-  }, []);
 
   const closePending = useCallback(() => {
     setPending(null);
@@ -611,433 +177,299 @@ export default function AdminStoresPage() {
       statusReason?: string,
     ) => {
       if (!store.id?.trim()) {
-        toast.error("شناسه فروشگاه نامعتبر است — تأیید/رد ممکن نیست");
+        toast.error("شناسه فروشگاه نامعتبر است");
         closePending();
         return;
       }
-
-      setActiveRowId(store.id);
-
       updateMutation.mutate(
         {
           storeId: store.id,
-          source: store.source,
-          ownerId: store.ownerId ?? null,
-          payload: { status: nextStatus, statusReason: statusReason ?? null },
+          payload: {
+            status: nextStatus,
+            statusReason: statusReason?.trim() || null,
+          },
         },
         {
-          onSuccess: () => {
-            // Keep the current filter — the list invalidates and refetches.
-            closePending();
-          },
-          onSettled: () => setActiveRowId(null),
+          onSuccess: () => closePending(),
         },
       );
     },
     [updateMutation, closePending],
   );
 
-  const confirmPending = useCallback(() => {
-    if (!pending || updateMutation.isPending) return;
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.display({
+          id: "store",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="فروشگاه" />
+          ),
+          cell: ({ row }) => {
+            const s = row.original;
+            return (
+              <div className="min-w-0 max-w-56">
+                <p className="truncate text-sm font-medium">{s.name}</p>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {s.slug || s.ownerName || "—"}
+                </p>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "contact",
+          header: "ارتباط",
+          cell: ({ row }) => {
+            const s = row.original;
+            return (
+              <div className="space-y-0.5 text-xs">
+                {s.phone ? (
+                  <p className="font-mono tabular-nums" dir="ltr">
+                    {s.phone}
+                  </p>
+                ) : null}
+                {s.email ? (
+                  <p className="truncate text-muted-foreground" dir="ltr">
+                    {s.email}
+                  </p>
+                ) : null}
+                {!s.phone && !s.email ? (
+                  <span className="text-muted-foreground">—</span>
+                ) : null}
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "status",
+          header: "وضعیت",
+          cell: ({ row }) => <StatusBadge status={row.original.status} />,
+        }),
+        col.display({
+          id: "source",
+          header: "منبع",
+          cell: ({ row }) => (
+            <span className="text-[11px] text-muted-foreground">
+              {row.original.source === "request" ? "درخواست" : "فروشگاه"}
+            </span>
+          ),
+        }),
+        col.display({
+          id: "created",
+          header: "تاریخ",
+          cell: ({ row }) => (
+            <span className="text-[11px] tabular-nums text-muted-foreground">
+              {formatDate(row.original.createdAt)}
+            </span>
+          ),
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const s = row.original;
+            const st = String(s.status).toUpperCase();
+            return (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8"
+                    disabled={updateMutation.isPending}
+                    onClick={(e) => e.stopPropagation()}
+                    aria-label={`اقدامات ${s.name}`}
+                  >
+                    <MoreHorizontal className="size-4" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-48">
+                  <DropdownMenuLabel className="text-xs text-muted-foreground">
+                    تغییر وضعیت
+                  </DropdownMenuLabel>
+                  {st !== "APPROVED" ? (
+                    <DropdownMenuItem
+                      onClick={() => setPending({ kind: "approve", store: s })}
+                    >
+                      <CheckCircle2 className="me-2 size-4 text-emerald-600" />
+                      تأیید
+                    </DropdownMenuItem>
+                  ) : null}
+                  {st !== "REJECTED" ? (
+                    <DropdownMenuItem
+                      onClick={() => setPending({ kind: "reject", store: s })}
+                    >
+                      <XCircle className="me-2 size-4 text-rose-600" />
+                      رد
+                    </DropdownMenuItem>
+                  ) : null}
+                  {st !== "SUSPENDED" && st === "APPROVED" ? (
+                    <DropdownMenuItem
+                      onClick={() => setPending({ kind: "suspend", store: s })}
+                    >
+                      <Ban className="me-2 size-4 text-orange-600" />
+                      تعلیق
+                    </DropdownMenuItem>
+                  ) : null}
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem disabled className="text-xs opacity-70">
+                    {s.ownerName ? `مالک: ${s.ownerName}` : "مالک نامشخص"}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            );
+          },
+        }),
+      ]) as AppColumnDef<AdminStoreItem>[],
+    [updateMutation.isPending],
+  );
 
-    if (pending.kind === "reject") {
-      handleUpdate(pending.store, "REJECTED", rejectReason.trim() || undefined);
-      return;
-    }
-
-    if (!pending.store.ownerId) {
-      toast.warning(
-        "شناسه مالک (ownerId) در این ردیف نیست؛ نقش کاربر به‌روزرسانی نخواهد شد.",
-      );
-    }
-    handleUpdate(pending.store, "APPROVED");
-  }, [pending, rejectReason, handleUpdate, updateMutation.isPending]);
-
-  const isRejectDialog = pending?.kind === "reject";
-  const pendingBusy = updateMutation.isPending;
-
-  const displayError = error instanceof Error ? error.message : "خطای ناشناخته";
+  const rejectOpen = pending?.kind === "reject";
+  const confirmOpen =
+    pending?.kind === "approve" || pending?.kind === "suspend";
 
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8"
+      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
     >
-      {/* ------------------------------ Header ------------------------------ */}
-      <header className="flex flex-col gap-1">
-        <h1 className="text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-          درخواست‌های فروشنده
-        </h1>
-        <p className="text-xs text-muted-foreground sm:text-sm">
-          مشاهده، تأیید و رد درخواست‌های فروشگاهی
-        </p>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Store className="size-5 text-primary" aria-hidden />
+            فروشگاه‌ها
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            درخواست‌ها و فروشگاه‌های تأییدشده
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-10"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          aria-label="به‌روزرسانی"
+        >
+          {isFetching ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+        </Button>
       </header>
 
-      {/* ----------------------------- Filters ----------------------------- */}
-      <section aria-label="فیلترها" className="space-y-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
-            <Search className="pointer-events-none absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <label htmlFor={searchId} className="sr-only">
-              جستجوی فروشنده
-            </label>
-            <Input
-              id={searchId}
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && searchInput) {
-                  setSearchInput("");
-                  setSearch("");
-                  setPage(1);
-                }
-              }}
-              placeholder="جستجوی نام، ایمیل، موبایل یا اسلاگ…"
-              className="h-10 ps-10 pe-10"
-              aria-describedby={resultCountId}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput("");
-                  setSearch("");
-                  setPage(1);
-                }}
-                className="absolute inset-e-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="پاک کردن جستجو"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            )}
-            {isFetching && !isLoading && (
-              <Loader2 className="pointer-events-none absolute inset-s-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-muted-foreground" />
-            )}
-          </div>
-
-          {/* Desktop status + page size */}
-          <div className="hidden items-center gap-2 sm:flex">
-            <div className="w-44">
-              <StatusSelect
-                id={statusId}
-                value={status}
-                onChange={(v) => {
-                  setStatus(v);
-                  setPage(1);
-                }}
-              />
-            </div>
-            {hasActiveFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-10 text-muted-foreground"
-                onClick={resetFilters}
-              >
-                <X className="me-1.5 h-3.5 w-3.5" /> پاک کردن
-              </Button>
-            )}
-          </div>
-
-          {/* Mobile filter toggle */}
-          <div className="sm:hidden">
-            <Sheet open={mobileFiltersOpen} onOpenChange={setMobileFiltersOpen}>
-              <SheetTrigger asChild>
-                <Button
-                  variant="outline"
-                  className="h-10 w-full justify-between"
-                >
-                  <span className="inline-flex items-center gap-2">
-                    <SlidersHorizontal className="h-4 w-4" />
-                    فیلتر وضعیت
-                  </span>
-                  <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
-                    {status === "ALL" ? "همه" : statusLabel(status)}
-                    {hasActiveFilters && (
-                      <span className="inline-flex h-1.5 w-1.5 rounded-full bg-primary" />
-                    )}
-                  </span>
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="bottom" className="sm:hidden">
-                <SheetHeader>
-                  <SheetTitle>فیلترها</SheetTitle>
-                </SheetHeader>
-                <div className="mt-4 flex flex-col gap-4">
-                  <div className="space-y-1.5">
-                    <label
-                      htmlFor={`${statusId}-mobile`}
-                      className="text-xs font-medium text-muted-foreground"
-                    >
-                      وضعیت
-                    </label>
-                    <StatusSelect
-                      id={`${statusId}-mobile`}
-                      value={status}
-                      onChange={(v) => {
-                        setStatus(v);
-                        setPage(1);
-                      }}
-                    />
-                  </div>
-                  <div className="flex gap-2 pt-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => {
-                        setStatus("ALL");
-                        setPage(1);
-                      }}
-                    >
-                      بازنشانی
-                    </Button>
-                    <Button
-                      className="flex-1"
-                      onClick={() => setMobileFiltersOpen(false)}
-                    >
-                      بستن
-                    </Button>
-                  </div>
-                </div>
-              </SheetContent>
-            </Sheet>
-          </div>
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت فروشگاه‌ها ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
         </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={stores}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          searchValue={search}
+          onSearchChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          searchPlaceholder="نام، اسلاگ، موبایل…"
+          toolbarLeft={
+            <FilterChips
+              value={status}
+              onChange={(v) => {
+                setStatus(v as StoreRequestStatus | "ALL");
+                setPage(1);
+              }}
+              size="xs"
+              options={[
+                { id: "ALL", label: "همه" },
+                { id: "PENDING", label: "در انتظار" },
+                { id: "APPROVED", label: "تأیید شده" },
+                { id: "REJECTED", label: "رد شده" },
+                { id: "SUSPENDED", label: "معلق" },
+                { id: "DELETED", label: "حذف‌شده" },
+              ]}
+            />
+          }
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {total.toLocaleString("fa-IR")} مورد
+            </span>
+          }
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (s) => {
+              setPageSize(s);
+              setPage(1);
+            },
+          }}
+          density="compact"
+          emptyTitle="فروشگاهی یافت نشد"
+        />
+      )}
 
-        {/* Result count / live region */}
-        <p
-          id={resultCountId}
-          className="text-xs text-muted-foreground"
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {isLoading
-            ? "در حال بارگذاری…"
-            : isError
-              ? "—"
-              : `${total.toLocaleString("fa-IR")} مورد یافت شد${
-                  hasActiveFilters ? " (با فیلتر فعال)" : ""
-                }`}
-        </p>
-      </section>
-
-      {/* ------------------------------ Table ------------------------------ */}
-      <section
-        aria-label="لیست درخواست‌های فروشنده"
-        className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm"
-      >
-        {isLoading ? (
-          <>
-            <div className="md:hidden">
-              <MobileSkeleton />
-            </div>
-            <div className="hidden md:block">
-              <DesktopSkeleton />
-            </div>
-          </>
-        ) : isError ? (
-          <ErrorState
-            message={displayError}
-            onRetry={() => refetch()}
-            isRetrying={isFetching}
-          />
-        ) : stores.length === 0 ? (
-          <EmptyState hasFilters={hasActiveFilters} onReset={resetFilters} />
-        ) : (
-          <>
-            {/* Mobile cards */}
-            <div className="space-y-3 p-3 md:hidden">
-              {stores.map((store) => (
-                <StoreCard
-                  key={store.id}
-                  store={store}
-                  busy={pendingBusy}
-                  isRowBusy={activeRowId === store.id}
-                  onApprove={(s) => setPending({ kind: "approve", store: s })}
-                  onReject={(s) => {
-                    setRejectReason("");
-                    setPending({ kind: "reject", store: s });
-                  }}
-                />
-              ))}
-            </div>
-
-            {/* Desktop table */}
-            <div className="hidden md:block">
-              <Table>
-                <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur supports-backdrop-filter:bg-card/75">
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="text-start">نام / فروشگاه</TableHead>
-                    <TableHead className="text-start">تماس</TableHead>
-                    <TableHead className="text-start">وضعیت</TableHead>
-                    <TableHead className="text-start">دلیل رد</TableHead>
-                    <TableHead className="w-12" />
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {stores.map((store) => {
-                    const isRowBusy = activeRowId === store.id;
-                    return (
-                      <TableRow
-                        key={store.id}
-                        className={cn(
-                          "transition-colors duration-150",
-                          isRowBusy ? "bg-primary/5" : "hover:bg-muted/40",
-                        )}
-                      >
-                        <TableCell>
-                          <StoreIdentity store={store} />
-                        </TableCell>
-                        <TableCell>
-                          <StoreContact store={store} />
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex flex-col items-start gap-1">
-                            <StatusBadge status={store.status} />
-                            <span className="text-[10px] text-muted-foreground">
-                              {store.source === "store"
-                                ? "فروشگاه"
-                                : "درخواست نقش"}
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell className="max-w-[16rem]">
-                          <RejectionReason reason={store.statusReason} />
-                        </TableCell>
-                        <TableCell>
-                          <StoreActions
-                            store={store}
-                            busy={pendingBusy}
-                            isRowBusy={isRowBusy}
-                            onApprove={(s) =>
-                              setPending({ kind: "approve", store: s })
-                            }
-                            onReject={(s) => {
-                              setRejectReason("");
-                              setPending({ kind: "reject", store: s });
-                            }}
-                          />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
-
-            {/* Pagination */}
-            <div className="flex flex-col gap-3 border-t border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
-              <div className="order-2 flex items-center justify-between gap-3 sm:order-1 sm:justify-start">
-                <p className="text-xs text-muted-foreground">
-                  {total.toLocaleString("fa-IR")} مورد
-                  {isFetching && (
-                    <span className="ms-1 inline-flex items-center gap-1">
-                      <Loader2 className="inline h-3 w-3 animate-spin" />
-                      در حال به‌روزرسانی…
-                    </span>
-                  )}
-                </p>
-                <div className="flex items-center gap-1.5">
-                  <label
-                    htmlFor="stores-page-size"
-                    className="text-xs text-muted-foreground"
-                  >
-                    هر صفحه:
-                  </label>
-                  <Select
-                    value={String(pageSize)}
-                    onValueChange={(v) => {
-                      setPageSize(Number(v));
-                      setPage(1);
-                    }}
-                  >
-                    <SelectTrigger
-                      id="stores-page-size"
-                      className="h-8 w-18 text-xs"
-                      aria-label="تعداد ردیف در هر صفحه"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent dir="rtl">
-                      {PAGE_SIZE_OPTIONS.map((n) => (
-                        <SelectItem key={n} value={String(n)}>
-                          {n.toLocaleString("fa-IR")}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-              <div className="order-1 flex items-center justify-center gap-2 sm:order-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page <= 1 || isFetching}
-                  onClick={() => setPage((p) => Math.max(1, p - 1))}
-                  className="h-9 flex-1 sm:flex-none"
-                  aria-label="صفحه قبلی"
-                >
-                  <ChevronRight className="me-1 h-4 w-4 sm:hidden" />
-                  <ChevronRight className="me-1 hidden h-4 w-4 sm:inline" />
-                  قبلی
-                </Button>
-                <span className="whitespace-nowrap text-sm tabular-nums text-muted-foreground">
-                  {page.toLocaleString("fa-IR")} /{" "}
-                  {totalPages.toLocaleString("fa-IR")}
-                </span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page >= totalPages || isFetching}
-                  onClick={() => setPage((p) => p + 1)}
-                  className="h-9 flex-1 sm:flex-none"
-                  aria-label="صفحه بعدی"
-                >
-                  بعدی
-                  <ChevronLeft className="ms-1 h-4 w-4 sm:hidden" />
-                  <ChevronLeft className="ms-1 hidden h-4 w-4 sm:inline" />
-                </Button>
-              </div>
-            </div>
-          </>
-        )}
-      </section>
-
-      {/* --------------------------- Approve dialog --------------------------- */}
+      {/* Approve / Suspend confirm */}
       <AlertDialog
-        open={!!pending && !isRejectDialog}
-        onOpenChange={(open) => !open && !pendingBusy && closePending()}
+        open={confirmOpen}
+        onOpenChange={(open) => !open && closePending()}
       >
-        <AlertDialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>تأیید درخواست فروشندگی</AlertDialogTitle>
-            <AlertDialogDescription className="text-start">
-              درخواست «{pending?.store.name || "این فروشگاه"}» تأیید شود؟ پس از
-              تأیید، نقش این کاربر به فروشنده تغییر می‌کند.
+            <AlertDialogTitle>
+              {pending?.kind === "suspend"
+                ? "تعلیق فروشگاه؟"
+                : "تأیید فروشگاه؟"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pending?.kind === "suspend"
+                ? `«${pending.store.name}» معلق می‌شود و دسترسی پنل قطع می‌گردد.`
+                : `«${pending?.store.name}» تأیید و نقش فروشنده برای مالک فعال می‌شود.`}
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <AlertDialogCancel
-              className="w-full sm:w-auto"
-              disabled={pendingBusy}
-            >
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={updateMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
+              disabled={updateMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                confirmPending();
+                if (!pending || pending.kind === "reject") return;
+                handleUpdate(
+                  pending.store,
+                  pending.kind === "suspend" ? "SUSPENDED" : "APPROVED",
+                );
               }}
-              disabled={pendingBusy}
-              className="w-full bg-emerald-600 text-white hover:bg-emerald-600/90 sm:w-auto"
             >
-              {pendingBusy ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              {updateMutation.isPending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : pending?.kind === "suspend" ? (
+                <Ban className="me-2 size-4" />
               ) : (
-                <CheckCircle2 className="me-2 h-4 w-4" />
+                <CheckCircle2 className="me-2 size-4" />
               )}
               تأیید
             </AlertDialogAction>
@@ -1045,71 +477,59 @@ export default function AdminStoresPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* --------------------------- Reject dialog --------------------------- */}
+      {/* Reject with reason */}
       <Dialog
-        open={isRejectDialog}
-        onOpenChange={(open) => !open && !pendingBusy && closePending()}
+        open={rejectOpen}
+        onOpenChange={(open) => !open && closePending()}
       >
-        <DialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <DialogContent dir="rtl" className="max-w-md">
           <DialogHeader>
-            <DialogTitle className="text-start">
-              رد درخواست فروشندگی
-            </DialogTitle>
-            <DialogDescription className="text-start">
-              درخواست «{pending?.store.name || "این فروشگاه"}» رد شود؟ در صورت
-              تمایل، دلیل رد را وارد کنید.
+            <DialogTitle>رد درخواست فروشگاه</DialogTitle>
+            <DialogDescription>
+              دلیل رد برای «{pending?.store.name}» الزامی است.
             </DialogDescription>
           </DialogHeader>
-
           <div className="space-y-2">
-            <label
-              htmlFor="reject-reason"
-              className="text-xs font-medium text-muted-foreground"
-            >
-              دلیل رد (اختیاری)
-            </label>
+            <Label htmlFor="reject-reason">دلیل</Label>
             <Textarea
               id="reject-reason"
-              value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              placeholder="مثلاً: مدارک فروشگاه ناقص است..."
               rows={3}
               maxLength={500}
+              value={rejectReason}
+              onChange={(e) => setRejectReason(e.target.value)}
               className="resize-none"
               autoFocus
             />
-            <div className="flex items-center justify-between text-xs text-muted-foreground">
-              <span>حداکثر ۵۰۰ کاراکتر</span>
-              <span className="tabular-nums">
-                {rejectReason.length.toLocaleString("fa-IR")}/۵۰۰
-              </span>
-            </div>
+            <p className="text-end text-[11px] tabular-nums text-muted-foreground">
+              {rejectReason.length.toLocaleString("fa-IR")}/۵۰۰
+            </p>
           </div>
-
-          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
             <Button
+              type="button"
               variant="outline"
-              className="w-full sm:w-auto"
+              disabled={updateMutation.isPending}
               onClick={closePending}
-              disabled={pendingBusy}
             >
               انصراف
             </Button>
             <Button
+              type="button"
               variant="destructive"
-              className="w-full sm:w-auto"
-              onClick={confirmPending}
-              disabled={pendingBusy}
+              disabled={
+                updateMutation.isPending || rejectReason.trim().length < 3
+              }
+              onClick={() => {
+                if (!pending || pending.kind !== "reject") return;
+                handleUpdate(pending.store, "REJECTED", rejectReason);
+              }}
             >
-              {pendingBusy ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              {updateMutation.isPending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
               ) : (
-                <XCircle className="me-2 h-4 w-4" />
+                <XCircle className="me-2 size-4" />
               )}
-              رد کردن
+              رد درخواست
             </Button>
           </DialogFooter>
         </DialogContent>
