@@ -21,6 +21,24 @@ export const apiClient: AxiosInstance = axios.create({
 
 const TOKEN_KEY = "sepandtan_access_token";
 
+/** Public routes must never send a stale Bearer token (causes 401 before AuthController). */
+const PUBLIC_AUTH_PATHS = [
+  "/auth/login",
+  "/auth/register",
+  "/auth/forgot-password",
+  "/auth/reset-password",
+  "/auth/refresh",
+];
+
+function isPublicAuthRequest(config: InternalAxiosRequestConfig): boolean {
+  const url = (config.url || "").split("?")[0];
+  if (!url) return false;
+  // url may be absolute or relative
+  return PUBLIC_AUTH_PATHS.some(
+    (p) => url === p || url.endsWith(p) || url.includes(`${p}`),
+  );
+}
+
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem(TOKEN_KEY);
@@ -33,6 +51,15 @@ export function setAccessToken(token: string | null): void {
 }
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
+  if (isPublicAuthRequest(config)) {
+    // Ensure no leftover Authorization from a previous session
+    if (config.headers) {
+      delete config.headers.Authorization;
+      delete (config.headers as Record<string, unknown>)["authorization"];
+    }
+    return config;
+  }
+
   const token = getAccessToken();
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
@@ -43,7 +70,12 @@ apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorBody>) => {
-    if (error.response?.status === 401) {
+    const status = error.response?.status;
+    const url = error.config?.url || "";
+    const isPublic = PUBLIC_AUTH_PATHS.some((p) => url.includes(p));
+
+    // Only wipe token on 401 for protected routes — not on failed login itself
+    if (status === 401 && !isPublic) {
       setAccessToken(null);
     }
     return Promise.reject(error);
@@ -59,12 +91,22 @@ export function getErrorMessage(
     return fallback;
   }
 
-  const data = error.response?.data;
-  if (!data) return error.message || fallback;
+  const data = error.response?.data as Record<string, unknown> | undefined;
+  if (!data) {
+    if (error.response?.status === 401) {
+      return "دسترسی غیرمجاز (401). اگر ورود با گوگل است، GOOGLE_CLIENT_ID بک‌اند را با فرانت یکسان کنید.";
+    }
+    return error.message || fallback;
+  }
 
-  if (typeof data.message === "string") return data.message;
-  if (Array.isArray(data.message)) return data.message.join("، ");
-  if (typeof data.error === "string") return data.error;
+  const msg = data.message;
+  if (typeof msg === "string" && msg.trim()) return msg;
+  if (Array.isArray(msg)) return msg.map(String).join("، ");
+  if (typeof data.error === "string" && data.error.trim()) return data.error;
+
+  if (error.response?.status === 401) {
+    return "نام کاربری/رمز یا توکن گوگل نامعتبر است (401).";
+  }
 
   return fallback;
 }

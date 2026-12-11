@@ -7,11 +7,6 @@ import type {
   UpdateProfileDto,
 } from "@/lib/types/api";
 
-/* -------------------------------------------------------------------------- */
-/*                                  Helpers                                   */
-/* -------------------------------------------------------------------------- */
-
-/** Safely coerce a primitive-ish value into a trimmed string (or null). */
 function asPlainString(value: unknown): string | null {
   if (typeof value === "string") {
     const trimmed = value.trim();
@@ -39,7 +34,6 @@ function asRecord(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Normalize the many shapes an auth response can arrive in. */
 export function normalizeAuthPayload(raw: unknown): AuthEntities {
   const root = asRecord(raw) ?? {};
   const nested = asRecord(root.data) ?? asRecord(root.user) ?? root;
@@ -64,38 +58,74 @@ export function normalizeAuthPayload(raw: unknown): AuthEntities {
       asPlainString(root.access_token) ??
       undefined,
     token:
-      asPlainString(nested.token) ?? asPlainString(root.token) ?? undefined,
+      asPlainString(nested.token) ??
+      asPlainString(nested.accessToken) ??
+      asPlainString(root.token) ??
+      undefined,
+    refreshToken:
+      asPlainString(nested.refreshToken) ??
+      asPlainString(root.refreshToken) ??
+      undefined,
   };
 }
 
 function extractToken(data: AuthEntities): string | null {
-  return data.accessToken ?? data.token ?? null;
+  return data.accessToken ?? data.token ?? data.access_token ?? null;
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                    Auth                                    */
-/* -------------------------------------------------------------------------- */
+/** Strip empty fields so Nest validation does not mix password + google paths. */
+function sanitizeLoginDto(dto: LoginDto): LoginDto {
+  if (dto.googleIdToken?.trim()) {
+    return { googleIdToken: dto.googleIdToken.trim() };
+  }
+  const out: LoginDto = {};
+  if (dto.email?.trim()) out.email = dto.email.trim();
+  if (dto.password) out.password = dto.password;
+  return out;
+}
+
+function sanitizeRegisterDto(dto: RegisterDto): RegisterDto {
+  if (dto.googleIdToken?.trim()) {
+    const out: RegisterDto = { googleIdToken: dto.googleIdToken.trim() };
+    // optional referral if backend supports it later
+    if (
+      "referralCode" in dto &&
+      typeof (dto as { referralCode?: string }).referralCode === "string"
+    ) {
+      const code = (dto as { referralCode?: string }).referralCode?.trim();
+      if (code)
+        (out as RegisterDto & { referralCode?: string }).referralCode = code;
+    }
+    return out;
+  }
+  const out: RegisterDto = {};
+  if (dto.name?.trim()) out.name = dto.name.trim();
+  if (dto.email?.trim()) out.email = dto.email.trim();
+  if (dto.phone?.trim()) out.phone = dto.phone.trim();
+  if (dto.password) out.password = dto.password;
+  return out;
+}
 
 export async function loginRequest(dto: LoginDto): Promise<AuthEntities> {
-  const { data } = await apiClient.post("/auth/login", dto);
+  const body = sanitizeLoginDto(dto);
+  const { data } = await apiClient.post("/auth/login", body);
   const auth = normalizeAuthPayload(data);
   const token = extractToken(auth);
 
-  // A token is required for Bearer-auth flows. If the backend is cookie-only,
-  // the caller should rely on `withCredentials` + profile fetch instead.
   if (token) {
     setAccessToken(token);
   }
 
-  if (!auth.id) {
-    throw new Error("Invalid login response: missing user id");
+  if (!auth.id && !token) {
+    throw new Error("پاسخ ورود نامعتبر است (بدون کاربر/توکن)");
   }
 
   return auth;
 }
 
 export async function registerRequest(dto: RegisterDto): Promise<AuthEntities> {
-  const { data } = await apiClient.post("/auth/register", dto);
+  const body = sanitizeRegisterDto(dto);
+  const { data } = await apiClient.post("/auth/register", body);
   const auth = normalizeAuthPayload(data);
   const token = extractToken(auth);
 
@@ -103,8 +133,8 @@ export async function registerRequest(dto: RegisterDto): Promise<AuthEntities> {
     setAccessToken(token);
   }
 
-  if (!auth.id) {
-    throw new Error("Invalid register response: missing user id");
+  if (!auth.id && !token) {
+    throw new Error("پاسخ ثبت‌نام نامعتبر است (بدون کاربر/توکن)");
   }
 
   return auth;
@@ -114,21 +144,15 @@ export async function logoutRequest(): Promise<void> {
   try {
     await apiClient.delete("/auth");
   } catch {
-    // Swallow network/server errors on logout — we always clear local state.
+    // always clear local session
   } finally {
     setAccessToken(null);
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/*                                   Profile                                  */
-/* -------------------------------------------------------------------------- */
-
 export async function getMyProfile(): Promise<UserProfileResponseDto> {
   const { data } = await apiClient.get("/user/profile");
   const root = asRecord(data) ?? {};
-
-  // Support both flat and `{ data: {...} }`-wrapped responses.
   const src = root.id != null ? root : (asRecord(root.data) ?? root);
 
   return {
@@ -151,7 +175,6 @@ export async function updateMyProfile(
   payload: UpdateProfileDto,
 ): Promise<UserProfileResponseDto> {
   await apiClient.put("/user/profile", payload);
-  // Some backends only return `{ success: true }`, so re-fetch.
   return getMyProfile();
 }
 

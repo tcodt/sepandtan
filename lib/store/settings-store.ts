@@ -25,21 +25,36 @@ type SettingsState = {
   setHeightUnit: (value: HeightUnit) => void;
   setLanguage: (value: Language) => void;
   setReduceMotion: (value: boolean) => void;
+  resetPreferences: () => void;
+};
+
+const DEFAULTS = {
+  notificationsEnabled: true,
+  workoutReminders: true,
+  mealReminders: true,
+  weeklyReport: false,
+  weightUnit: "kg" as WeightUnit,
+  heightUnit: "cm" as HeightUnit,
+  language: "fa" as Language,
+  reduceMotion: false,
 };
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
     (set) => ({
-      notificationsEnabled: true,
-      workoutReminders: true,
-      mealReminders: true,
-      weeklyReport: false,
-      weightUnit: "kg",
-      heightUnit: "cm",
-      language: "fa",
-      reduceMotion: false,
+      ...DEFAULTS,
 
-      setNotificationsEnabled: (value) => set({ notificationsEnabled: value }),
+      setNotificationsEnabled: (value) =>
+        set(
+          value
+            ? { notificationsEnabled: true }
+            : {
+                notificationsEnabled: false,
+                workoutReminders: false,
+                mealReminders: false,
+                weeklyReport: false,
+              },
+        ),
       setWorkoutReminders: (value) => set({ workoutReminders: value }),
       setMealReminders: (value) => set({ mealReminders: value }),
       setWeeklyReport: (value) => set({ weeklyReport: value }),
@@ -47,6 +62,7 @@ export const useSettingsStore = create<SettingsState>()(
       setHeightUnit: (value) => set({ heightUnit: value }),
       setLanguage: (value) => set({ language: value }),
       setReduceMotion: (value) => set({ reduceMotion: value }),
+      resetPreferences: () => set({ ...DEFAULTS }),
     }),
     {
       name: "sepandtan-settings",

@@ -53,20 +53,20 @@ import type { UserProfile } from "@/lib/types/plan";
 /* Helpers                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function roleLabel(role: string | undefined): string {
-  switch (role) {
-    case "admin":
-      return "ادمین";
-    case "seller":
-      return "فروشنده";
-    case "coach":
-      return "مربی";
-    case "trainee":
-      return "کاربر";
-    default:
-      return "کاربر";
-  }
-}
+// function roleLabel(role: string | undefined): string {
+//   switch (role) {
+//     case "admin":
+//       return "ادمین";
+//     case "seller":
+//       return "فروشنده";
+//     case "coach":
+//       return "مربی";
+//     case "trainee":
+//       return "کاربر";
+//     default:
+//       return "کاربر";
+//   }
+// }
 
 function roleStatusLabel(status: string | undefined): string {
   switch (status) {
@@ -432,25 +432,10 @@ export function AccountScreen() {
           </Button>
         </div>
 
-        {/* Profile identity */}
-        <div className="rounded-2xl border border-border/50 bg-linear-to-br from-primary/5 via-background/30 to-transparent p-4 backdrop-blur-sm sm:p-6">
-          <div className="mb-3 flex flex-wrap items-center gap-2">
-            <Badge variant="secondary" className="rounded-full text-[11px]">
-              {roleLabel(role)}
-            </Badge>
-            {user?.roleStatus && role !== "trainee" && role !== "admin" && (
-              <Badge
-                variant={user.roleStatus === "approved" ? "default" : "outline"}
-                className="rounded-full text-[11px]"
-              >
-                {roleStatusLabel(user.roleStatus)}
-              </Badge>
-            )}
-          </div>
-          <ProfileHeader />
-        </div>
+        {/* Profile identity — card lives inside ProfileHeader */}
+        <ProfileHeader />
 
-        {/* Onboarding — فقط trainee ناقص */}
+        {/* Onboarding gate — USER/trainee بدون تکمیل آنبوردینگ */}
         {user && isTrainee && needsOnboarding(user) ? (
           <AccountOnboardingCta user={user} />
         ) : null}
@@ -458,11 +443,14 @@ export function AccountScreen() {
         {/* Role hub */}
         {user ? <RoleHub user={user} /> : null}
 
-        {/* Coach detailed section (stats / plan tools) — فقط مربی تأییدشده یا در حال بررسی */}
+        {/* Coach detailed section */}
         {isCoach ? <CoachAccountSection /> : null}
 
-        {/* Fitness summary + subscription — فقط trainee */}
-        {isTrainee ? (
+        {/*
+          خلاصه تناسب‌اندام و اشتراک فقط بعد از آنبوردینگ —
+          قبل از آن داده معنی‌دار نیست و فرم پیش‌فرض گمراه‌کننده است.
+        */}
+        {isTrainee && user && !needsOnboarding(user) ? (
           <>
             <AccountSummaryCards />
             <AccountSubscriptionSection />
@@ -474,23 +462,31 @@ export function AccountScreen() {
 
         {/*
           ارتقا نقش حرفه‌ای:
-          - admin: هرگز
-          - coach/seller تأییدشده: بخش وضعیت نقش (نه درخواست متقابل)
-          - trainee: درخواست مربی یا فروشنده
+          - قبل از آنبوردینگ trainee: نمایش نده (اول مسیر تناسب‌اندام)
         */}
-        {user && !isAdmin ? <ProfessionalUpgradeSection user={user} /> : null}
+        {user && !isAdmin && !(isTrainee && needsOnboarding(user)) ? (
+          <ProfessionalUpgradeSection user={user} />
+        ) : null}
 
-        {/* آدرس — trainee و seller (نه coach/admin مگر نیاز آینده) */}
-        {(isTrainee || isSeller) && <AddressesSection />}
+        {/* آدرس — trainee تکمیل‌شده یا seller */}
+        {((isTrainee && user && !needsOnboarding(user)) || isSeller) && (
+          <AddressesSection />
+        )}
 
-        {/* Profile edit — همه نقش‌ها */}
-        <div className="rounded-2xl border border-border/50 bg-card/80 p-4 backdrop-blur-sm dark:bg-card/60 sm:p-6">
-          <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground sm:text-base">
-            <Shield className="size-4 text-primary" />
-            ویرایش اطلاعات
-          </h2>
-          <ProfileForm />
-        </div>
+        {/*
+          ویرایش پروفایل تناسب‌اندام:
+          - trainee قبل از آنبوردینگ: فرم نشان داده نمی‌شود (باید /onboarding)
+          - بعد از آنبوردینگ یا نقش‌های دیگر: فرم نمایش داده می‌شود
+        */}
+        {user && !(isTrainee && needsOnboarding(user)) ? (
+          <div className="rounded-2xl border border-border/50 bg-card/80 p-4 backdrop-blur-sm dark:bg-card/60 sm:p-6">
+            <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground sm:text-base">
+              <Shield className="size-4 text-primary" />
+              ویرایش اطلاعات
+            </h2>
+            <ProfileForm />
+          </div>
+        ) : null}
 
         <p className="pb-2 text-center text-[11px] text-muted-foreground sm:text-xs">
           {footerHint}

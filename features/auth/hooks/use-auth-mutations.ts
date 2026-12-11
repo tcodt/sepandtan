@@ -39,15 +39,16 @@ export function useLoginMutation() {
 
   return useMutation({
     mutationFn: async (dto: LoginDto) => {
+      // Drop any stale local token before public login
+      setAccessToken(null);
+
       const auth = await loginRequest(dto);
 
-      // اگر توکن نبود ولی cookie-session است، profile را امتحان کن
       let profile = null;
       try {
         profile = await getMyProfile();
-      } catch (e) {
-        // بدون توکن profile fail می‌شود
-        throw e;
+      } catch {
+        profile = null;
       }
 
       return { auth, profile };
@@ -75,8 +76,6 @@ export function useLoginMutation() {
       setAuthFromBackend(user);
       queryClient.setQueryData(PROFILE_QUERY_KEY, profile ?? undefined);
       toast.success("ورود موفق");
-
-      // مقصد از utils — intent + role + onboarding را رعایت می‌کند
       router.replace(getPostAuthRedirect(user));
     },
     onError: (error) => {
@@ -92,17 +91,18 @@ export function useRegisterMutation() {
 
   return useMutation({
     mutationFn: async (dto: RegisterDto) => {
+      setAccessToken(null);
       const auth = await registerRequest(dto);
       let profile = null;
       try {
         profile = await getMyProfile();
       } catch {
-        // ثبت‌نام ممکن است بدون auto-login باشد
+        profile = null;
       }
       return { auth, profile };
     },
     onSuccess: ({ auth, profile }) => {
-      if (!auth.accessToken && !auth.token && !profile) {
+      if (!auth.id && !auth.accessToken && !auth.token && !profile) {
         toast.success("ثبت‌نام انجام شد؛ وارد شوید");
         router.replace("/login");
         return;
@@ -115,8 +115,6 @@ export function useRegisterMutation() {
       setAuthFromBackend(user);
       if (profile) queryClient.setQueryData(PROFILE_QUERY_KEY, profile);
       toast.success("ثبت‌نام موفق");
-
-      // تازه‌ثبت‌نام → onboarding یا dashboard (مطابق دیاگرام — بدون role-selection)
       router.replace(getPostRegisterRedirect(user));
     },
     onError: (error) => {
