@@ -10,8 +10,15 @@ export default function SettingsPage() {
 
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      <div
+        dir="rtl"
+        className="flex min-h-dvh items-center justify-center bg-background"
+      >
+        <div
+          className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
+          role="status"
+          aria-label="در حال بارگذاری"
+        />
       </div>
     );
   }

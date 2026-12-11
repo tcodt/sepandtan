@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,36 +17,33 @@ import {
 /**
  * Path: app/auth/google/callback/page.tsx
  * URL:  /auth/google/callback
+ *
+ * Module-level lock survives React Strict Mode remounts (useRef does NOT).
  */
+let googleCallbackInFlight = false;
+
 export default function GoogleAuthCallbackPage() {
   const router = useRouter();
   const loginMutation = useLoginMutation();
   const registerMutation = useRegisterMutation();
   const [message, setMessage] = useState("در حال تکمیل ورود با گوگل…");
-  const started = useRef(false);
 
   useEffect(() => {
-    // Guard against React Strict Mode double invocation
-    if (started.current) return;
-    started.current = true;
-
-    let cancelled = false;
+    if (googleCallbackInFlight) return;
+    googleCallbackInFlight = true;
 
     const run = async () => {
-      // Read hash IMMEDIATELY before any async gap
       const hash = window.location.hash || "";
       const result = consumeGoogleCallbackFromHash(hash);
 
-      // Strip token from URL (after read)
       window.history.replaceState(null, "", window.location.pathname);
 
       if (!result.ok) {
-        if (!cancelled) {
-          toast.error(result.error);
-          setMessage(result.error);
-          clearGoogleOAuthSession();
-          router.replace("/login");
-        }
+        toast.error(result.error);
+        setMessage(result.error);
+        clearGoogleOAuthSession();
+        googleCallbackInFlight = false;
+        router.replace("/login");
         return;
       }
 
@@ -63,12 +60,11 @@ export default function GoogleAuthCallbackPage() {
         }
         clearGoogleOAuthSession();
       } catch (e) {
-        if (cancelled) return;
         clearGoogleOAuthSession();
         const msg =
           e instanceof Error
             ? e.message
-            : "سرور توکن گوگل را نپذیرفت (401). GOOGLE_CLIENT_ID بک‌اند را با فرانت یکسان کنید.";
+            : "سرور توکن گوگل را نپذیرفت (401). GOOGLE_CLIENT_ID بک‌اند باید با Client ID فرانت یکی باشد.";
         toast.error(msg);
         setMessage(msg);
         const fallback =
@@ -79,16 +75,13 @@ export default function GoogleAuthCallbackPage() {
             : returnTo.includes("login")
               ? returnTo
               : "/login";
-        window.setTimeout(() => {
-          if (!cancelled) router.replace(fallback);
-        }, 1600);
+        window.setTimeout(() => router.replace(fallback), 1600);
+      } finally {
+        googleCallbackInFlight = false;
       }
     };
 
     void run();
-    return () => {
-      cancelled = true;
-    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

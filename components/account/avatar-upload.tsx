@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { Camera, Loader2, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+
 import { Button } from "@/components/ui/button";
 import { useUserStore } from "@/lib/store/user-store";
 import { cn } from "@/lib/utils";
@@ -10,13 +11,19 @@ import { cn } from "@/lib/utils";
 const MAX_SIZE_MB = 2;
 const ACCEPTED = "image/jpeg,image/png,image/webp";
 
-export function AvatarUpload() {
+type Props = {
+  /** Header / tight layouts: only circular control, no extra buttons */
+  compact?: boolean;
+  className?: string;
+};
+
+export function AvatarUpload({ compact = false, className }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const user = useUserStore((s) => s.user);
   const updateProfile = useUserStore((s) => s.updateProfile);
   const [loading, setLoading] = useState(false);
 
-  const initial = user?.name?.trim()?.charAt(0) || "ک";
+  const initial = user?.name?.trim()?.charAt(0) || "س";
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -32,18 +39,7 @@ export function AvatarUpload() {
     }
 
     setLoading(true);
-
     try {
-      // ==================== MOCK / LOCAL ====================
-      // MVP: تبدیل به Base64 و ذخیره در Zustand
-      // وقتی بک‌اند آماده شد:
-      // const formData = new FormData();
-      // formData.append("avatar", file);
-      // const res = await fetch("/api/user/avatar", { method: "POST", body: formData });
-      // const { url } = await res.json();
-      // updateProfile({ avatarUrl: url });
-      // ======================================================
-
       const dataUrl = await readFileAsDataURL(file);
       updateProfile({ avatarUrl: dataUrl });
       toast.success("عکس پروفایل به‌روز شد");
@@ -61,16 +57,22 @@ export function AvatarUpload() {
   };
 
   return (
-    <div className="flex flex-col items-center gap-3">
+    <div
+      className={cn(
+        "flex flex-col items-center",
+        compact ? "gap-0" : "gap-3",
+        className,
+      )}
+    >
       <div className="relative">
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={loading}
           className={cn(
-            "relative w-24 h-24 rounded-full overflow-hidden border-2 border-primary/20",
-            "bg-primary/10 flex items-center justify-center",
+            "relative flex items-center justify-center overflow-hidden rounded-full border-2 border-primary/25 bg-primary/10",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            compact ? "size-20" : "size-24",
             loading && "opacity-70",
           )}
           aria-label="تغییر عکس پروفایل"
@@ -80,17 +82,24 @@ export function AvatarUpload() {
             <img
               src={user.avatarUrl}
               alt={user.name || "پروفایل"}
-              className="w-full h-full object-cover"
+              className="size-full object-cover"
             />
           ) : (
-            <span className="text-3xl font-bold text-primary">{initial}</span>
+            <span
+              className={cn(
+                "font-bold text-primary",
+                compact ? "text-2xl" : "text-3xl",
+              )}
+            >
+              {initial}
+            </span>
           )}
 
-          <span className="absolute inset-0 bg-black/40 opacity-0 hover:opacity-100 transition-opacity flex items-center justify-center">
+          <span className="absolute inset-0 flex items-center justify-center bg-black/40 opacity-0 transition-opacity hover:opacity-100">
             {loading ? (
-              <Loader2 className="w-6 h-6 text-white animate-spin" />
+              <Loader2 className="size-6 animate-spin text-white" />
             ) : (
-              <Camera className="w-6 h-6 text-white" />
+              <Camera className="size-5 text-white" />
             )}
           </span>
         </button>
@@ -99,10 +108,15 @@ export function AvatarUpload() {
           type="button"
           onClick={() => inputRef.current?.click()}
           disabled={loading}
-          className="absolute -bottom-1 -left-1 w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center shadow-md border-2 border-background"
+          className={cn(
+            "absolute flex items-center justify-center rounded-full border-2 border-background bg-primary text-primary-foreground shadow-md",
+            compact
+              ? "-bottom-0.5 -inset-s-0.5 size-8"
+              : "-bottom-1 -inset-s-1 size-9",
+          )}
           aria-label="آپلود عکس"
         >
-          <Camera className="w-4 h-4" />
+          <Camera className={compact ? "size-3.5" : "size-4"} />
         </button>
       </div>
 
@@ -114,34 +128,37 @@ export function AvatarUpload() {
         onChange={(e) => handleFile(e.target.files?.[0])}
       />
 
-      <div className="flex items-center gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={loading}
-          onClick={() => inputRef.current?.click()}
-        >
-          انتخاب عکس
-        </Button>
-        {user?.avatarUrl && (
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="text-destructive hover:text-destructive gap-1"
-            onClick={handleRemove}
-            disabled={loading}
-          >
-            <Trash2 className="w-3.5 h-3.5" />
-            حذف
-          </Button>
-        )}
-      </div>
-
-      <p className="text-[11px] text-muted-foreground text-center">
-        JPG، PNG یا WebP · حداکثر {MAX_SIZE_MB}MB
-      </p>
+      {!compact ? (
+        <>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={loading}
+              onClick={() => inputRef.current?.click()}
+            >
+              انتخاب عکس
+            </Button>
+            {user?.avatarUrl ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="gap-1 text-destructive hover:text-destructive"
+                onClick={handleRemove}
+                disabled={loading}
+              >
+                <Trash2 className="size-3.5" />
+                حذف
+              </Button>
+            ) : null}
+          </div>
+          <p className="text-center text-[11px] text-muted-foreground">
+            JPG، PNG یا WebP · حداکثر {MAX_SIZE_MB}MB
+          </p>
+        </>
+      ) : null}
     </div>
   );
 }
