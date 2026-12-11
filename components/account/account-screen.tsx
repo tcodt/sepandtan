@@ -1,10 +1,33 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Settings, Shield, User } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Settings,
+  Shield,
+  LayoutDashboard,
+  Dumbbell,
+  Store,
+  Package,
+  ClipboardList,
+  Users,
+  Inbox,
+  CreditCard,
+  ShoppingBag,
+  Heart,
+  Flag,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
 import { ProfileHeader } from "./profile-header";
 import { ProfileForm } from "./profile-form";
 import { AccountSubscriptionSection } from "./account-subscription-section";
@@ -12,6 +35,7 @@ import { AccountSummaryCards } from "./account-summary-cards";
 import { CoachAccountSection } from "./coach-account-section";
 import { AddressesSection } from "./addresses-section";
 import { ProfessionalUpgradeSection } from "./professional-upgrade-section";
+import { AccountOnboardingCta } from "./account-onboarding-cta";
 import { useUserStore } from "@/lib/store/user-store";
 import {
   getAccountPageLinks,
@@ -23,7 +47,11 @@ import {
   needsOnboarding,
 } from "@/features/onboarding/utils";
 import { cn } from "@/lib/utils";
-import { AccountOnboardingCta } from "./account-onboarding-cta";
+import type { UserProfile } from "@/lib/types/plan";
+
+/* -------------------------------------------------------------------------- */
+/* Helpers                                                                    */
+/* -------------------------------------------------------------------------- */
 
 function roleLabel(role: string | undefined): string {
   switch (role) {
@@ -40,10 +68,25 @@ function roleLabel(role: string | undefined): string {
   }
 }
 
+function roleStatusLabel(status: string | undefined): string {
+  switch (status) {
+    case "approved":
+      return "تأیید‌شده";
+    case "pending":
+      return "در انتظار تأیید";
+    case "rejected":
+      return "رد شده";
+    case "suspended":
+      return "معلق";
+    default:
+      return status ?? "";
+  }
+}
+
 function backMeta(role: string | undefined): { href: string; label: string } {
   if (!role) return { href: "/dashboard", label: "داشبورد" };
   return {
-    href: getHomePathForRole(role as "trainee" | "coach" | "seller" | "admin"),
+    href: getHomePathForRole(role as UserProfile["role"]),
     label:
       role === "seller"
         ? "پنل فروشنده"
@@ -55,20 +98,24 @@ function backMeta(role: string | undefined): { href: string; label: string } {
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Quick links                                                                */
+/* -------------------------------------------------------------------------- */
+
 function AccountQuickLinks({
   items,
+  title = "دسترسی سریع",
   className,
 }: {
   items: ResolvedNavItem[];
+  title?: string;
   className?: string;
 }) {
   if (items.length === 0) return null;
 
   return (
     <section className={cn("space-y-2", className)}>
-      <h2 className="px-0.5 text-sm font-semibold text-foreground">
-        دسترسی سریع
-      </h2>
+      <h2 className="px-0.5 text-sm font-semibold text-foreground">{title}</h2>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
         {items.map((item) => {
           const Icon = item.icon;
@@ -78,22 +125,16 @@ function AccountQuickLinks({
                 href={item.href}
                 className={cn(
                   "group flex items-center gap-3 rounded-2xl border border-border bg-card/80 p-4 backdrop-blur-sm transition-all dark:bg-card/60",
-                  "hover:border-primary/30 hover:bg-accent/40",
-                  "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
+                  "hover:border-primary/40 hover:bg-card hover:shadow-sm",
                 )}
               >
-                <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary transition-colors group-hover:bg-primary/15">
-                  <Icon className="size-5" aria-hidden="true" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-semibold text-foreground">
-                    {item.label}
-                  </p>
-                </div>
-                <ArrowLeft
-                  className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:-translate-x-0.5"
-                  aria-hidden="true"
-                />
+                <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <Icon className="size-4.5" aria-hidden />
+                </span>
+                <span className="min-w-0 flex-1 text-sm font-medium text-foreground">
+                  {item.label}
+                </span>
+                <ArrowLeft className="size-4 text-muted-foreground transition group-hover:text-primary" />
               </Link>
             </li>
           );
@@ -103,30 +144,264 @@ function AccountQuickLinks({
   );
 }
 
+/* -------------------------------------------------------------------------- */
+/* Role hub — primary CTA per role                                            */
+/* -------------------------------------------------------------------------- */
+
+function RoleHub({ user }: { user: UserProfile }) {
+  const role = user.role;
+  const approved = user.roleStatus === "approved";
+  const pending = user.roleStatus === "pending";
+
+  if (role === "admin") {
+    return (
+      <Card className="border-primary/25 bg-primary/5">
+        <CardHeader className="pb-2">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Shield className="size-4 text-primary" />
+            پنل مدیریت
+          </CardTitle>
+          <CardDescription className="text-xs leading-relaxed">
+            دسترسی کامل به کاربران، مربیان، فروشگاه‌ها، سفارش‌ها و گزارش‌ها.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Button asChild size="sm" className="gap-1.5">
+            <Link href="/admin">
+              <LayoutDashboard className="size-4" />
+              داشبورد ادمین
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5">
+            <Link href="/admin/users">
+              <Users className="size-4" />
+              کاربران
+            </Link>
+          </Button>
+          <Button asChild size="sm" variant="outline" className="gap-1.5">
+            <Link href="/admin/reports">
+              <Flag className="size-4" />
+              گزارش‌ها
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  if (role === "coach") {
+    return (
+      <Card
+        className={cn(
+          "border-border/60",
+          approved && "border-emerald-500/25 bg-emerald-500/5",
+          pending && "border-amber-500/25 bg-amber-500/5",
+        )}
+      >
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Dumbbell className="size-4 text-primary" />
+              فضای مربیگری
+            </CardTitle>
+            <Badge
+              variant={approved ? "default" : "outline"}
+              className="rounded-full text-[11px]"
+            >
+              {approved
+                ? "فعال"
+                : pending
+                  ? "در انتظار تأیید"
+                  : roleStatusLabel(user.roleStatus)}
+            </Badge>
+          </div>
+          <CardDescription className="text-xs leading-relaxed">
+            {approved
+              ? "مدیریت هنرجو، برنامه و درخواست‌ها از پنل مربی."
+              : pending
+                ? "درخواست مربیگری در صف بررسی ادمین است."
+                : "وضعیت حساب مربیگری فعال نیست."}
+          </CardDescription>
+        </CardHeader>
+        {approved ? (
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild size="sm" className="gap-1.5">
+              <Link href="/coach">
+                <LayoutDashboard className="size-4" />
+                پنل مربی
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/coach/clients">
+                <Users className="size-4" />
+                هنرجوها
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/coach/plans">
+                <ClipboardList className="size-4" />
+                برنامه‌ها
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/coach/requests">
+                <Inbox className="size-4" />
+                درخواست‌ها
+              </Link>
+            </Button>
+          </CardContent>
+        ) : null}
+      </Card>
+    );
+  }
+
+  if (role === "seller") {
+    return (
+      <Card
+        className={cn(
+          "border-border/60",
+          approved && "border-violet-500/25 bg-violet-500/5",
+          pending && "border-amber-500/25 bg-amber-500/5",
+        )}
+      >
+        <CardHeader className="pb-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <Store className="size-4 text-primary" />
+              فروشگاه شما
+            </CardTitle>
+            <Badge
+              variant={approved ? "default" : "outline"}
+              className="rounded-full text-[11px]"
+            >
+              {approved
+                ? "فعال"
+                : pending
+                  ? "در انتظار تأیید"
+                  : roleStatusLabel(user.roleStatus)}
+            </Badge>
+          </div>
+          <CardDescription className="text-xs leading-relaxed">
+            {approved
+              ? "محصولات، سفارش‌ها و ارسال را از پنل فروشنده مدیریت کنید."
+              : pending
+                ? "درخواست فروشندگی در صف بررسی است."
+                : "وضعیت فروشگاه فعال نیست."}
+          </CardDescription>
+        </CardHeader>
+        {approved ? (
+          <CardContent className="flex flex-wrap gap-2">
+            <Button asChild size="sm" className="gap-1.5">
+              <Link href="/seller">
+                <LayoutDashboard className="size-4" />
+                پنل فروشنده
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/seller/products">
+                <Package className="size-4" />
+                محصولات
+              </Link>
+            </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/seller/orders">
+                <ClipboardList className="size-4" />
+                سفارش‌ها
+              </Link>
+            </Button>
+          </CardContent>
+        ) : null}
+      </Card>
+    );
+  }
+
+  /* trainee */
+  return (
+    <Card className="border-border/60 bg-card/50">
+      <CardHeader className="pb-2">
+        <CardTitle className="flex items-center gap-2 text-base">
+          <ShoppingBag className="size-4 text-primary" />
+          فضای کاربری
+        </CardTitle>
+        <CardDescription className="text-xs leading-relaxed">
+          پلن تناسب‌اندام، سفارش‌های فروشگاه و علاقه‌مندی‌ها از اینجا در
+          دسترس‌اند.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        <Button asChild size="sm" className="gap-1.5">
+          <Link href="/dashboard">
+            <LayoutDashboard className="size-4" />
+            داشبورد
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="outline" className="gap-1.5">
+          <Link href="/account/orders">
+            <ClipboardList className="size-4" />
+            سفارش‌ها
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="outline" className="gap-1.5">
+          <Link href="/wishlist">
+            <Heart className="size-4" />
+            علاقه‌مندی
+          </Link>
+        </Button>
+        <Button asChild size="sm" variant="outline" className="gap-1.5">
+          <Link href="/account/billing">
+            <CreditCard className="size-4" />
+            پرداخت‌ها
+          </Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Screen                                                                     */
+/* -------------------------------------------------------------------------- */
+
 export function AccountScreen() {
   const user = useUserStore((s) => s.user);
   const isAuthenticated = useUserStore((s) => s.isAuthenticated);
 
-  const isCoach = user?.role === "coach";
-  const isSeller = user?.role === "seller";
-  const isAdmin = user?.role === "admin";
-  const isUser = user?.role === "trainee"; // USER در backend
+  const role = user?.role;
+  const isCoach = role === "coach";
+  const isSeller = role === "seller";
+  const isAdmin = role === "admin";
+  const isTrainee = role === "trainee";
 
   const ctx: NavContext = {
     user,
     isAuthenticated: Boolean(isAuthenticated && user),
   };
 
+  /** لینک‌های نقش‌محور — بدون داشبورد/تنظیمات تکراری با هدر */
   const quickLinks = getAccountPageLinks(ctx).filter(
-    (item) => item.id !== "dashboard" && item.id !== "settings",
+    (item) =>
+      item.id !== "dashboard" &&
+      item.id !== "settings" &&
+      /* هاب نقش جداگانه دارد */
+      item.id !== "seller-panel" &&
+      item.id !== "coach-panel" &&
+      item.id !== "admin-panel",
   );
 
-  const back = backMeta(user?.role);
+  const back = backMeta(role);
+
+  const footerHint = isCoach
+    ? "اطلاعات پروفایل مربی در پنل و صفحه عمومی مربیان نمایش داده می‌شود."
+    : isSeller
+      ? "سفارش‌ها و محصولات فروشگاه فقط از پنل فروشنده مدیریت می‌شوند."
+      : isAdmin
+        ? "عملیات مدیریتی از پنل ادمین انجام می‌شود؛ این صفحه فقط پروفایل شخصی است."
+        : "تغییرات پروفایل روی برنامه، سفارش و اشتراک اثر می‌گذارند.";
 
   return (
-    <div className="min-h-screen bg-muted pb-20 lg:pb-8">
+    <div dir="rtl" className="min-h-screen bg-muted pb-20 lg:pb-8">
       <div className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8">
-        {/* Header */}
+        {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
           <Button
             variant="ghost"
@@ -140,70 +415,75 @@ export function AccountScreen() {
             </Link>
           </Button>
 
-          <h1 className="flex items-center gap-2 text-lg font-bold text-foreground sm:text-xl lg:text-2xl">
-            <User className="size-5 text-primary sm:size-6" />
-            <span>حساب کاربری</span>
+          <h1 className="flex items-center gap-2 text-base font-bold sm:text-lg">
+            حساب کاربری
           </h1>
 
           <Button
             variant="ghost"
             size="icon"
             asChild
-            className="size-9 rounded-full sm:size-10"
+            className="size-9"
+            aria-label="تنظیمات"
           >
-            <Link href="/settings" aria-label="تنظیمات">
+            <Link href="/settings">
               <Settings className="size-4 sm:size-5" />
             </Link>
           </Button>
         </div>
 
-        {/* Profile */}
+        {/* Profile identity */}
         <div className="rounded-2xl border border-border/50 bg-linear-to-br from-primary/5 via-background/30 to-transparent p-4 backdrop-blur-sm sm:p-6">
           <div className="mb-3 flex flex-wrap items-center gap-2">
             <Badge variant="secondary" className="rounded-full text-[11px]">
-              {roleLabel(user?.role)}
+              {roleLabel(role)}
             </Badge>
-            {user?.roleStatus &&
-              user.role !== "trainee" &&
-              user.role !== "admin" && (
-                <Badge
-                  variant={
-                    user.roleStatus === "approved" ? "default" : "outline"
-                  }
-                  className="rounded-full text-[11px]"
-                >
-                  {user.roleStatus === "approved"
-                    ? "تأیید‌شده"
-                    : user.roleStatus === "pending"
-                      ? "در انتظار تأیید"
-                      : user.roleStatus}
-                </Badge>
-              )}
+            {user?.roleStatus && role !== "trainee" && role !== "admin" && (
+              <Badge
+                variant={user.roleStatus === "approved" ? "default" : "outline"}
+                className="rounded-full text-[11px]"
+              >
+                {roleStatusLabel(user.roleStatus)}
+              </Badge>
+            )}
           </div>
           <ProfileHeader />
         </div>
 
-        {/* Onboarding — فقط USER ناقص */}
-        {user && isUser && needsOnboarding(user) && (
+        {/* Onboarding — فقط trainee ناقص */}
+        {user && isTrainee && needsOnboarding(user) ? (
           <AccountOnboardingCta user={user} />
-        )}
+        ) : null}
 
-        {isCoach && <CoachAccountSection />}
+        {/* Role hub */}
+        {user ? <RoleHub user={user} /> : null}
 
-        {isUser && (
+        {/* Coach detailed section (stats / plan tools) — فقط مربی تأییدشده یا در حال بررسی */}
+        {isCoach ? <CoachAccountSection /> : null}
+
+        {/* Fitness summary + subscription — فقط trainee */}
+        {isTrainee ? (
           <>
             <AccountSummaryCards />
             <AccountSubscriptionSection />
           </>
-        )}
+        ) : null}
 
+        {/* Role-filtered quick links */}
         <AccountQuickLinks items={quickLinks} />
 
-        {/* ارتقا COACH / STORE — اختیاری */}
-        {user && !isAdmin && <ProfessionalUpgradeSection user={user} />}
+        {/*
+          ارتقا نقش حرفه‌ای:
+          - admin: هرگز
+          - coach/seller تأییدشده: بخش وضعیت نقش (نه درخواست متقابل)
+          - trainee: درخواست مربی یا فروشنده
+        */}
+        {user && !isAdmin ? <ProfessionalUpgradeSection user={user} /> : null}
 
-        {!isAdmin && <AddressesSection />}
+        {/* آدرس — trainee و seller (نه coach/admin مگر نیاز آینده) */}
+        {(isTrainee || isSeller) && <AddressesSection />}
 
+        {/* Profile edit — همه نقش‌ها */}
         <div className="rounded-2xl border border-border/50 bg-card/80 p-4 backdrop-blur-sm dark:bg-card/60 sm:p-6">
           <h2 className="mb-4 flex items-center gap-2 text-sm font-semibold text-foreground sm:text-base">
             <Shield className="size-4 text-primary" />
@@ -213,11 +493,7 @@ export function AccountScreen() {
         </div>
 
         <p className="pb-2 text-center text-[11px] text-muted-foreground sm:text-xs">
-          {isCoach
-            ? "اطلاعات پروفایل مربی در پنل و صفحه عمومی مربیان نمایش داده می‌شود"
-            : isSeller
-              ? "سفارش‌ها و محصولات فروشگاه از پنل فروشنده مدیریت می‌شوند"
-              : "تغییرات در سرور ذخیره می‌شوند و روی برنامه و سفارش‌ها اثر می‌گذارند"}
+          {footerHint}
         </p>
       </div>
     </div>

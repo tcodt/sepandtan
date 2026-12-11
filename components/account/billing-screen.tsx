@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, RefreshCw } from "lucide-react";
+import { ArrowRight, CreditCard, Loader2, RefreshCw } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { useUserStore } from "@/lib/store/user-store";
 import { usePayments } from "@/hooks/use-payments";
@@ -18,97 +19,105 @@ export function BillingScreen() {
     usePayments();
 
   return (
-    <div className="min-h-dvh bg-muted">
-      {/* Header */}
-      <header className="sticky top-0 z-30 border-b border-border bg-background/80 backdrop-blur-md supports-backdrop-filter:bg-background/60">
+    <div dir="rtl" className="min-h-dvh bg-muted/40">
+      <header className="sticky top-0 z-30 border-b border-border/80 bg-background/90 backdrop-blur-md">
         <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
           <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
             <Button
               asChild
               variant="ghost"
               size="icon"
-              className="size-11 shrink-0 rounded-xl"
+              className="size-10 shrink-0 rounded-xl sm:size-11"
             >
               <Link href="/account" aria-label="بازگشت به حساب کاربری">
                 <ArrowRight className="size-5" />
               </Link>
             </Button>
-            <h1 className="truncate text-base font-semibold sm:text-lg">
-              مالی و اشتراک
-            </h1>
+            <div className="min-w-0">
+              <h1 className="flex items-center gap-2 truncate text-base font-semibold sm:text-lg">
+                <CreditCard className="hidden size-4 text-primary sm:block" />
+                مالی و اشتراک
+              </h1>
+              <p className="truncate text-[11px] text-muted-foreground">
+                وضعیت اشتراک و تاریخچه پرداخت
+              </p>
+            </div>
           </div>
 
           <Button
-            variant="ghost"
+            type="button"
+            variant="outline"
             size="icon"
-            onClick={() => refetch()}
+            onClick={() => void refetch()}
             disabled={isLoading}
             aria-label="بروزرسانی اطلاعات"
-            className="size-11 shrink-0 rounded-xl"
+            className="size-10 shrink-0 rounded-xl sm:size-11"
           >
-            <RefreshCw
-              className={`size-4 ${isLoading ? "animate-spin" : ""}`}
-            />
+            {isLoading ? (
+              <Loader2 className="size-4 animate-spin" />
+            ) : (
+              <RefreshCw className="size-4" />
+            )}
           </Button>
         </div>
       </header>
 
-      {/* Main */}
       <main
         aria-busy={isLoading}
         className="mx-auto max-w-5xl px-4 py-5 sm:px-6 sm:py-8"
       >
         <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
-          {/* Left column: subscription + summary */}
           <div className="space-y-4 sm:space-y-5 lg:col-span-1">
             <SubscriptionStatusCard
               tier={user?.subscriptionStatus}
               expiresAt={user?.subscriptionExpiresAt}
             />
 
-            {isLoading && <SummarySkeleton />}
+            {isLoading ? <SummarySkeleton /> : null}
 
-            {!isLoading && error && (
+            {!isLoading && error ? (
               <div
                 role="alert"
                 className="space-y-3 rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-center"
               >
                 <p className="text-sm text-destructive">{error}</p>
                 <Button
+                  type="button"
                   size="sm"
                   variant="outline"
-                  onClick={() => refetch()}
+                  onClick={() => void refetch()}
                   className="rounded-xl"
                 >
                   تلاش مجدد
                 </Button>
               </div>
-            )}
+            ) : null}
 
-            {!isLoading && !error && summary && summary.paymentCount > 0 && (
+            {!isLoading && !error && summary && summary.paymentCount > 0 ? (
               <PaymentSummaryCard
                 totalPaid={summary.totalPaid}
                 paymentCount={summary.paymentCount}
               />
-            )}
+            ) : null}
+
+            <div className="rounded-2xl border border-border/70 bg-card/60 p-4 text-xs leading-relaxed text-muted-foreground">
+              برای تغییر یا تمدید اشتراک می‌توانی از صفحهٔ پلن‌ها اقدام کنی.
+              <Button asChild variant="link" className="h-auto p-0 text-xs">
+                <Link href="/#plans"> مشاهده پلن‌ها</Link>
+              </Button>
+            </div>
           </div>
 
-          {/* Right column: history / empty */}
           <div className="space-y-4 sm:space-y-5 lg:col-span-2">
-            {isLoading && <HistorySkeleton />}
+            {isLoading ? <HistorySkeleton /> : null}
 
-            {!isLoading && !error && isEmpty && <BillingEmptyState />}
+            {!isLoading && !error && isEmpty ? <BillingEmptyState /> : null}
 
-            {!isLoading && !error && !isEmpty && (
+            {!isLoading && !error && !isEmpty ? (
               <PaymentHistoryList payments={payments} />
-            )}
+            ) : null}
           </div>
         </div>
-
-        <p className="mx-auto mt-6 max-w-md pb-8 text-center text-[11px] leading-relaxed text-muted-foreground sm:mt-8">
-          کیف پول در این نسخه وجود ندارد. فقط وضعیت اشتراک و تاریخچه پرداخت
-          نمایش داده می‌شود.
-        </p>
       </main>
     </div>
   );

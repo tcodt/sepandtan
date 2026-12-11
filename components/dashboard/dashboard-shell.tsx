@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { motion, type Variants } from "framer-motion";
 
@@ -20,6 +20,7 @@ import { useSeedStartWeight } from "@/hooks/use-seed-start-weight";
 import { useUserStore } from "@/lib/store/user-store";
 import { needsOnboarding } from "@/features/onboarding/utils";
 import { OnboardingCtaCard } from "./onboarding-cta-card";
+import { DashboardWelcomeGuide } from "./dashboard-welcome-guide";
 
 const WeightChart = dynamic(
   () => import("./weight-chart").then((m) => m.WeightChart),
@@ -55,24 +56,44 @@ const containerVariants: Variants = {
   hidden: { opacity: 0 },
   visible: {
     opacity: 1,
-    transition: { staggerChildren: 0.1, delayChildren: 0.1 },
+    transition: { staggerChildren: 0.08, delayChildren: 0.05 },
   },
 };
 
 const itemVariants: Variants = {
-  hidden: { opacity: 0, y: 20 },
+  hidden: { opacity: 0, y: 16 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { type: "spring", stiffness: 300, damping: 24 },
+    transition: { type: "spring", stiffness: 320, damping: 28 },
   },
 };
+
+function DashboardSkeleton() {
+  return (
+    <div dir="rtl" className="min-h-screen bg-background">
+      <div className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
+        <div className="h-12 w-56 animate-pulse rounded-xl bg-muted/40" />
+        <div className="h-28 animate-pulse rounded-2xl bg-muted/30" />
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+          {[0, 1, 2].map((i) => (
+            <div
+              key={i}
+              className="h-36 animate-pulse rounded-2xl bg-muted/30"
+            />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function DashboardShell() {
   const user = useUserStore((s) => s.user);
   const [refreshKey, setRefreshKey] = useState(0);
   const [isMounted, setIsMounted] = useState(false);
   const logs = useDashboardLogs(refreshKey);
+
   const showOnboardingCta =
     isMounted && !!user && user.role === "trainee" && needsOnboarding(user);
 
@@ -83,47 +104,41 @@ export function DashboardShell() {
     setIsMounted(true);
   }, []);
 
-  const onDataChanged = () => setRefreshKey((k) => k + 1);
+  const onDataChanged = useCallback(() => {
+    setRefreshKey((k) => k + 1);
+  }, []);
 
   if (!isMounted) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8">
-          <div className="h-12 w-48 animate-pulse rounded-lg bg-muted/30" />
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-            {[...Array(3)].map((_, i) => (
-              <div
-                key={i}
-                className="h-40 animate-pulse rounded-2xl bg-muted/30"
-              />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
+    return <DashboardSkeleton />;
   }
 
   if (showOnboardingCta) {
     return (
-      <div dir="rtl" className="min-h-screen bg-background">
+      <div dir="rtl" className="min-h-screen bg-muted/30">
         <DashboardHeader />
-        <main className="mx-auto max-w-5xl px-4 py-8 sm:px-6">
+        <main className="mx-auto max-w-lg space-y-4 px-4 py-8 sm:max-w-xl sm:px-6">
           <OnboardingCtaCard />
         </main>
       </div>
     );
   }
 
-  // ——— داشبورد کامل trainee ———
+  if (!user) {
+    return <DashboardSkeleton />;
+  }
+
   return (
-    <div className="min-h-screen bg-muted">
+    <div dir="rtl" className="min-h-screen bg-muted/40">
       <DashboardHeader />
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:space-y-8 sm:px-6 sm:py-8">
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-5 sm:space-y-7 sm:px-6 sm:py-8">
+        {/* Welcome + next steps */}
+        <DashboardWelcomeGuide user={user} />
+
         <motion.div
-          initial={{ opacity: 0, y: -10 }}
+          initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.5 }}
+          transition={{ duration: 0.35 }}
         >
           <DailyStatusBar
             workouts={logs.workouts}
@@ -132,7 +147,15 @@ export function DashboardShell() {
         </motion.div>
 
         <motion.div
-          variants={containerVariants}
+          variants={itemVariants}
+          initial="hidden"
+          animate="visible"
+        >
+          <QuickActions hasPlan={Boolean(user.currentPlanId)} />
+        </motion.div>
+
+        <motion.div
+          variants={itemVariants}
           initial="hidden"
           animate="visible"
         >
@@ -143,11 +166,11 @@ export function DashboardShell() {
           />
         </motion.div>
 
-        <motion.div variants={itemVariants} initial="hidden" animate="visible">
-          <QuickActions />
-        </motion.div>
-
-        <motion.div variants={itemVariants} initial="hidden" animate="visible">
+        <motion.div
+          variants={itemVariants}
+          initial="hidden"
+          animate="visible"
+        >
           <ActiveWorkoutPlanCard />
         </motion.div>
 

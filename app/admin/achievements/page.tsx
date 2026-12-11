@@ -1,76 +1,95 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useMemo, useState } from "react";
 import {
   Award,
-  ChevronLeft,
-  ChevronRight,
+  Check,
+  ExternalLink,
+  Loader2,
+  Medal,
   RefreshCw,
-  Search,
+  Trophy,
   X,
   AlertTriangle,
-  Inbox,
-  Filter,
-  Loader2,
 } from "lucide-react";
 
-import { AchievementList } from "@/components/admin/achievements/achievement-list";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   useAdminAchievements,
   useVerifyAchievement,
 } from "@/features/admin/achievements/hooks/use-admin-achievements";
-import type { AdminAchievementsFilters } from "@/features/admin/achievements/types";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import type {
+  AdminAchievement,
+  AdminAchievementsFilters,
+} from "@/features/admin/achievements/types";
 import { cn } from "@/lib/utils";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 
-const VERIFIED_FILTERS: {
-  id: NonNullable<AdminAchievementsFilters["verified"]>;
-  label: string;
-}[] = [
-  { id: "ALL", label: "همه" },
-  { id: "UNVERIFIED", label: "در انتظار" },
-  { id: "VERIFIED", label: "تأییدشده" },
-];
+const PAGE_SIZE = 20;
 
-const VERIFIED_LABEL: Record<
-  NonNullable<AdminAchievementsFilters["verified"]>,
-  string
-> = {
-  ALL: "همه",
-  VERIFIED: "تأییدشده",
-  UNVERIFIED: "در انتظار",
+const TYPE_FA: Record<string, string> = {
+  MEDAL: "مدال",
+  TROPHY: "جام",
+  TITLE: "عنوان",
+  AWARD: "جایزه",
+  RECORD: "رکورد",
+  OTHER: "سایر",
 };
 
+const SCOPE_FA: Record<string, string> = {
+  LOCAL: "محلی",
+  NATIONAL: "ملی",
+  INTERNATIONAL: "بین‌المللی",
+  ACADEMIC: "آکادمیک",
+  OTHER: "سایر",
+};
+
+function yearLabel(iso: string): string {
+  if (!iso) return "—";
+  try {
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0, 4) || iso;
+    return d.toLocaleDateString("fa-IR", { year: "numeric" });
+  } catch {
+    return iso.slice(0, 4) || "—";
+  }
+}
+
+function TypeIcon({ type }: { type: string }) {
+  if (type === "MEDAL") return <Medal className="size-4" />;
+  if (type === "TROPHY") return <Trophy className="size-4" />;
+  return <Award className="size-4" />;
+}
+
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
+}
+
+const col = createDataTableColumnHelper<AdminAchievement>();
+
 export default function AdminAchievementsPage() {
-  const [searchInput, setSearchInput] = useState("");
-  const search = useDebouncedValue(searchInput.trim(), 350);
+  const [search, setSearch] = useState("");
   const [verified, setVerified] =
     useState<NonNullable<AdminAchievementsFilters["verified"]>>("ALL");
   const [page, setPage] = useState(1);
-
-  const searchId = useId();
-  const searchRef = useRef<HTMLInputElement>(null);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
 
   const filters = useMemo<AdminAchievementsFilters>(
     () => ({
       page,
-      limit: 20,
+      limit: pageSize,
       order: "desc",
       search: search || undefined,
       verified,
     }),
-    [page, search, verified],
+    [page, pageSize, search, verified],
   );
 
   const { data, isLoading, isFetching, isError, error, refetch } =
@@ -78,370 +97,249 @@ export default function AdminAchievementsPage() {
   const verifyMutation = useVerifyAchievement();
 
   const items = data?.data ?? [];
-  const pagination = data?.pagination;
-  const totalPages = pagination?.totalPages ?? 1;
-  const total = pagination?.total ?? items.length;
-  const hasFilter = verified !== "ALL" || !!search;
-
-  // Reset page when the debounced search changes (not the raw input).
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setPage(1);
-  }, [search, verified]);
-
-  // ⌘K / Ctrl+K focuses search.
-  useEffect(() => {
-    function onKey(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        searchRef.current?.focus();
-        searchRef.current?.select();
-      }
-    }
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, []);
-
-  const clearFilters = useCallback(() => {
-    setSearchInput("");
-    setVerified("ALL");
-    setPage(1);
-  }, []);
+  const total = data?.pagination.total ?? items.length;
 
   const verifyingId = verifyMutation.isPending
     ? (verifyMutation.variables?.id ?? null)
     : null;
 
-  const displayError = error instanceof Error ? error.message : "خطای ناشناخته";
+  const columns = useMemo(
+    () =>
+      col.columns([
+        col.display({
+          id: "achievement",
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column} title="دستاورد" />
+          ),
+          cell: ({ row }) => {
+            const a = row.original;
+            return (
+              <div className="flex items-start gap-2.5">
+                <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                  <TypeIcon type={String(a.type)} />
+                </span>
+                <div className="min-w-0 max-w-56">
+                  <p className="truncate text-sm font-medium">{a.title}</p>
+                  <p className="truncate text-[11px] text-muted-foreground">
+                    {a.coachName ?? a.coachId}
+                    {a.issuer ? ` · ${a.issuer}` : ""}
+                  </p>
+                </div>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "meta",
+          header: "نوع",
+          cell: ({ row }) => {
+            const a = row.original;
+            return (
+              <div className="space-y-0.5 text-[11px]">
+                <p>{TYPE_FA[String(a.type)] ?? a.type}</p>
+                <p className="text-muted-foreground">
+                  {SCOPE_FA[String(a.scope)] ?? a.scope}
+                  {" · "}
+                  {yearLabel(a.year)}
+                </p>
+              </div>
+            );
+          },
+        }),
+        col.display({
+          id: "status",
+          header: "وضعیت",
+          cell: ({ row }) => (
+            <Badge
+              variant="outline"
+              className={cn(
+                "text-[10px]",
+                row.original.isVerified
+                  ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400",
+              )}
+            >
+              {row.original.isVerified ? "تأییدشده" : "در انتظار"}
+            </Badge>
+          ),
+        }),
+        col.display({
+          id: "doc",
+          header: "مدرک",
+          cell: ({ row }) => {
+            const url = row.original.documentUrl;
+            if (!url) {
+              return (
+                <span className="text-[11px] text-muted-foreground">—</span>
+              );
+            }
+            return (
+              <a
+                href={url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                onClick={(e) => e.stopPropagation()}
+              >
+                مشاهده
+                <ExternalLink className="size-3" />
+              </a>
+            );
+          },
+        }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const a = row.original;
+            const busy = verifyingId === a.id;
+            return (
+              <div className="flex justify-end gap-0.5">
+                {!a.isVerified ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 text-emerald-600"
+                    disabled={busy || verifyMutation.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      verifyMutation.mutate({ id: a.id, isVerified: true });
+                    }}
+                    aria-label="تأیید"
+                  >
+                    {busy ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <Check className="size-3.5" />
+                    )}
+                  </Button>
+                ) : (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 text-rose-600"
+                    disabled={busy || verifyMutation.isPending}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      verifyMutation.mutate({ id: a.id, isVerified: false });
+                    }}
+                    aria-label="لغو تأیید"
+                  >
+                    {busy ? (
+                      <Loader2 className="size-3.5 animate-spin" />
+                    ) : (
+                      <X className="size-3.5" />
+                    )}
+                  </Button>
+                )}
+              </div>
+            );
+          },
+        }),
+      ]) as AppColumnDef<AdminAchievement>[],
+    [verifyingId, verifyMutation],
+  );
 
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
     >
-      {/* Header */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary ring-1 ring-primary/15">
-            <Award className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold tracking-tight text-foreground sm:text-xl">
-              دستاوردهای مربی
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              بررسی و تأیید افتخارات ارسال‌شده توسط مربی‌ها
-            </p>
-          </div>
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Award className="size-5 text-primary" aria-hidden />
+            دستاوردهای مربیان
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            تأیید مدارک و افتخارات ثبت‌شده توسط مربیان
+          </p>
         </div>
         <Button
           type="button"
           variant="outline"
-          size="sm"
-          className="h-9 gap-1.5 self-start sm:self-auto"
+          size="icon"
+          className="size-10"
           onClick={() => void refetch()}
           disabled={isFetching}
+          aria-label="به‌روزرسانی"
         >
-          <RefreshCw
-            className={cn(
-              "h-3.5 w-3.5 motion-reduce:animate-none",
-              isFetching && "animate-spin",
-            )}
-            aria-hidden="true"
-          />
-          {isFetching ? "در حال بروزرسانی…" : "بروزرسانی"}
+          {isFetching ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
         </Button>
       </header>
 
-      {/* Search + clear filters */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <div className="relative flex-1">
-          <Search
-            className="pointer-events-none absolute inset-y-0 inset-s-3 my-auto h-4 w-4 text-muted-foreground"
-            aria-hidden="true"
-          />
-          <label htmlFor={searchId} className="sr-only">
-            جستجوی دستاورد
-          </label>
-          <Input
-            id={searchId}
-            ref={searchRef}
-            type="search"
-            value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Escape" && searchInput) {
-                setSearchInput("");
-              }
-            }}
-            placeholder="عنوان، صادرکننده، رویداد یا نام مربی…"
-            className="h-10 ps-10 pe-16"
-          />
-          <div className="absolute inset-y-0 inset-e-2 my-auto flex items-center gap-1">
-            {searchInput ? (
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="rounded-md p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="پاک کردن جستجو"
-              >
-                <X className="h-3.5 w-3.5" aria-hidden="true" />
-              </button>
-            ) : (
-              <kbd className="hidden select-none rounded border border-border bg-muted/50 px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground sm:inline-block">
-                ⌘K
-              </kbd>
-            )}
-          </div>
-        </div>
-        {hasFilter && (
+      {isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت دستاوردها ناموفق بود
+          </p>
+          <p className="max-w-sm text-xs text-muted-foreground">
+            {error instanceof Error ? error.message : "خطای ناشناخته"}
+          </p>
           <Button
             type="button"
-            variant="ghost"
             size="sm"
-            onClick={clearFilters}
-            className="h-9 self-start gap-1.5 sm:self-auto"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-            پاک کردن فیلترها
-          </Button>
-        )}
-      </div>
-
-      {/* Filter pills */}
-      <div
-        role="group"
-        aria-label="فیلتر وضعیت تأیید"
-        className="flex gap-1.5 overflow-x-auto pb-1"
-      >
-        {VERIFIED_FILTERS.map((f) => {
-          const active = verified === f.id;
-          return (
-            <button
-              key={f.id}
-              type="button"
-              onClick={() => setVerified(f.id)}
-              aria-pressed={active}
-              className={cn(
-                "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-medium transition-colors",
-                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-                active
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {f.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Active filter chips */}
-      {hasFilter && (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-muted-foreground">فیلترها:</span>
-          {verified !== "ALL" && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary">
-              وضعیت: {VERIFIED_LABEL[verified]}
-              <button
-                type="button"
-                onClick={() => setVerified("ALL")}
-                className="rounded-full p-0.5 transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="پاک کردن فیلتر وضعیت"
-              >
-                <X className="h-2.5 w-2.5" aria-hidden="true" />
-              </button>
-            </span>
-          )}
-          {search && (
-            <span className="inline-flex items-center gap-1 rounded-full border border-primary/20 bg-primary/5 px-2 py-0.5 text-[11px] font-medium text-primary">
-              جستجو: {search}
-              <button
-                type="button"
-                onClick={() => setSearchInput("")}
-                className="rounded-full p-0.5 transition-colors hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                aria-label="پاک کردن جستجو"
-              >
-                <X className="h-2.5 w-2.5" aria-hidden="true" />
-              </button>
-            </span>
-          )}
-        </div>
-      )}
-
-      {/* Result count */}
-      <p
-        className="text-xs text-muted-foreground"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        {isLoading
-          ? "در حال بارگذاری…"
-          : isError
-            ? "—"
-            : total === 0
-              ? "بدون نتیجه"
-              : `${total.toLocaleString("fa-IR")} دستاورد${
-                  hasFilter ? " (با فیلتر)" : ""
-                }`}
-      </p>
-
-      {/* Body */}
-      <section aria-label="لیست دستاوردها" aria-busy={isLoading || isFetching}>
-        {isLoading ? (
-          <div className="space-y-3">
-            {Array.from({ length: 5 }).map((_, i) => (
-              <Card key={i} className="border-border/60">
-                <CardContent className="space-y-3 p-4">
-                  <div className="flex items-start gap-3">
-                    <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
-                    <div className="min-w-0 flex-1 space-y-2">
-                      <Skeleton className="h-4 w-40" />
-                      <Skeleton className="h-3 w-56" />
-                      <Skeleton className="h-3 w-32" />
-                    </div>
-                    <Skeleton className="h-8 w-20 rounded-md" />
-                  </div>
-                </CardContent>
-              </Card>
-            ))}
-          </div>
-        ) : isError ? (
-          <Card className="border-destructive/30 bg-destructive/5">
-            <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-              <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
-                <AlertTriangle
-                  className="h-5 w-5 text-destructive"
-                  aria-hidden="true"
-                />
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">
-                  دریافت دستاوردها ناموفق بود
-                </p>
-                <p className="mx-auto max-w-md text-xs text-muted-foreground">
-                  {displayError}
-                </p>
-              </div>
-              <div className="flex flex-wrap justify-center gap-2">
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() => void refetch()}
-                  disabled={isFetching}
-                >
-                  {isFetching ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  ) : (
-                    <RefreshCw className="me-2 h-4 w-4" />
-                  )}
-                  تلاش دوباره
-                </Button>
-                {hasFilter && (
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    onClick={clearFilters}
-                  >
-                    پاک کردن فیلترها
-                  </Button>
-                )}
-              </div>
-            </CardContent>
-          </Card>
-        ) : items.length === 0 ? (
-          <Card className="border-dashed bg-muted/20 shadow-none">
-            <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-              <div className="flex h-12 w-12 items-center justify-center rounded-full bg-background ring-1 ring-border">
-                {hasFilter ? (
-                  <Filter
-                    className="h-5 w-5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <Inbox
-                    className="h-5 w-5 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                )}
-              </div>
-              <div className="space-y-1">
-                <p className="text-sm font-semibold text-foreground">
-                  {hasFilter
-                    ? "دستاوردی با این فیلترها یافت نشد"
-                    : "هنوز دستاوردی ثبت نشده است"}
-                </p>
-                <p className="max-w-xs text-xs text-muted-foreground">
-                  {hasFilter
-                    ? "می‌توانید فیلترها یا عبارت جستجو را تغییر دهید."
-                    : "پس از ثبت اولین دستاورد توسط مربی‌ها، اینجا نمایش داده می‌شود."}
-                </p>
-              </div>
-              {hasFilter && (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={clearFilters}
-                  className="gap-1.5"
-                >
-                  <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  پاک کردن فیلترها
-                </Button>
-              )}
-            </CardContent>
-          </Card>
-        ) : (
-          <AchievementList
-            items={items}
-            verifyingId={verifyingId}
-            onVerify={(id, next) => {
-              verifyMutation.mutate({ id, isVerified: next });
-            }}
-          />
-        )}
-      </section>
-
-      {/* Pagination */}
-      {!isLoading && !isError && totalPages > 1 && (
-        <nav
-          aria-label="صفحه‌بندی دستاوردها"
-          className="flex items-center justify-center gap-2 pt-2"
-        >
-          <Button
-            type="button"
             variant="outline"
-            size="sm"
-            className="h-9 gap-1"
-            disabled={page <= 1 || isFetching}
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            aria-label="صفحه قبل"
+            onClick={() => void refetch()}
           >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-            قبلی
+            تلاش دوباره
           </Button>
-          <span
-            className="min-w-20 rounded-md bg-muted/50 px-2 py-1 text-center text-xs font-medium tabular-nums text-foreground"
-            aria-current="page"
-          >
-            {page.toLocaleString("fa-IR")} /{" "}
-            {totalPages.toLocaleString("fa-IR")}
-          </span>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1"
-            disabled={page >= totalPages || isFetching}
-            onClick={() => setPage((p) => p + 1)}
-            aria-label="صفحه بعد"
-          >
-            بعدی
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </Button>
-        </nav>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={items}
+          getRowId={(r) => r.id}
+          isLoading={isLoading}
+          isFetching={isFetching}
+          searchValue={search}
+          onSearchChange={(v) => {
+            setSearch(v);
+            setPage(1);
+          }}
+          searchPlaceholder="عنوان، مربی، صادرکننده…"
+          toolbarLeft={
+            <FilterChips
+              value={verified}
+              onChange={(v) => {
+                setVerified(
+                  v as NonNullable<AdminAchievementsFilters["verified"]>,
+                );
+                setPage(1);
+              }}
+              size="xs"
+              options={[
+                { id: "ALL", label: "همه" },
+                { id: "UNVERIFIED", label: "در انتظار" },
+                { id: "VERIFIED", label: "تأییدشده" },
+              ]}
+            />
+          }
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} مورد
+            </span>
+          }
+          server={{
+            page,
+            pageSize,
+            total,
+            onPageChange: setPage,
+            onPageSizeChange: (s) => {
+              setPageSize(s);
+              setPage(1);
+            },
+          }}
+          density="compact"
+          emptyTitle="دستاوردی یافت نشد"
+        />
       )}
     </div>
   );

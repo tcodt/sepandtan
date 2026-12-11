@@ -1,6 +1,7 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Doughnut, Bar } from "react-chartjs-2";
 import type { ChartOptions, TooltipItem } from "chart.js";
 import "@/lib/chart-setup";
@@ -29,36 +30,92 @@ const STATUS_LABELS: Record<string, string> = {
   other: "سایر",
 };
 
-/* -------------------------------------------------------------------------- */
-/* Palette                                                                    */
-/* -------------------------------------------------------------------------- */
-
-const ROLE_COLORS = [
-  "rgba(56, 189, 248, 0.9)",
-  "rgba(52, 211, 153, 0.9)",
-  "rgba(167, 139, 250, 0.9)",
-  "rgba(251, 113, 133, 0.9)",
-  "rgba(251, 191, 36, 0.9)",
-  "rgba(148, 163, 184, 0.85)",
-  "rgba(100, 116, 139, 0.8)",
-];
-
-const STATUS_COLORS = [
-  "rgba(52, 211, 153, 0.9)",
-  "rgba(251, 191, 36, 0.9)",
-  "rgba(148, 163, 184, 0.85)",
-  "rgba(100, 116, 139, 0.8)",
-];
-
 function faNum(n: number) {
   return n.toLocaleString("fa-IR");
+}
+
+/* -------------------------------------------------------------------------- */
+/* Theme tokens                                                               */
+/* -------------------------------------------------------------------------- */
+
+const FALLBACK_TOKENS = {
+  primary: "oklch(0.73 0.19 45)", // orange
+  foreground: "oklch(0.145 0 0)",
+  mutedForeground: "oklch(0.556 0 0)",
+  border: "oklch(0.922 0 0)",
+  popover: "oklch(1 0 0)",
+  popoverForeground: "oklch(0.145 0 0)",
+};
+
+type Tokens = typeof FALLBACK_TOKENS;
+
+function readTokens(): Tokens {
+  if (typeof window === "undefined") return FALLBACK_TOKENS;
+  const cs = getComputedStyle(document.documentElement);
+  const get = (name: string, fallback: string) =>
+    cs.getPropertyValue(name).trim() || fallback;
+
+  return {
+    primary: get("--primary", FALLBACK_TOKENS.primary),
+    foreground: get("--foreground", FALLBACK_TOKENS.foreground),
+    mutedForeground: get("--muted-foreground", FALLBACK_TOKENS.mutedForeground),
+    border: get("--border", FALLBACK_TOKENS.border),
+    popover: get("--popover", FALLBACK_TOKENS.popover),
+    popoverForeground: get(
+      "--popover-foreground",
+      FALLBACK_TOKENS.popoverForeground,
+    ),
+  };
+}
+
+function useResolvedColors() {
+  const [tokens, setTokens] = useState<Tokens>(readTokens);
+
+  useEffect(() => {
+    setTokens(readTokens());
+    const observer = new MutationObserver(() => setTokens(readTokens()));
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["class", "style"],
+    });
+    return () => observer.disconnect();
+  }, []);
+
+  return tokens;
+}
+
+function withAlpha(color: string, alpha: number): string {
+  return `color-mix(in srgb, ${color} ${alpha * 100}%, transparent)`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Categorical palette — orange-led                                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Series palette:
+ *  - Orange (primary) stays the hero for the largest / most important slice.
+ *  - Companion hues are picked to be distinct from orange but harmonious:
+ *    teal, indigo, amber, rose, slate. All expressed with moderate opacity
+ *    so they read consistently on light/dark card surfaces.
+ */
+function buildPalette(primary: string) {
+  return {
+    orange: withAlpha(primary, 0.92),
+    orangeSoft: withAlpha(primary, 0.55),
+    teal: "oklch(0.72 0.13 195)", // cool contrast against orange
+    indigo: "oklch(0.62 0.15 275)", // deep cool
+    amber: "oklch(0.82 0.14 85)", // warm sibling
+    rose: "oklch(0.68 0.16 15)", // warm accent
+    slate: "oklch(0.65 0.02 250)", // neutral fallback
+  };
 }
 
 /* -------------------------------------------------------------------------- */
 /* Options                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function doughnutOptions(): ChartOptions<"doughnut"> {
+function doughnutOptions(t: Tokens): ChartOptions<"doughnut"> {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -74,13 +131,17 @@ function doughnutOptions(): ChartOptions<"doughnut"> {
           pointStyle: "circle",
           padding: 14,
           font: { size: 11, family: "inherit" },
-          color: "rgb(100, 116, 139)",
+          color: t.mutedForeground,
         },
       },
       title: { display: false },
       tooltip: {
         rtl: true,
-        backgroundColor: "rgba(15, 23, 42, 0.92)",
+        backgroundColor: t.popover,
+        titleColor: t.foreground,
+        bodyColor: t.popoverForeground,
+        borderColor: t.border,
+        borderWidth: 1,
         titleFont: { size: 12, family: "inherit" },
         bodyFont: { size: 12, family: "inherit" },
         padding: 10,
@@ -99,7 +160,7 @@ function doughnutOptions(): ChartOptions<"doughnut"> {
   };
 }
 
-function barOptions(): ChartOptions<"bar"> {
+function barOptions(t: Tokens): ChartOptions<"bar"> {
   return {
     responsive: true,
     maintainAspectRatio: false,
@@ -107,7 +168,11 @@ function barOptions(): ChartOptions<"bar"> {
       legend: { display: false },
       tooltip: {
         rtl: true,
-        backgroundColor: "rgba(15, 23, 42, 0.92)",
+        backgroundColor: t.popover,
+        titleColor: t.foreground,
+        bodyColor: t.popoverForeground,
+        borderColor: t.border,
+        borderWidth: 1,
         titleFont: { size: 12, family: "inherit" },
         bodyFont: { size: 12, family: "inherit" },
         padding: 10,
@@ -122,7 +187,7 @@ function barOptions(): ChartOptions<"bar"> {
         grid: { display: false },
         ticks: {
           font: { size: 11, family: "inherit" },
-          color: "rgb(100, 116, 139)",
+          color: t.mutedForeground,
         },
         border: { display: false },
       },
@@ -131,10 +196,10 @@ function barOptions(): ChartOptions<"bar"> {
         ticks: {
           precision: 0,
           font: { size: 11, family: "inherit" },
-          color: "rgb(100, 116, 139)",
+          color: t.mutedForeground,
           callback: (v) => faNum(Number(v)),
         },
-        grid: { color: "rgba(148, 163, 184, 0.12)" },
+        grid: { color: withAlpha(t.border, 0.5) },
         border: { display: false },
       },
     },
@@ -190,51 +255,70 @@ function EmptyChart({
 /* Main                                                                       */
 /* -------------------------------------------------------------------------- */
 
-type Props = {
-  data: AdminOverviewSnapshot;
-};
+type Props = { data: AdminOverviewSnapshot };
 
 export function AdminDashboardCharts({ data }: Props) {
+  const t = useResolvedColors();
+  const palette = useMemo(() => buildPalette(t.primary), [t.primary]);
+
   const roleEntries = useMemo(
     () => Object.entries(data.roleBreakdown).filter(([, v]) => v > 0),
     [data.roleBreakdown],
   );
-
   const statusEntries = useMemo(
     () => Object.entries(data.statusBreakdown).filter(([, v]) => v > 0),
     [data.statusBreakdown],
   );
 
-  const roleChart = useMemo(
-    () => ({
+  // Roles: USER is the dominant / main role -> orange hero.
+  // Others take the companion hues in the order they appear.
+  const roleChart = useMemo(() => {
+    const hues = [
+      palette.orange, // main actor
+      palette.indigo, // coach
+      palette.teal, // store
+      palette.amber, // admin-ish
+      palette.rose,
+      palette.slate,
+      withAlpha(t.primary, 0.35),
+    ];
+    return {
       labels: roleEntries.map(([k]) => ROLE_LABELS[k] ?? k),
       datasets: [
         {
           data: roleEntries.map(([, v]) => v),
-          backgroundColor: ROLE_COLORS.slice(0, roleEntries.length),
-          borderWidth: 0,
+          backgroundColor: hues.slice(0, roleEntries.length),
+          borderColor: t.popover,
+          borderWidth: 2,
           hoverOffset: 6,
         },
       ],
-    }),
-    [roleEntries],
-  );
+    };
+  }, [roleEntries, palette, t.popover, t.primary]);
 
-  const statusChart = useMemo(
-    () => ({
+  // Statuses: ACTIVE is the "healthy" state -> teal (reads as success),
+  // SUSPENDED -> amber, DELETED -> slate. Orange is reserved for KPIs
+  // so it doesn't compete here.
+  const statusChart = useMemo(() => {
+    const hues = [palette.teal, palette.amber, palette.slate, palette.rose];
+    return {
       labels: statusEntries.map(([k]) => STATUS_LABELS[k] ?? k),
       datasets: [
         {
           data: statusEntries.map(([, v]) => v),
-          backgroundColor: STATUS_COLORS.slice(0, statusEntries.length),
-          borderWidth: 0,
+          backgroundColor: hues.slice(0, statusEntries.length),
+          borderColor: t.popover,
+          borderWidth: 2,
           hoverOffset: 6,
         },
       ],
-    }),
-    [statusEntries],
-  );
+    };
+  }, [statusEntries, palette, t.popover]);
 
+  // Product bar: keep the "pending -> approved -> featured" progression but
+  // don't make it monochrome. Pending = amber (needs action), approved = teal
+  // (healthy), featured = orange (hero/promoted) — orange carries the
+  // "featured/important" semantic here.
   const productBar = useMemo(
     () => ({
       labels: ["در انتظار", "تأییدشده", "ویژه"],
@@ -246,20 +330,18 @@ export function AdminDashboardCharts({ data }: Props) {
             data.products.APPROVED,
             data.products.featured,
           ],
-          backgroundColor: [
-            "rgba(251, 191, 36, 0.9)",
-            "rgba(52, 211, 153, 0.9)",
-            "rgba(167, 139, 250, 0.9)",
-          ],
+          backgroundColor: [palette.amber, palette.teal, palette.orange],
           borderRadius: 10,
           maxBarThickness: 56,
           borderSkipped: false as const,
         },
       ],
     }),
-    [data.products],
+    [data.products, palette],
   );
 
+  // Support bar: 4 distinct series -> 4 distinct hues, orange reserved for the
+  // most actionable item ("open reports" / alerts).
   const supportBar = useMemo(
     () => ({
       labels: ["تیکت کل", "تیکت باز", "گزارش کل", "گزارش باز"],
@@ -273,10 +355,10 @@ export function AdminDashboardCharts({ data }: Props) {
             data.reports.pending,
           ],
           backgroundColor: [
-            "rgba(56, 189, 248, 0.9)",
-            "rgba(251, 113, 133, 0.85)",
-            "rgba(167, 139, 250, 0.9)",
-            "rgba(251, 191, 36, 0.9)",
+            palette.indigo, // tickets total
+            palette.teal, // tickets open
+            palette.amber, // reports total
+            palette.orange, // reports open (urgent)
           ],
           borderRadius: 10,
           maxBarThickness: 56,
@@ -284,7 +366,7 @@ export function AdminDashboardCharts({ data }: Props) {
         },
       ],
     }),
-    [data.tickets, data.reports],
+    [data.tickets, data.reports, palette],
   );
 
   const roleTotal = roleEntries.reduce((s, [, v]) => s + v, 0);
@@ -303,7 +385,7 @@ export function AdminDashboardCharts({ data }: Props) {
         {roleEntries.length === 0 ? (
           <EmptyChart />
         ) : (
-          <Doughnut data={roleChart} options={doughnutOptions()} />
+          <Doughnut data={roleChart} options={doughnutOptions(t)} />
         )}
       </ChartShell>
 
@@ -318,7 +400,7 @@ export function AdminDashboardCharts({ data }: Props) {
         {statusEntries.length === 0 ? (
           <EmptyChart />
         ) : (
-          <Doughnut data={statusChart} options={doughnutOptions()} />
+          <Doughnut data={statusChart} options={doughnutOptions(t)} />
         )}
       </ChartShell>
 
@@ -326,14 +408,14 @@ export function AdminDashboardCharts({ data }: Props) {
         title="محصولات فروشگاه"
         subtitle={`در انتظار ${faNum(data.products.PENDING)} · تأیید ${faNum(data.products.APPROVED)} · ویژه ${faNum(data.products.featured)}`}
       >
-        <Bar data={productBar} options={barOptions()} />
+        <Bar data={productBar} options={barOptions(t)} />
       </ChartShell>
 
       <ChartShell
         title="پشتیبانی و گزارش‌ها"
         subtitle={`تیکت ${faNum(data.tickets.total)} · گزارش ${faNum(data.reports.total)}`}
       >
-        <Bar data={supportBar} options={barOptions()} />
+        <Bar data={supportBar} options={barOptions(t)} />
       </ChartShell>
     </div>
   );

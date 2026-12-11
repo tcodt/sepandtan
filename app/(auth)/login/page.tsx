@@ -6,7 +6,7 @@ import { useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { Eye, EyeOff, Loader2, LogIn, Mail, Phone } from "lucide-react";
 import { toast } from "sonner";
 
@@ -23,6 +23,10 @@ import {
 } from "@/components/ui/card";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useLoginMutation } from "@/features/auth/hooks/use-auth-mutations";
+import {
+  AuthDivider,
+  GoogleAuthButton,
+} from "@/components/auth/google-auth-button";
 
 const loginSchema = z.object({
   contact: z.string().min(1, "این فیلد الزامی است"),
@@ -61,11 +65,10 @@ export default function LoginPage() {
     clearErrors,
   } = useForm<LoginForm>({
     resolver: zodResolver(loginSchema),
-    defaultValues: {
-      contact: "",
-      password: "",
-    },
+    defaultValues: { contact: "", password: "" },
   });
+
+  const isLoading = loginMutation.isPending;
 
   const handleContactTypeChange = (value: string) => {
     setContactType(value as "email" | "phone");
@@ -75,41 +78,33 @@ export default function LoginPage() {
 
   const onSubmit = (data: LoginForm) => {
     const contact = data.contact.trim();
-    const password = data.password;
-
-    // بک‌اند فعلی فقط login با email را پشتیبانی می‌کند
-    if (contactType === "phone") {
-      toast.error("ورود با موبایل هنوز فعال نیست. از ایمیل استفاده کنید.");
-      return;
-    }
-
-    const emailSchema = z.string().email("ایمیل معتبر وارد کنید");
-    const parsed = emailSchema.safeParse(contact);
-    if (!parsed.success) {
-      toast.error(parsed.error.issues[0]?.message ?? "ایمیل معتبر وارد کنید");
-      return;
-    }
-
-    loginMutation.mutate(
-      {
+    if (contactType === "email") {
+      const parsed = z
+        .string()
+        .email("ایمیل معتبر وارد کنید")
+        .safeParse(contact);
+      if (!parsed.success) {
+        toast.error(parsed.error.issues[0]?.message ?? "ایمیل معتبر وارد کنید");
+        return;
+      }
+      loginMutation.mutate({
         email: contact,
-        password,
-      },
-      {
-        // هدایت سفارشی در صورت نیاز (اختیاری)
-        onSuccess: () => {
-          // منطق پیش‌فرض در خود mutation هست؛
-          // اگر next داشتید می‌توانید اینجا override کنید
-          if (next === "/checkout") {
-            const planQuery = plan ? `?plan=${encodeURIComponent(plan)}` : "";
-            window.location.href = `/checkout${planQuery}`;
-          }
-        },
-      },
+        password: data.password,
+      });
+      return;
+    }
+    toast.error(
+      "ورود با موبایل هنوز فعال نیست؛ از ایمیل یا گوگل استفاده کنید.",
     );
   };
 
-  const isLoading = loginMutation.isPending;
+  const registerHref =
+    next || plan
+      ? `/register?${new URLSearchParams({
+          ...(next ? { next } : {}),
+          ...(plan ? { plan } : {}),
+        }).toString()}`
+      : "/register";
 
   return (
     <motion.div
@@ -117,101 +112,76 @@ export default function LoginPage() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.4, ease: "easeOut" }}
     >
-      <Card className="border-border bg-muted/50 backdrop-blur-md shadow-xl">
-        <CardHeader className="text-center space-y-3 pb-4">
-          <motion.div
-            initial={{ scale: 0.8, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            transition={{ delay: 0.1 }}
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10 dark:bg-primary/20"
-          >
-            <LogIn className="h-7 w-7 text-primary" />
-          </motion.div>
-
-          <CardTitle className="text-xl font-bold text-foreground sm:text-2xl">
-            ورود به سپندتن
-          </CardTitle>
-          <CardDescription className="text-sm text-muted-foreground sm:text-base">
-            دوباره خوش اومدی! برنامه‌ات منتظرته
+      <Card className="border-border bg-muted/50 shadow-xl backdrop-blur-md">
+        <CardHeader className="space-y-3 pb-4 text-center">
+          <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-primary/10 text-primary">
+            <LogIn className="size-6" aria-hidden />
+          </div>
+          <CardTitle className="text-xl sm:text-2xl">ورود به سپندتن</CardTitle>
+          <CardDescription className="text-xs sm:text-sm">
+            با ایمیل یا حساب گوگل وارد شوید
           </CardDescription>
-        </CardHeader>
-
-        <CardContent>
-          {reasonMessage && (
-            <div
+          {reasonMessage ? (
+            <p
               role="alert"
-              className="mb-4 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-2.5 text-sm text-amber-900 dark:text-amber-100"
+              className="rounded-xl border border-destructive/25 bg-destructive/5 px-3 py-2 text-xs text-destructive"
             >
               {reasonMessage}
-            </div>
-          )}
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-5">
-            {/* انتخاب ایمیل یا موبایل */}
+            </p>
+          ) : null}
+        </CardHeader>
+
+        <CardContent className="space-y-4">
+          <GoogleAuthButton mode="login" disabled={isLoading} />
+          <AuthDivider />
+
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <Tabs
+              value={contactType}
+              onValueChange={handleContactTypeChange}
+              className="w-full"
+            >
+              <TabsList className="grid w-full grid-cols-2">
+                <TabsTrigger value="email" className="gap-1.5">
+                  <Mail className="size-3.5" />
+                  ایمیل
+                </TabsTrigger>
+                <TabsTrigger value="phone" className="gap-1.5">
+                  <Phone className="size-3.5" />
+                  موبایل
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
             <div className="space-y-2">
-              <Label className="text-foreground">روش ورود</Label>
-              <Tabs
-                value={contactType}
-                onValueChange={handleContactTypeChange}
-                className="w-full"
-              >
-                <TabsList className="grid h-10 w-full grid-cols-2">
-                  <TabsTrigger value="email" className="gap-1.5 text-sm">
-                    <Mail className="h-3.5 w-3.5" />
-                    ایمیل
-                  </TabsTrigger>
-                  <TabsTrigger value="phone" className="gap-1.5 text-sm">
-                    <Phone className="h-3.5 w-3.5" />
-                    موبایل
-                  </TabsTrigger>
-                </TabsList>
-              </Tabs>
-
-              <AnimatePresence mode="wait">
-                <motion.div
-                  key={contactType}
-                  initial={{ opacity: 0, x: contactType === "email" ? -8 : 8 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={{ opacity: 0, x: contactType === "email" ? 8 : -8 }}
-                  transition={{ duration: 0.2 }}
-                >
-                  <Input
-                    id="contact"
-                    type={contactType === "email" ? "email" : "tel"}
-                    placeholder={
-                      contactType === "email"
-                        ? "example@email.com"
-                        : "09123456789"
-                    }
-                    dir={contactType === "email" ? "ltr" : "rtl"}
-                    className={`h-11 bg-background ${
-                      contactType === "email" ? "text-left" : ""
-                    }`}
-                    {...register("contact")}
-                    disabled={isLoading}
-                  />
-                </motion.div>
-              </AnimatePresence>
-
-              {errors.contact && (
+              <Label htmlFor="contact">
+                {contactType === "email" ? "ایمیل" : "موبایل"}
+              </Label>
+              <Input
+                id="contact"
+                className="h-11 bg-background"
+                dir={contactType === "email" ? "ltr" : "ltr"}
+                placeholder={
+                  contactType === "email" ? "name@example.com" : "09123456789"
+                }
+                {...register("contact")}
+                disabled={isLoading}
+              />
+              {errors.contact ? (
                 <p className="text-sm text-destructive">
                   {errors.contact.message}
                 </p>
-              )}
-
-              {contactType === "phone" && (
-                <p className="text-xs text-muted-foreground">
-                  ورود با موبایل (OTP) به‌زودی فعال می‌شود. فعلاً از ایمیل
-                  استفاده کنید.
+              ) : null}
+              {contactType === "phone" ? (
+                <p className="text-[11px] text-muted-foreground">
+                  ورود با موبایل هنوز فعال نیست؛ از ایمیل یا گوگل استفاده کنید.
                 </p>
-              )}
+              ) : null}
             </div>
 
-            {/* رمز عبور */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <Label htmlFor="password" className="text-foreground">
-                  رمز عبور
-                </Label>
+                <Label htmlFor="password">رمز عبور</Label>
                 <Link
                   href="/forgot-password"
                   className="text-xs text-primary underline-offset-4 hover:underline"
@@ -223,25 +193,26 @@ export default function LoginPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="رمز عبور خود را وارد کنید"
-                  className="h-11 bg-background pl-10"
+                  placeholder="رمز عبور"
+                  className="h-11 bg-background pe-10"
                   {...register("password")}
                   disabled={isLoading}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  className="absolute top-1/2 left-3 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                  className="absolute inset-e-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   tabIndex={-1}
+                  aria-label={showPassword ? "مخفی کردن رمز" : "نمایش رمز"}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              {errors.password && (
+              {errors.password ? (
                 <p className="text-sm text-destructive">
                   {errors.password.message}
                 </p>
-              )}
+              ) : null}
             </div>
 
             <Button
@@ -251,8 +222,8 @@ export default function LoginPage() {
             >
               {isLoading ? (
                 <>
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  در حال ورود...
+                  <Loader2 className="size-4 animate-spin" />
+                  در حال ورود…
                 </>
               ) : (
                 "ورود"
@@ -261,11 +232,11 @@ export default function LoginPage() {
           </form>
         </CardContent>
 
-        <CardFooter className="flex justify-center pt-2 pb-6">
+        <CardFooter className="justify-center pb-6 pt-2">
           <p className="text-sm text-muted-foreground">
             حساب کاربری نداری؟{" "}
             <Link
-              href="/register"
+              href={registerHref}
               className="font-medium text-primary underline-offset-4 hover:underline"
             >
               ثبت‌نام کن

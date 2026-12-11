@@ -1,113 +1,118 @@
 "use client";
 
 import Link from "next/link";
-import {
-  Play,
-  Bot,
-  Apple,
-  Scale,
-  Dumbbell,
-  User,
-  Users,
-  ClipboardList,
-} from "lucide-react";
+import { Play, Bot, Apple, Scale, ClipboardList, Sparkles } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 
-const actions = [
-  {
-    href: "/workout/today",
-    label: "تمرین امروز",
-    description: "شروع برنامه روزانه",
-    icon: Play,
-    primary: true,
-  },
-  {
-    href: "/nutrition",
-    label: "رژیم امروز",
-    description: "وعده‌ها و کالری",
-    icon: Apple,
-  },
-  {
-    href: "/dashboard#weight",
-    label: "ثبت وزن",
-    description: "پیگیری پیشرفت",
-    icon: Scale,
-  },
-  {
-    href: "/ai",
-    label: "مربی AI",
-    description: "راهنمایی هوشمند",
-    icon: Bot,
-  },
-  {
-    href: "/coaches",
-    label: "مربیان",
-    description: "درخواست همکاری",
-    icon: Users,
-    primary: false,
-  },
-  {
-    href: "/workouts",
-    label: "حرکات",
-    description: "کتابخانه تمرین",
-    icon: Dumbbell,
-  },
-  {
-    href: "/account",
-    label: "حساب من",
-    description: "پروفایل و اشتراک",
-    icon: User,
-  },
-  {
-    href: "/plans",
-    label: "برنامه‌های من",
-    description: "برنامه‌های تمرینی",
-    icon: ClipboardList,
-  },
-];
+type Action = {
+  href: string;
+  label: string;
+  description: string;
+  icon: React.ComponentType<{ className?: string }>;
+  primary?: boolean;
+};
 
-export function QuickActions() {
+type Props = {
+  hasPlan?: boolean;
+  className?: string;
+};
+
+export function QuickActions({ hasPlan = true, className }: Props) {
+  const actions: Action[] = [
+    hasPlan
+      ? {
+          href: "/workout/today",
+          label: "تمرین امروز",
+          description: "شروع یا ادامه جلسه",
+          icon: Play,
+          primary: true,
+        }
+      : {
+          href: "/#plans",
+          label: "انتخاب پلن",
+          description: "اولین قدم مسیر تناسب",
+          icon: Sparkles,
+          primary: true,
+        },
+    {
+      href: "/nutrition",
+      label: "رژیم امروز",
+      description: "وعده‌ها و کالری",
+      icon: Apple,
+    },
+    {
+      href: "/dashboard#weight",
+      label: "ثبت وزن",
+      description: "پیگیری پیشرفت",
+      icon: Scale,
+    },
+    {
+      href: "/ai",
+      label: "مربی AI",
+      description: "سؤال و راهنمایی",
+      icon: Bot,
+    },
+    {
+      href: "/plans",
+      label: "برنامه‌ها",
+      description: "مشاهده و مدیریت",
+      icon: ClipboardList,
+    },
+  ];
+
   return (
-    <div className="space-y-3">
-      <h2 className="text-sm font-semibold text-muted-foreground px-1">
-        دسترسی سریع
-      </h2>
+    <section
+      dir="rtl"
+      aria-label="اقدامات سریع"
+      className={cn("space-y-2.5", className)}
+    >
+      <div className="flex items-end justify-between gap-2 px-0.5">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">
+            اقدامات سریع
+          </h2>
+          <p className="text-[11px] text-muted-foreground">
+            میانبرهای روزانه برای ادامه مسیر
+          </p>
+        </div>
+      </div>
 
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         {actions.map((action) => {
           const Icon = action.icon;
           return (
             <Link
-              key={action.href}
+              key={action.href + action.label}
               href={action.href}
               className={cn(
-                "group flex flex-col items-center gap-2 rounded-2xl border p-4 text-center transition-all",
-                "hover:shadow-md hover:-translate-y-0.5",
+                "group flex flex-col gap-2.5 rounded-2xl border p-3 transition-all sm:p-3.5",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
                 action.primary
-                  ? "border-primary/40 bg-primary/10 hover:bg-primary/15"
-                  : "border-border bg-card/80 dark:bg-card/60 hover:bg-muted/60",
+                  ? "border-primary/35 bg-primary/10 hover:bg-primary/15"
+                  : "border-border bg-card/90 hover:border-primary/25 hover:bg-card dark:bg-card/70",
               )}
             >
               <div
                 className={cn(
-                  "w-11 h-11 rounded-xl flex items-center justify-center transition-colors",
+                  "flex size-10 items-center justify-center rounded-xl transition-colors",
                   action.primary
                     ? "bg-primary text-primary-foreground"
                     : "bg-muted text-muted-foreground group-hover:text-foreground",
                 )}
               >
-                <Icon className="w-5 h-5" />
+                <Icon className="size-4.5" aria-hidden />
               </div>
-              <div>
+              <div className="min-w-0">
                 <p
                   className={cn(
-                    "text-sm font-medium",
+                    "text-sm font-medium leading-snug",
                     action.primary ? "text-primary" : "text-foreground",
                   )}
                 >
                   {action.label}
                 </p>
-                <p className="text-[11px] text-muted-foreground mt-0.5 hidden sm:block">
+                <p className="mt-0.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">
                   {action.description}
                 </p>
               </div>
@@ -115,6 +120,6 @@ export function QuickActions() {
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
