@@ -10,16 +10,11 @@ import {
   MapPinned,
   Building2,
   AlertTriangle,
-  ChevronLeft,
-  Search,
-  MapPin,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Dialog,
   DialogContent,
@@ -38,7 +33,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
 import {
   useAdminProvinces,
   useAdminCities,
@@ -50,6 +44,13 @@ import {
   useDeleteCity,
 } from "@/features/admin/province/hooks/use-admin-province";
 import type { CityAdmin, ProvinceAdmin } from "@/features/admin/province/types";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
+import { cn } from "@/lib/utils";
 
 type EditorMode =
   | { kind: "province-create" }
@@ -58,216 +59,12 @@ type EditorMode =
   | { kind: "city-edit"; item: CityAdmin }
   | null;
 
-/* -------------------------------------------------------------------------- */
-/* Sub-components                                                             */
-/* -------------------------------------------------------------------------- */
-
-function RowSkeleton({ h = "h-14" }: { h?: string }) {
-  return <Skeleton className={cn("w-full rounded-xl", h)} />;
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
 }
 
-function CountBadge({ value }: { value: number }) {
-  return (
-    <span className="inline-flex min-w-6 items-center justify-center rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[10px] font-medium tabular-nums text-muted-foreground">
-      {value.toLocaleString("fa-IR")}
-    </span>
-  );
-}
-
-function EmptyState({
-  icon: Icon,
-  title,
-  description,
-  action,
-}: {
-  icon: React.ComponentType<{ className?: string }>;
-  title: string;
-  description?: string;
-  action?: React.ReactNode;
-}) {
-  return (
-    <Card className="border-dashed bg-muted/20 shadow-none">
-      <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-        <div className="flex h-12 w-12 items-center justify-center rounded-full bg-background ring-1 ring-border">
-          <Icon className="h-5 w-5 text-muted-foreground" />
-        </div>
-        <div className="space-y-1">
-          <p className="text-sm font-medium text-foreground">{title}</p>
-          {description && (
-            <p className="max-w-xs text-xs text-muted-foreground">
-              {description}
-            </p>
-          )}
-        </div>
-        {action}
-      </CardContent>
-    </Card>
-  );
-}
-
-function ErrorState({
-  message,
-  onRetry,
-}: {
-  message: string;
-  onRetry: () => void;
-}) {
-  return (
-    <Card className="border-destructive/30 bg-destructive/5 shadow-none">
-      <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
-        <div className="flex h-10 w-10 items-center justify-center rounded-full bg-destructive/10">
-          <AlertTriangle className="h-5 w-5 text-destructive" />
-        </div>
-        <p className="text-sm text-foreground">{message}</p>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onRetry}
-          className="gap-1.5"
-        >
-          <RefreshCw className="h-3.5 w-3.5" />
-          تلاش دوباره
-        </Button>
-      </CardContent>
-    </Card>
-  );
-}
-
-function ProvinceRow({
-  item,
-  active,
-  onSelect,
-  onEdit,
-  onDelete,
-}: {
-  item: ProvinceAdmin;
-  active: boolean;
-  onSelect: () => void;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div
-      role="button"
-      tabIndex={0}
-      aria-pressed={active}
-      aria-label={`انتخاب استان ${item.name}`}
-      onClick={onSelect}
-      onKeyDown={(e) => {
-        if (e.key === "Enter" || e.key === " ") {
-          e.preventDefault();
-          onSelect();
-        }
-      }}
-      className={cn(
-        "group flex cursor-pointer items-center gap-2 rounded-xl border p-2.5 ps-3",
-        "transition-all duration-150 ease-out motion-reduce:transition-none",
-        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
-        "hover:-translate-y-px hover:shadow-sm",
-        active
-          ? "border-primary/30 bg-primary/5 shadow-[inset_0_1px_0_0_rgba(255,255,255,0.04)] ring-1 ring-primary/20"
-          : "border-border/60 bg-card",
-      )}
-    >
-      <div
-        className={cn(
-          "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg",
-          active
-            ? "bg-primary/15 text-primary"
-            : "bg-muted text-muted-foreground group-hover:bg-muted/80",
-        )}
-      >
-        <MapPin className="h-3.5 w-3.5" />
-      </div>
-
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-semibold text-foreground">
-          {item.name}
-        </p>
-        <p className="text-[10px] text-muted-foreground">
-          {active ? "در حال مشاهده شهرها" : "برای دیدن شهرها کلیک کنید"}
-        </p>
-      </div>
-
-      <div
-        className="flex items-center gap-0.5"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`ویرایش ${item.name}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-          aria-label={`حذف ${item.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      <ChevronLeft
-        className={cn(
-          "h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150",
-          active && "-translate-x-0.5 text-primary",
-        )}
-        aria-hidden="true"
-      />
-    </div>
-  );
-}
-
-function CityRow({
-  item,
-  onEdit,
-  onDelete,
-}: {
-  item: CityAdmin;
-  onEdit: () => void;
-  onDelete: () => void;
-}) {
-  return (
-    <div className="group flex items-center gap-2 rounded-xl border border-border/60 bg-card p-2.5 ps-3 transition-all duration-150 ease-out hover:-translate-y-px hover:border-border hover:shadow-sm motion-reduce:transition-none">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted text-muted-foreground">
-        <Building2 className="h-3.5 w-3.5" />
-      </div>
-      <p className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-        {item.name}
-      </p>
-      <div className="flex items-center gap-0.5">
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-foreground"
-          onClick={onEdit}
-          aria-label={`ویرایش ${item.name}`}
-        >
-          <Pencil className="h-3.5 w-3.5" />
-        </Button>
-        <Button
-          size="icon"
-          variant="ghost"
-          className="h-7 w-7 text-muted-foreground hover:text-destructive"
-          onClick={onDelete}
-          aria-label={`حذف ${item.name}`}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
+const provinceCol = createDataTableColumnHelper<ProvinceAdmin>();
+const cityCol = createDataTableColumnHelper<CityAdmin>();
 
 export default function AdminProvincePage() {
   const [selectedProvinceId, setSelectedProvinceId] = useState<string | null>(
@@ -277,6 +74,7 @@ export default function AdminProvincePage() {
   const [nameInput, setNameInput] = useState("");
   const [nameTouched, setNameTouched] = useState(false);
   const [provinceSearch, setProvinceSearch] = useState("");
+  const [citySearch, setCitySearch] = useState("");
   const [deleteProvinceTarget, setDeleteProvinceTarget] =
     useState<ProvinceAdmin | null>(null);
   const [deleteCityTarget, setDeleteCityTarget] = useState<CityAdmin | null>(
@@ -310,6 +108,12 @@ export default function AdminProvincePage() {
     return provinces.filter((p) => p.name.toLowerCase().includes(q));
   }, [provinces, provinceSearch]);
 
+  const filteredCities = useMemo(() => {
+    const q = citySearch.trim().toLowerCase();
+    if (!q) return cities;
+    return cities.filter((c) => c.name.toLowerCase().includes(q));
+  }, [cities, citySearch]);
+
   const saving =
     createProvince.isPending ||
     updateProvince.isPending ||
@@ -320,8 +124,6 @@ export default function AdminProvincePage() {
     nameTouched && nameInput.trim().length < 2
       ? "نام باید حداقل ۲ کاراکتر باشد."
       : null;
-
-  /* ------------------------------ Handlers ------------------------------ */
 
   const openProvinceCreate = useCallback(() => {
     setNameInput("");
@@ -356,11 +158,9 @@ export default function AdminProvincePage() {
   }, [saving]);
 
   const submitEditor = useCallback(async () => {
+    setNameTouched(true);
     const name = nameInput.trim();
-    if (name.length < 2 || !editor) {
-      setNameTouched(true);
-      return;
-    }
+    if (name.length < 2 || !editor) return;
 
     try {
       if (editor.kind === "province-create") {
@@ -383,7 +183,7 @@ export default function AdminProvincePage() {
       }
       closeEditor();
     } catch {
-      /* toast in hook */
+      // hooks toast
     }
   }, [
     nameInput,
@@ -394,29 +194,6 @@ export default function AdminProvincePage() {
     updateCity,
     closeEditor,
   ]);
-
-  const confirmDeleteProvince = useCallback(async () => {
-    if (!deleteProvinceTarget) return;
-    try {
-      await deleteProvince.mutateAsync(deleteProvinceTarget.id);
-      if (selectedProvinceId === deleteProvinceTarget.id) {
-        setSelectedProvinceId(null);
-      }
-      setDeleteProvinceTarget(null);
-    } catch {
-      /* */
-    }
-  }, [deleteProvince, deleteProvinceTarget, selectedProvinceId]);
-
-  const confirmDeleteCity = useCallback(async () => {
-    if (!deleteCityTarget) return;
-    try {
-      await deleteCity.mutateAsync(deleteCityTarget.id);
-      setDeleteCityTarget(null);
-    } catch {
-      /* */
-    }
-  }, [deleteCity, deleteCityTarget]);
 
   const editorTitle =
     editor?.kind === "province-create"
@@ -429,258 +206,306 @@ export default function AdminProvincePage() {
             ? "ویرایش شهر"
             : "";
 
-  const editorContext =
-    editor?.kind === "province-create"
-      ? "یک استان جدید به فهرست اضافه کنید."
-      : editor?.kind === "province-edit"
-        ? "نام استان را ویرایش کنید. تغییر در همه فرم‌ها اعمال می‌شود."
-        : editor?.kind === "city-create"
-          ? `شهر جدید برای استان «${selectedProvince?.name ?? ""}».`
-          : editor?.kind === "city-edit"
-            ? "نام شهر را ویرایش کنید."
-            : "";
+  const provinceColumns = useMemo(
+    () =>
+      provinceCol.columns([
+        provinceCol.accessor("name", {
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column as never} title="استان" />
+          ),
+          cell: (info) => (
+            <span className="font-medium">{info.getValue()}</span>
+          ),
+        }),
+        provinceCol.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const p = row.original;
+            return (
+              <div className="flex justify-end gap-0.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openProvinceEdit(p);
+                  }}
+                  aria-label={`ویرایش ${p.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive hover:text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteProvinceTarget(p);
+                  }}
+                  aria-label={`حذف ${p.name}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
+        }),
+      ]) as AppColumnDef<ProvinceAdmin>[],
+    [openProvinceEdit],
+  );
 
-  const provinceCount = provinces.length;
-  const cityCount = cities.length;
-  const selectedProvinceHasCities = cityCount > 0;
-
-  /* ------------------------------- Render ------------------------------- */
+  const cityColumns = useMemo(
+    () =>
+      cityCol.columns([
+        cityCol.accessor("name", {
+          header: ({ column }) => (
+            <DataTableColumnHeader column={column as never} title="شهر" />
+          ),
+          cell: (info) => (
+            <span className="font-medium">{info.getValue()}</span>
+          ),
+        }),
+        cityCol.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const c = row.original;
+            return (
+              <div className="flex justify-end gap-0.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openCityEdit(c);
+                  }}
+                  aria-label={`ویرایش ${c.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive hover:text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteCityTarget(c);
+                  }}
+                  aria-label={`حذف ${c.name}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
+        }),
+      ]) as AppColumnDef<CityAdmin>[],
+    [openCityEdit],
+  );
 
   return (
-    <div dir="rtl" className="mx-auto w-full max-w-5xl space-y-5">
-      {/* ------------------------------- Header ------------------------------- */}
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-            <MapPinned className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-lg font-bold tracking-tight sm:text-xl">
-              استان و شهر
-            </h1>
-            <p className="text-xs text-muted-foreground">
-              مدیریت جغرافیایی مورد استفاده در فرم‌ها، آدرس‌ها و پروفایل‌ها
-            </p>
-          </div>
+    <div
+      dir="rtl"
+      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+    >
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <MapPinned className="size-5 text-primary" aria-hidden />
+            استان و شهر
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مدیریت جغرافیای ایران برای آدرس و فیلترها
+          </p>
         </div>
-        <div className="flex flex-wrap gap-2 self-start">
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-9 gap-1.5"
-            onClick={() => void provincesQuery.refetch()}
-            disabled={provincesQuery.isFetching}
-          >
-            <RefreshCw
-              className={cn(
-                "h-3.5 w-3.5 motion-reduce:animate-none",
-                provincesQuery.isFetching && "animate-spin",
-              )}
-              aria-hidden="true"
-            />
-            بروزرسانی
-          </Button>
-          <Button
-            size="sm"
-            className="h-9 gap-1.5"
-            onClick={openProvinceCreate}
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            استان جدید
-          </Button>
-        </div>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-10"
+          onClick={() => {
+            void provincesQuery.refetch();
+            if (selectedProvinceId) void citiesQuery.refetch();
+          }}
+          disabled={provincesQuery.isFetching || citiesQuery.isFetching}
+          aria-label="به‌روزرسانی"
+        >
+          {provincesQuery.isFetching || citiesQuery.isFetching ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <RefreshCw className="size-4" />
+          )}
+        </Button>
       </header>
 
-      {/* ------------------------------- Panes ------------------------------- */}
-      <div className="grid gap-5 lg:grid-cols-2">
-        {/* ------------------------------ Provinces ------------------------------ */}
-        <section
-          aria-labelledby="provinces-heading"
-          className="space-y-3 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:p-4"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <h2
-                id="provinces-heading"
-                className="text-sm font-semibold text-foreground"
-              >
+      {provincesQuery.isError ? (
+        <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+          <AlertTriangle className="size-6 text-destructive" />
+          <p className="text-sm font-medium text-destructive">
+            دریافت استان‌ها ناموفق بود
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void provincesQuery.refetch()}
+          >
+            تلاش دوباره
+          </Button>
+        </div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-2">
+          {/* Provinces */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+                <MapPinned className="size-4 text-muted-foreground" />
                 استان‌ها
-              </h2>
-              {!provincesQuery.isLoading && (
-                <CountBadge value={provinceCount} />
-              )}
-            </div>
-            {provinces.length > 0 && (
-              <div className="relative w-full max-w-40 sm:max-w-50">
-                <Search
-                  className="pointer-events-none absolute inset-y-0 inset-s-2.5 my-auto h-3.5 w-3.5 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  type="search"
-                  value={provinceSearch}
-                  onChange={(e) => setProvinceSearch(e.target.value)}
-                  placeholder="جستجوی استان…"
-                  className="h-8 rounded-lg bg-background ps-8 text-xs"
-                  aria-label="جستجوی استان"
-                />
-              </div>
-            )}
-          </div>
-
-          {provincesQuery.isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <RowSkeleton key={i} />
-              ))}
-            </div>
-          ) : provincesQuery.isError ? (
-            <ErrorState
-              message="دریافت استان‌ها ناموفق بود"
-              onRetry={() => void provincesQuery.refetch()}
-            />
-          ) : provinces.length === 0 ? (
-            <EmptyState
-              icon={MapPin}
-              title="هنوز استانی ثبت نشده است"
-              description="اولین استان را اضافه کنید تا بتوانید شهرها را نیز مدیریت کنید."
-              action={
-                <Button
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={openProvinceCreate}
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  افزودن اولین استان
-                </Button>
-              }
-            />
-          ) : filteredProvinces.length === 0 ? (
-            <EmptyState
-              icon={Search}
-              title="نتیجه‌ای یافت نشد"
-              description={`هیچ استانی با «${provinceSearch}» مطابقت ندارد.`}
-            />
-          ) : (
-            <div
-              className="space-y-2"
-              role="listbox"
-              aria-label="فهرست استان‌ها"
-            >
-              {filteredProvinces.map((p) => (
-                <ProvinceRow
-                  key={p.id}
-                  item={p}
-                  active={p.id === selectedProvinceId}
-                  onSelect={() => setSelectedProvinceId(p.id)}
-                  onEdit={() => openProvinceEdit(p)}
-                  onDelete={() => setDeleteProvinceTarget(p)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-
-        {/* ------------------------------ Cities ------------------------------ */}
-        <section
-          aria-labelledby="cities-heading"
-          className="space-y-3 rounded-2xl border border-border/60 bg-muted/20 p-3 sm:p-4"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <h2
-                id="cities-heading"
-                className="text-sm font-semibold text-foreground"
-              >
-                شهرها
-              </h2>
-              {selectedProvince && (
-                <span className="truncate text-xs text-muted-foreground">
-                  · {selectedProvince.name}
+                <span className="text-xs font-normal text-muted-foreground">
+                  ({fa(provinces.length)})
                 </span>
-              )}
-              {selectedProvinceId && !citiesQuery.isLoading && (
-                <CountBadge value={cityCount} />
-              )}
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8"
+                onClick={openProvinceCreate}
+              >
+                <Plus className="me-1 size-3.5" />
+                استان
+              </Button>
             </div>
-            <Button
-              size="sm"
-              variant="outline"
-              className="h-8 gap-1.5"
-              disabled={!selectedProvinceId || saving}
-              onClick={openCityCreate}
-            >
-              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-              شهر جدید
-            </Button>
-          </div>
+            <DataTable
+              columns={provinceColumns}
+              data={filteredProvinces}
+              getRowId={(r) => r.id}
+              isLoading={provincesQuery.isLoading}
+              isFetching={provincesQuery.isFetching}
+              searchValue={provinceSearch}
+              onSearchChange={setProvinceSearch}
+              searchPlaceholder="جستجوی استان…"
+              density="compact"
+              emptyTitle="استانی ثبت نشده"
+              onRowClick={(row) => {
+                setSelectedProvinceId(row.original.id);
+                setCitySearch("");
+              }}
+              className={cn(
+                selectedProvinceId
+                  ? "[&_tbody_tr[data-state=selected]]:bg-primary/5"
+                  : undefined,
+              )}
+            />
+            {selectedProvince ? (
+              <p className="text-[11px] text-muted-foreground">
+                انتخاب‌شده:{" "}
+                <span className="font-medium text-foreground">
+                  {selectedProvince.name}
+                </span>
+              </p>
+            ) : (
+              <p className="text-[11px] text-muted-foreground">
+                یک استان را انتخاب کنید تا شهرهایش نمایش داده شود.
+              </p>
+            )}
+          </section>
 
-          {!selectedProvinceId ? (
-            <EmptyState
-              icon={Building2}
-              title="یک استان را انتخاب کنید"
-              description="با انتخاب یک استان از ستون کناری، شهرهای آن نمایش داده می‌شود."
-            />
-          ) : citiesQuery.isLoading ? (
-            <div className="space-y-2">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <RowSkeleton key={i} h="h-12" />
-              ))}
+          {/* Cities */}
+          <section className="space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold">
+                <Building2 className="size-4 text-muted-foreground" />
+                شهرها
+                {selectedProvince ? (
+                  <span className="text-xs font-normal text-muted-foreground">
+                    ({fa(cities.length)})
+                  </span>
+                ) : null}
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                className="h-8"
+                disabled={!selectedProvinceId}
+                onClick={openCityCreate}
+              >
+                <Plus className="me-1 size-3.5" />
+                شهر
+              </Button>
             </div>
-          ) : citiesQuery.isError ? (
-            <ErrorState
-              message="دریافت شهرها ناموفق بود"
-              onRetry={() => void citiesQuery.refetch()}
-            />
-          ) : cities.length === 0 ? (
-            <EmptyState
-              icon={Building2}
-              title="شهری ثبت نشده است"
-              description={`برای استان «${selectedProvince?.name ?? ""}» هنوز شهری ثبت نشده است.`}
-              action={
-                <Button size="sm" className="gap-1.5" onClick={openCityCreate}>
-                  <Plus className="h-3.5 w-3.5" />
-                  افزودن اولین شهر
+
+            {!selectedProvinceId ? (
+              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-muted/20 px-4 py-16 text-center">
+                <Building2 className="mb-2 size-8 text-muted-foreground/50" />
+                <p className="text-sm text-muted-foreground">
+                  ابتدا یک استان انتخاب کنید
+                </p>
+              </div>
+            ) : citiesQuery.isError ? (
+              <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
+                <AlertTriangle className="size-5 text-destructive" />
+                <p className="text-sm text-destructive">
+                  دریافت شهرها ناموفق بود
+                </p>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void citiesQuery.refetch()}
+                >
+                  تلاش دوباره
                 </Button>
-              }
-            />
-          ) : (
-            <div className="space-y-2" role="list" aria-label="فهرست شهرها">
-              {cities.map((c) => (
-                <CityRow
-                  key={c.id}
-                  item={c}
-                  onEdit={() => openCityEdit(c)}
-                  onDelete={() => setDeleteCityTarget(c)}
-                />
-              ))}
-            </div>
-          )}
-        </section>
-      </div>
+              </div>
+            ) : (
+              <DataTable
+                columns={cityColumns}
+                data={filteredCities}
+                getRowId={(r) => r.id}
+                isLoading={citiesQuery.isLoading}
+                isFetching={citiesQuery.isFetching}
+                searchValue={citySearch}
+                onSearchChange={setCitySearch}
+                searchPlaceholder="جستجوی شهر…"
+                density="compact"
+                emptyTitle="شهری برای این استان ثبت نشده"
+              />
+            )}
+          </section>
+        </div>
+      )}
 
-      {/* ------------------------------ Editor dialog ------------------------------ */}
-      <Dialog open={!!editor} onOpenChange={(o) => !o && closeEditor()}>
+      {/* Name editor */}
+      <Dialog
+        open={Boolean(editor)}
+        onOpenChange={(open) => {
+          if (!open) closeEditor();
+        }}
+      >
         <DialogContent dir="rtl" className="max-w-sm">
           <DialogHeader className="p-3">
             <DialogTitle>{editorTitle}</DialogTitle>
-            <DialogDescription>{editorContext}</DialogDescription>
+            <DialogDescription>
+              نام را با حداقل ۲ کاراکتر وارد کنید.
+            </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2">
+          <div className="space-y-1.5">
             <Label htmlFor="geo-name">نام</Label>
             <Input
               id="geo-name"
+              className="h-10"
               value={nameInput}
-              onChange={(e) => setNameInput(e.target.value)}
-              onBlur={() => setNameTouched(true)}
-              className={cn(
-                "h-11",
-                nameError &&
-                  "border-destructive focus-visible:ring-destructive/30",
-              )}
+              onChange={(e) => {
+                setNameInput(e.target.value);
+                setNameTouched(true);
+              }}
               autoFocus
-              aria-invalid={!!nameError}
-              aria-describedby={nameError ? "geo-name-error" : undefined}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -689,110 +514,105 @@ export default function AdminProvincePage() {
               }}
             />
             {nameError ? (
-              <p
-                id="geo-name-error"
-                className="text-xs text-destructive"
-                role="alert"
-              >
-                {nameError}
-              </p>
-            ) : (
-              <p className="text-[10px] text-muted-foreground">
-                حداقل ۲ کاراکتر، به فارسی.
-              </p>
-            )}
+              <p className="text-xs text-destructive">{nameError}</p>
+            ) : null}
           </div>
-          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row">
-            <Button variant="outline" onClick={closeEditor} disabled={saving}>
+          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={closeEditor}
+            >
               انصراف
             </Button>
             <Button
-              onClick={() => void submitEditor()}
+              type="button"
               disabled={saving || nameInput.trim().length < 2}
+              onClick={() => void submitEditor()}
             >
-              {saving ? (
-                <Loader2
-                  className="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
-                />
-              ) : null}
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
               ذخیره
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* ------------------------------ Delete province ------------------------------ */}
       <AlertDialog
-        open={!!deleteProvinceTarget}
-        onOpenChange={(o) => !o && setDeleteProvinceTarget(null)}
+        open={Boolean(deleteProvinceTarget)}
+        onOpenChange={(open) => !open && setDeleteProvinceTarget(null)}
       >
-        <AlertDialogContent dir="rtl">
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-                <AlertTriangle className="h-4 w-4" />
-              </span>
-              حذف استان
-            </AlertDialogTitle>
-            <AlertDialogDescription className="space-y-2 pt-2">
-              <span className="block">
-                استان «{deleteProvinceTarget?.name}» حذف خواهد شد.
-              </span>
-              {deleteProvinceTarget &&
-                selectedProvinceId === deleteProvinceTarget.id &&
-                selectedProvinceHasCities && (
-                  <span className="block rounded-md border border-destructive/20 bg-destructive/5 px-2 py-1.5 text-[11px] text-destructive">
-                    توجه: این استان شامل {cityCount.toLocaleString("fa-IR")} شهر
-                    است. حذف استان ممکن است شهرهای مرتبط را نیز حذف کند.
-                  </span>
-                )}
+            <AlertDialogTitle>حذف استان؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{deleteProvinceTarget?.name}» و شهرهای وابسته ممکن است حذف یا
+              مسدود شوند.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row">
-            <AlertDialogCancel>انصراف</AlertDialogCancel>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteProvince.isPending}>
+              انصراف
+            </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => void confirmDeleteProvince()}
               disabled={deleteProvince.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!deleteProvinceTarget) return;
+                deleteProvince.mutate(deleteProvinceTarget.id, {
+                  onSuccess: () => {
+                    if (selectedProvinceId === deleteProvinceTarget.id) {
+                      setSelectedProvinceId(null);
+                    }
+                    setDeleteProvinceTarget(null);
+                  },
+                });
+              }}
             >
               {deleteProvince.isPending ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              ) : null}
-              حذف استان
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : (
+                <Trash2 className="me-2 size-4" />
+              )}
+              حذف
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
-      {/* ------------------------------ Delete city ------------------------------ */}
       <AlertDialog
-        open={!!deleteCityTarget}
-        onOpenChange={(o) => !o && setDeleteCityTarget(null)}
+        open={Boolean(deleteCityTarget)}
+        onOpenChange={(open) => !open && setDeleteCityTarget(null)}
       >
-        <AlertDialogContent dir="rtl">
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle className="flex items-center gap-2">
-              <span className="flex h-8 w-8 items-center justify-center rounded-full bg-destructive/10 text-destructive">
-                <AlertTriangle className="h-4 w-4" />
-              </span>
-              حذف شهر
-            </AlertDialogTitle>
-            <AlertDialogDescription className="pt-2">
-              شهر «{deleteCityTarget?.name}» حذف شود؟ این عمل قابل بازگشت نیست.
+            <AlertDialogTitle>حذف شهر؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{deleteCityTarget?.name}» حذف می‌شود.
             </AlertDialogDescription>
           </AlertDialogHeader>
-          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row">
-            <AlertDialogCancel>انصراف</AlertDialogCancel>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteCity.isPending}>
+              انصراف
+            </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              onClick={() => void confirmDeleteCity()}
               disabled={deleteCity.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!deleteCityTarget) return;
+                deleteCity.mutate(deleteCityTarget.id, {
+                  onSettled: () => setDeleteCityTarget(null),
+                });
+              }}
             >
               {deleteCity.isPending ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              ) : null}
-              حذف شهر
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : (
+                <Trash2 className="me-2 size-4" />
+              )}
+              حذف
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

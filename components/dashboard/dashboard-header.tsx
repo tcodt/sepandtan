@@ -1,61 +1,81 @@
 "use client";
 
+import Link from "next/link";
+import { LogOut, Settings, Flame, Home } from "lucide-react";
+
 import { useUserStore } from "@/lib/store/user-store";
 import { ModeToggle } from "@/components/common/mode-toggle";
 import { Button } from "@/components/ui/button";
-import { LogOut, Settings, Flame, Home } from "lucide-react";
-import Link from "next/link";
 import { LogoutDialog } from "../common/logout-dialog";
 
 export function DashboardHeader() {
-  const { user } = useUserStore();
+  const user = useUserStore((s) => s.user);
+  const firstName = user?.name?.trim().split(/\s+/)[0] || "ورزشکار";
 
   return (
-    <header className="border-b border-border bg-card/50 backdrop-blur-sm sticky top-0 z-30">
-      <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
-        <Link href="/account" className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
+    <header
+      dir="rtl"
+      className="sticky top-0 z-30 border-b border-border/80 bg-card/80 backdrop-blur-md"
+    >
+      <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4 sm:h-16 sm:px-6">
+        <Link
+          href="/account"
+          className="flex min-w-0 items-center gap-2.5 rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40"
+        >
+          <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-primary/10">
             {user?.avatarUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
               <img
-                src={user?.avatarUrl}
-                alt={user?.name}
-                className="w-8 h-8 rounded-full object-cover"
+                src={user.avatarUrl}
+                alt=""
+                className="size-9 object-cover"
               />
             ) : (
-              <Flame className="w-5 h-5 text-primary" />
+              <Flame className="size-5 text-primary" aria-hidden />
             )}
           </div>
-          <div>
-            <p className="text-sm font-semibold text-foreground leading-none">
-              سلام {user?.name?.split(" ")[0] || "ورزشکار"} 👋
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold leading-none text-foreground">
+              سلام {firstName}
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              داشبورد سپندتن
+            <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
+              داشبورد روزانه · تمرین و رژیم
             </p>
           </div>
         </Link>
 
-        <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" asChild className="rounded-full">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+          <Button
+            variant="ghost"
+            size="icon"
+            asChild
+            className="size-9 rounded-full"
+            aria-label="صفحه اصلی"
+          >
             <Link href="/">
-              <Home className="w-4 h-4" />
+              <Home className="size-4" />
             </Link>
           </Button>
           <ModeToggle />
-          <Button variant="ghost" size="icon" asChild className="rounded-full">
+          <Button
+            variant="ghost"
+            size="icon"
+            asChild
+            className="size-9 rounded-full"
+            aria-label="تنظیمات"
+          >
             <Link href="/settings">
-              <Settings className="w-4 h-4" />
+              <Settings className="size-4" />
             </Link>
           </Button>
           <LogoutDialog>
             <Button
               variant="ghost"
-              size="icon"
-              className="text-destructive hover:text-destructive rounded-lg w-auto px-1 py-0.5"
+              size="sm"
+              className="h-9 gap-1.5 rounded-xl px-2 text-destructive hover:text-destructive"
             >
-              <LogOut className="w-4 h-4" />
-              <span>خروج</span>
+              <LogOut className="size-4" />
+              <span className="hidden text-xs sm:inline">خروج</span>
             </Button>
           </LogoutDialog>
         </div>

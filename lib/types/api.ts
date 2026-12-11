@@ -8,9 +8,12 @@ export type BackendRole =
 
 export type BackendUserStatus = "ACTIVE" | "SUSPENDED" | "DELETED";
 
+/** Patch into lib/types/api.ts — RegisterDto / LoginDto already have googleIdToken */
+
 export type LoginDto = {
   email?: string;
   password?: string;
+  /** ID token گوگل؛ به‌جای email و password */
   googleIdToken?: string;
 };
 
@@ -19,7 +22,14 @@ export type RegisterDto = {
   email?: string;
   phone?: string;
   password?: string;
+  /** ID token گوگل؛ به‌جای name / email / password */
   googleIdToken?: string;
+  /**
+   * کد دعوت (اختیاری) — در swagger فعلی RegisterDto نیست؛
+   * اگر ValidationPipe whitelist سخت باشد بک‌اند باید فیلد را به DTO اضافه کند.
+   * مدل User در Prisma: referralCode / referredBy (عمومی برای همه کاربران، نه فقط مربی).
+   */
+  referralCode?: string;
 };
 
 export type AuthEntities = {

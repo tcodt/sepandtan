@@ -497,7 +497,7 @@ function NavList({
 /*                            Brand / Sidebar header                          */
 /* -------------------------------------------------------------------------- */
 
-function BrandHeader() {
+function BrandHeader({ name }: { name?: string | null }) {
   return (
     <div className="relative flex h-16 shrink-0 items-center gap-3 border-b border-border/60 px-4">
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-linear-to-r from-transparent via-primary/40 to-transparent" />
@@ -505,7 +505,7 @@ function BrandHeader() {
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-1.5">
           <span className="truncate text-[13px] font-bold text-foreground">
-            پنل ادمین
+            {name || "پنل ادمین"}
           </span>
           <Sparkles
             className="h-3 w-3 shrink-0 text-primary/70"
@@ -647,7 +647,7 @@ export default function AdminLayout({
           className="pointer-events-none absolute inset-x-0 top-0 h-40 bg-linear-to-b from-primary/6 to-transparent"
           aria-hidden="true"
         />
-        <BrandHeader />
+        <BrandHeader name={user?.name} />
         <NavList
           pathname={pathname}
           query={query}
