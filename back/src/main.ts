@@ -10,7 +10,7 @@ import { NestExpressApplication } from '@nestjs/platform-express';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
-
+  const portApi = process.env.PORT ?? 3000
   // Enable CORS with specific origins in production
   const isProduction = process.env.NODE_ENV === 'production';
 
@@ -46,7 +46,7 @@ async function bootstrap() {
       .setTitle('Marketino API')
       .setDescription('Marketino Website API ')
       .setVersion('1.0')
-      .addServer('http://localhost:3000', 'Local Server')
+      .addServer(`http://localhost:${portApi}`, 'Local Server')
       .addServer('https://domaintest.com', 'Test Server...')
       .addBearerAuth()
       .addCookieAuth('token')
@@ -68,10 +68,11 @@ async function bootstrap() {
         },
       },
     });
-    console.log('Address Swagger ----> http://localhost:3000/api/');
+    console.log(`Address Swagger ----> http://localhost:${portApi}/api/`);
   }
+  console.log(process.env.PORT);
 
-  await app.listen(process.env.PORT ?? 3000);
+  await app.listen(portApi);
 }
 
 bootstrap();
