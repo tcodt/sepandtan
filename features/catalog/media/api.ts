@@ -12,12 +12,31 @@ import type {
   MediaListResponse,
   UploadMediaInput,
 } from "../types";
+import { MEDIA_CDN_BASE } from "../utils";
+
+/** Relative path for ticket/media APIs (never full CDN URL). */
+export function toStoragePath(pathOrUrl: string): string {
+  let p = pathOrUrl.trim();
+  if (!p) return p;
+  const bases = [
+    MEDIA_CDN_BASE.replace(/\/$/, ""),
+    "https://c333224.parspack.net",
+  ];
+  for (const b of bases) {
+    if (p.startsWith(b + "/")) {
+      p = p.slice(b.length + 1);
+      break;
+    }
+  }
+  return p.replace(/^\//, "");
+}
 
 function mapMedia(raw: unknown): MediaItem | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const id = asString(r.id);
-  const path = asString(r.url);
-  if (!id || !path) return null;
+  const rawPath = asString(r.url) ?? asString(r.path);
+  if (!id || !rawPath) return null;
+  const path = toStoragePath(rawPath);
 
   return {
     id,
@@ -106,10 +125,36 @@ function extractUploaded(raw: unknown): MediaItem | null {
 }
 
 /** POST /media — فقط تصویر */
-export async function uploadImage(input: UploadMediaInput): Promise<MediaItem> {
-  const { data } = await apiClient.post("/media", buildFormData(input), {
+/**
+ * FormData must NOT keep instance default Content-Type: application/json.
+ * Let the runtime set multipart boundary automatically.
+ */
+async function postMultipart(
+  url: string,
+  formData: FormData,
+): Promise<unknown> {
+  const { data } = await apiClient.post(url, formData, {
     headers: { "Content-Type": "multipart/form-data" },
+    transformRequest: [
+      (body, headers) => {
+        if (body instanceof FormData && headers) {
+          // Axios / browser will set multipart;boundary=...
+          if (typeof headers.delete === "function") {
+            headers.delete("Content-Type");
+          } else {
+            delete (headers as Record<string, unknown>)["Content-Type"];
+            delete (headers as Record<string, unknown>)["content-type"];
+          }
+        }
+        return body;
+      },
+    ],
   });
+  return data;
+}
+
+export async function uploadImage(input: UploadMediaInput): Promise<MediaItem> {
+  const data = await postMultipart("/media", buildFormData(input));
   const item = extractUploaded(data);
   if (!item) throw new Error("پاسخ آپلود نامعتبر است");
   return item;
@@ -117,9 +162,7 @@ export async function uploadImage(input: UploadMediaInput): Promise<MediaItem> {
 
 /** POST /media/upload — تصویر / ویدیو / صدا / سند */
 export async function uploadMedia(input: UploadMediaInput): Promise<MediaItem> {
-  const { data } = await apiClient.post("/media/upload", buildFormData(input), {
-    headers: { "Content-Type": "multipart/form-data" },
-  });
+  const data = await postMultipart("/media/upload", buildFormData(input));
   const item = extractUploaded(data);
   if (!item) throw new Error("پاسخ آپلود نامعتبر است");
   return item;

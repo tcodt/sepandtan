@@ -417,7 +417,9 @@ export default function RolePendingPage() {
                   <Button
                     variant="outline"
                     className="w-full"
-                    onClick={() => router.replace("/support")}
+                    onClick={() =>
+                      router.replace("/support?from=/role-pending")
+                    }
                   >
                     تماس با پشتیبانی
                     <ArrowRight className="h-4 w-4" />

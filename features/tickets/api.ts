@@ -55,10 +55,13 @@ function mapMessage(raw: unknown): TicketMessage | null {
     createdAt: asString(r.createdAt) ?? "",
     updatedAt: asString(r.updatedAt) ?? "",
     images: asArray(r.images).map((img) => {
+      if (typeof img === "string") {
+        return { id: img, url: resolveMediaUrl(img) };
+      }
       const ir = (img ?? {}) as Record<string, unknown>;
       const path = asString(ir.url) ?? "";
       return {
-        id: asString(ir.id) ?? "",
+        id: asString(ir.id) ?? path,
         url: resolveMediaUrl(path),
       };
     }),
@@ -75,6 +78,7 @@ function mapTicketDetail(raw: unknown): TicketDetail | null {
   if (!base) return null;
   const r = (raw ?? {}) as Record<string, unknown>;
   const user = (r.user ?? {}) as Record<string, unknown>;
+  const messagesRaw = r.ticketMessages ?? r.messages ?? [];
   return {
     ...base,
     user: {
@@ -83,7 +87,7 @@ function mapTicketDetail(raw: unknown): TicketDetail | null {
       role: asString(user.role) ?? "",
       phone: asString(user.phone),
     },
-    ticketMessages: asArray(r.ticketMessages ?? r.messages)
+    ticketMessages: asArray(messagesRaw)
       .map(mapMessage)
       .filter((m): m is TicketMessage => m !== null),
   };
@@ -138,15 +142,59 @@ export async function fetchAdminTickets(
 export async function fetchTicketById(
   id: string,
 ): Promise<TicketDetail | null> {
-  const { data } = await apiClient.get(`/tickets/${id}`);
+  const { data } = await apiClient.get(`/tickets/${encodeURIComponent(id)}`);
   return mapTicketDetail(data);
 }
 
-/** POST /tickets */
+/**
+ * POST /tickets
+ * Do NOT send empty orderId (UUID validators return 400).
+ * orderId only when a real order UUID exists.
+ */
 export async function createTicket(
   payload: CreateTicketInput,
 ): Promise<unknown> {
-  const { data } = await apiClient.post("/tickets", payload);
+  const title = payload.title?.trim();
+  const content = payload.content?.trim();
+  const priority = payload.priority || "MEDIUM";
+
+  if (!title) throw new Error("عنوان تیکت الزامی است");
+  if (!content) throw new Error("متن پیام الزامی است");
+
+  const body: Record<string, unknown> = {
+    title,
+    content,
+    priority,
+  };
+
+  const orderId = payload.orderId?.trim();
+  if (orderId && orderId.length > 10) {
+    body.orderId = orderId;
+  }
+
+  const images = (payload.images ?? [])
+    .map((x) => x?.trim())
+    .filter((x): x is string => Boolean(x))
+    .map((x) => {
+      // strip CDN base if client sent absolute URL
+      const cdn = (
+        process.env.NEXT_PUBLIC_MEDIA_CDN_URL || "https://c333224.parspack.net"
+      ).replace(/\/$/, "");
+      if (x.startsWith(cdn + "/")) return x.slice(cdn.length + 1);
+      if (x.startsWith("http://") || x.startsWith("https://")) {
+        try {
+          return new URL(x).pathname.replace(/^\//, "");
+        } catch {
+          return x;
+        }
+      }
+      return x.replace(/^\//, "");
+    });
+  if (images.length) {
+    body.images = images;
+  }
+
+  const { data } = await apiClient.post("/tickets", body);
   return data;
 }
 
@@ -155,9 +203,18 @@ export async function addTicketMessage(
   ticketId: string,
   payload: CreateTicketMessageInput,
 ): Promise<unknown> {
+  const content = payload.content?.trim();
+  if (!content) throw new Error("متن پیام خالی است");
+
+  const body: Record<string, unknown> = { content };
+  const images = (payload.images ?? [])
+    .map((x) => x?.trim())
+    .filter((x): x is string => Boolean(x));
+  if (images.length) body.images = images;
+
   const { data } = await apiClient.post(
-    `/tickets/${ticketId}/messages`,
-    payload,
+    `/tickets/${encodeURIComponent(ticketId)}/messages`,
+    body,
   );
   return data;
 }
@@ -167,17 +224,21 @@ export async function updateTicket(
   id: string,
   payload: UpdateTicketInput,
 ): Promise<void> {
-  await apiClient.patch(`/tickets/${id}`, payload);
+  await apiClient.patch(`/tickets/${encodeURIComponent(id)}`, {
+    status: payload.status,
+    priority: payload.priority,
+    isUserRead: payload.isUserRead,
+  });
 }
 
 /** PATCH /tickets/{id}/read — User */
 export async function markTicketRead(id: string): Promise<void> {
-  await apiClient.patch(`/tickets/${id}/read`);
+  await apiClient.patch(`/tickets/${encodeURIComponent(id)}/read`);
 }
 
 /** DELETE /tickets/{id} — Admin */
 export async function deleteTicket(id: string): Promise<void> {
-  await apiClient.delete(`/tickets/${id}`);
+  await apiClient.delete(`/tickets/${encodeURIComponent(id)}`);
 }
 
 /** GET /tickets/admin/stats */
