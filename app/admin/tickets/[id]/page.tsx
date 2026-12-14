@@ -29,7 +29,6 @@ import type {
   TicketStatus,
 } from "@/features/admin/tickets/types";
 import { cn } from "@/lib/utils";
-import { resolveMediaUrl } from "@/features/catalog/utils";
 
 const STATUS_LABEL: Record<string, string> = {
   PENDING: "در انتظار",
@@ -325,9 +324,15 @@ export default function AdminTicketDetailPage() {
                     {m.images?.length ? (
                       <ul className="mt-2 flex flex-wrap gap-2">
                         {m.images.map((img, idx) => {
-                          const src = resolveMediaUrl(img);
+                          const src = typeof img === "string" ? img : img.url;
                           return (
-                            <li key={`${m.id}-img-${idx}`}>
+                            <li
+                              key={
+                                typeof img === "string"
+                                  ? `${m.id}-${idx}`
+                                  : img.id || `${m.id}-${idx}`
+                              }
+                            >
                               <a
                                 href={src}
                                 target="_blank"
