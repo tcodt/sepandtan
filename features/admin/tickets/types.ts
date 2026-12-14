@@ -12,8 +12,11 @@ export type AdminTicketListItem = {
   updatedAt: string;
   userId: string | null;
   userName: string | null;
+  storeName: string | null;
   orderId: string | null;
   orderNumber: string | null;
+  orderStatus: string | null;
+  orderTotalPrice: string | null;
 };
 
 export type TicketMessage = {
@@ -24,10 +27,13 @@ export type TicketMessage = {
   senderName: string | null;
   senderRole: string | null;
   createdAt: string;
-  images: string[];
+  updatedAt: string;
+  images: Array<{ id: string; url: string }>;
 };
 
 export type AdminTicketDetail = AdminTicketListItem & {
+  userRole: string | null;
+  userPhone: string | null;
   messages: TicketMessage[];
 };
 
@@ -36,7 +42,9 @@ export type AdminTicketsFilters = {
   limit?: number;
   order?: "asc" | "desc";
   search?: string;
+  /** Required by API — use ALL when no filter */
   status?: TicketStatus | "ALL";
+  /** Required by API — use ALL when no filter */
   priority?: TicketPriority | "ALL";
 };
 

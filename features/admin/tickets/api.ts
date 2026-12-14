@@ -19,7 +19,7 @@ function asString(v: unknown): string | null {
   return null;
 }
 
-/** orderId may be string | null | {} from Prisma/Nest serialization */
+/** orderId / phone may be string | null | {} */
 function asId(v: unknown): string | null {
   if (v == null) return null;
   if (typeof v === "string" && v.trim()) return v.trim();
@@ -41,7 +41,7 @@ function asBool(v: unknown): boolean {
   return v === true || v === "true" || v === 1;
 }
 
-function unwrapPayload(data: unknown): Record<string, unknown> {
+function unwrapRecord(data: unknown): Record<string, unknown> {
   if (data == null || typeof data !== "object") return {};
   const r = data as Record<string, unknown>;
   if (r.data && typeof r.data === "object" && !Array.isArray(r.data)) {
@@ -60,6 +60,10 @@ function mapListItem(raw: unknown): AdminTicketListItem | null {
   if (!id) return null;
 
   const user = (r.user ?? {}) as Record<string, unknown>;
+  const store =
+    user.store && typeof user.store === "object"
+      ? (user.store as Record<string, unknown>)
+      : {};
   const orderRaw = r.order;
   const order =
     orderRaw && typeof orderRaw === "object" && !Array.isArray(orderRaw)
@@ -77,8 +81,11 @@ function mapListItem(raw: unknown): AdminTicketListItem | null {
     updatedAt: asString(r.updatedAt) || "",
     userId: asString(r.userId) || asString(user.id),
     userName: asString(user.name),
+    storeName: asString(store.name),
     orderId: asId(r.orderId) || asId(order.id),
     orderNumber: asString(order.orderNumber),
+    orderStatus: asString(order.status),
+    orderTotalPrice: asString(order.totalPrice),
   };
 }
 
@@ -90,11 +97,18 @@ function mapMessage(raw: unknown): TicketMessage | null {
   const imagesRaw = Array.isArray(r.images) ? r.images : [];
   const images = imagesRaw
     .map((img) => {
-      if (typeof img === "string") return resolveMediaUrl(img);
-      const url = asString((img as Record<string, unknown>)?.url);
-      return url ? resolveMediaUrl(url) : null;
+      if (typeof img === "string") {
+        return { id: img, url: resolveMediaUrl(img) };
+      }
+      const ir = (img ?? {}) as Record<string, unknown>;
+      const path = asString(ir.url);
+      if (!path) return null;
+      return {
+        id: asString(ir.id) || path,
+        url: resolveMediaUrl(path),
+      };
     })
-    .filter((x): x is string => Boolean(x));
+    .filter((x): x is { id: string; url: string } => x !== null);
 
   return {
     id,
@@ -104,48 +118,51 @@ function mapMessage(raw: unknown): TicketMessage | null {
     senderName: asString(sender.name),
     senderRole: asString(sender.role),
     createdAt: asString(r.createdAt) || "",
+    updatedAt: asString(r.updatedAt) || "",
     images,
   };
 }
 
-function extractList(root: Record<string, unknown>): unknown[] {
-  for (const key of ["tickets", "data", "items", "results"]) {
-    if (Array.isArray(root[key])) return root[key] as unknown[];
-  }
-  if (Array.isArray(root)) return root as unknown[];
-  return [];
-}
-
-/** GET /tickets/admin/all */
+/**
+ * GET /tickets/admin/all
+ * status & priority are required query params (enum includes ALL).
+ * Response: { tickets, pagination: { total } }
+ */
 export async function fetchAdminTickets(
   filters: AdminTicketsFilters = {},
 ): Promise<AdminTicketsResponse> {
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 20;
+  const status = filters.status ?? "ALL";
+  const priority = filters.priority ?? "ALL";
+
   const { data } = await apiClient.get("/tickets/admin/all", {
     params: {
       page,
       limit,
       order: filters.order ?? "desc",
-      search: filters.search || undefined,
-      status:
-        filters.status && filters.status !== "ALL" ? filters.status : undefined,
-      priority:
-        filters.priority && filters.priority !== "ALL"
-          ? filters.priority
-          : undefined,
+      search: filters.search?.trim() || undefined,
+      status,
+      priority,
     },
   });
 
   const root = (data ?? {}) as Record<string, unknown>;
-  const items = extractList(root)
+  const list = Array.isArray(root.tickets)
+    ? root.tickets
+    : Array.isArray(root.data)
+      ? root.data
+      : Array.isArray(data)
+        ? (data as unknown[])
+        : [];
+
+  const items = list
     .map(mapListItem)
     .filter((x): x is AdminTicketListItem => x !== null);
 
   const pag = (root.pagination ?? root.meta ?? {}) as Record<string, unknown>;
   const total = num(pag.total, items.length);
-  const totalPages =
-    num(pag.totalPages, 0) || Math.max(1, Math.ceil(total / limit) || 1);
+  const totalPages = Math.max(1, Math.ceil(total / limit) || 1);
   const currentPage = num(pag.page, page) || page;
 
   return {
@@ -155,7 +172,13 @@ export async function fetchAdminTickets(
       limit,
       total,
       totalPages,
-      nextPage: currentPage < totalPages ? currentPage + 1 : null,
+      nextPage:
+        asId(pag.nextPage) != null
+          ? num(pag.nextPage, currentPage < totalPages ? currentPage + 1 : 0) ||
+            null
+          : currentPage < totalPages
+            ? currentPage + 1
+            : null,
       prevPage: currentPage > 1 ? currentPage - 1 : null,
     },
   };
@@ -175,11 +198,8 @@ export async function fetchTicketStats(): Promise<TicketStats> {
 }
 
 /**
- * GET /tickets/{id}
- * Response shape (swagger TicketDetailEntity):
- * - ticketMessages[] (not `messages`)
- * - orderId may be null / empty object
- * - user.phone may be null / object
+ * GET /tickets/{id} — TicketDetailEntity
+ * Messages key: ticketMessages
  */
 export async function fetchTicketById(id: string): Promise<AdminTicketDetail> {
   const ticketId = id?.trim();
@@ -189,10 +209,11 @@ export async function fetchTicketById(id: string): Promise<AdminTicketDetail> {
     `/tickets/${encodeURIComponent(ticketId)}`,
   );
 
-  const r = unwrapPayload(data);
+  const r = unwrapRecord(data);
   const base = mapListItem(r);
   if (!base) throw new Error("تیکت پیدا نشد");
 
+  const user = (r.user ?? {}) as Record<string, unknown>;
   const messagesRaw = Array.isArray(r.ticketMessages)
     ? r.ticketMessages
     : Array.isArray(r.messages)
@@ -207,10 +228,15 @@ export async function fetchTicketById(id: string): Promise<AdminTicketDetail> {
         new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
     );
 
-  return { ...base, messages };
+  return {
+    ...base,
+    userRole: asString(user.role),
+    userPhone: asId(user.phone) ?? asString(user.phone),
+    messages,
+  };
 }
 
-/** PATCH /tickets/{id} — UpdateTicketDto */
+/** PATCH /tickets/{id} — UpdateTicketDto (all fields required) */
 export async function updateTicket(
   id: string,
   input: UpdateTicketInput,
@@ -223,16 +249,17 @@ export async function updateTicket(
   });
 }
 
-/** POST /tickets/{id}/messages */
+/** POST /tickets/{id}/messages — CreateTicketMessageDto */
 export async function replyToTicket(
   id: string,
   content: string,
   images?: string[],
 ): Promise<void> {
   if (!id?.trim()) throw new Error("شناسه نامعتبر است");
-  if (!content.trim()) throw new Error("متن پیام خالی است");
+  const text = content.trim();
+  if (!text) throw new Error("متن پیام خالی است");
   await apiClient.post(`/tickets/${encodeURIComponent(id)}/messages`, {
-    content: content.trim(),
+    content: text,
     ...(images?.length ? { images } : {}),
   });
 }
