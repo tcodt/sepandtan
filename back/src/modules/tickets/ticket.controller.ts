@@ -11,6 +11,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { PaginatedResponse } from '../../common/dtos/pagination-response.dto.js';
 import { AdminTicketListResponseEntity, TicketDetailEntity, TicketEntity } from './entities/ticket.entity.js';
+import { RolePerson } from '../../generated/prisma/enums.js';
 
 @ApiTags('Tickets')
 @Controller('tickets')
@@ -48,7 +49,7 @@ export class TicketController {
   @Get(':id')
   @ApiOkResponse({ type: TicketDetailEntity })
   @ApiOperation({ summary: 'جزئیات تیکت (User & Admin)', description: 'یه هدر برای تیکت پشتیبانی درست شده و بقیه متن ها داخل تیکت مسیج قرار داره که باید نمایش بدی شبیه به محیط پیامرسان ها یا تلگرام' })
-  async findOne(@Param('id') id: string, @CurrentUser('id') userId: string, @CurrentUser('role') role: string) {
+  async findOne(@Param('id') id: string, @CurrentUser('id') userId: string, @CurrentUser('role') role: RolePerson) {
     return this.ticketService.findOne(id, userId, role);
   }
 
@@ -57,7 +58,7 @@ export class TicketController {
    */
   @Patch(':id')
   @ApiOperation({ summary: 'ویرایش تیکت (Admin)', description: 'این بخش برای زمانی هستش که تیکت رو ادمین ببنده یا تغییر وضعیت بده' })
-  async update(@Param('id') id: string, @Body() dto: UpdateTicketDto, @CurrentUser('id') userId: string, @CurrentUser('role') role: string) {
+  async update(@Param('id') id: string, @Body() dto: UpdateTicketDto, @CurrentUser('id') userId: string, @CurrentUser('role') role: RolePerson) {
     return this.ticketService.update(id, dto, userId, role);
   }
 
@@ -79,7 +80,7 @@ export class TicketController {
     @Param('id') ticketId: string,
     @CurrentUser('id') userId: string,
     @Body() dto: CreateTicketMessageDto,
-    @CurrentUser('role') role: string,
+    @CurrentUser('role') role: RolePerson,
   ) {
     return this.ticketService.createMessage(ticketId, dto, userId, role);
   }

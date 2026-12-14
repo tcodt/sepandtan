@@ -7,6 +7,7 @@ import { CreateTicketMessageDto } from './dto/create-ticket-message.dto.js';
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import pagination from '../../common/utils/pagination.js';
+import { RolePerson } from '../../generated/prisma/enums.js';
 
 @Injectable()
 export class TicketService {
@@ -51,7 +52,7 @@ export class TicketService {
   /**
    * Updates ticket
    */
-  async update(id: string, dto: UpdateTicketDto, userId: string, role: string) {
+  async update(id: string, dto: UpdateTicketDto, userId: string, role: RolePerson) {
     const ticket = await this.prisma.ticket.findUnique({ where: { id } });
     if (!ticket) throw new NotFoundException('تیکت یافت نشد');
 
@@ -136,7 +137,7 @@ export class TicketService {
   /**
    * Get single ticket by ID
    */
-  async findOne(id: string, userId: string, role: string) {
+  async findOne(id: string, userId: string, role: RolePerson) {
     const ticket = await this.prisma.ticket.findUnique({
       where: { id },
       select: {
@@ -166,7 +167,7 @@ export class TicketService {
     if (!ticket) throw new NotFoundException('تیکت یافت نشد');
 
     // Check user has access to this ticket
-    if (role !== "admin" && ticket.userId !== userId) {
+    if ((role !== 'ADMIN' && role !== 'SUPERADMIN') && ticket.userId !== userId) {
       throw new BadRequestException('دسترسی ندارید');
     }
 
@@ -176,14 +177,14 @@ export class TicketService {
   /**
    * Create new message for a ticket
    */
-  async createMessage(ticketId: string, dto: CreateTicketMessageDto, senderId: string, role: string) {
+  async createMessage(ticketId: string, dto: CreateTicketMessageDto, senderId: string, role: RolePerson) {
     const ticket = await this.prisma.ticket.findUnique({ where: { id: ticketId } });
     if (!ticket) throw new NotFoundException('تیکت یافت نشد');
-    if (role !== "admin" && ticket.userId !== senderId) {
+    if ((role !== 'ADMIN' && role !== 'SUPERADMIN') && ticket.userId !== senderId) {
       throw new BadRequestException('دسترسی ندارید');
     }
     await this.prisma.$transaction(async (tx) => {
-      if (role === "admin") {
+      if (role === "ADMIN" || role === 'SUPERADMIN') {
         await tx.ticket.update({
           where: { id: ticketId },
           data: {
@@ -191,8 +192,7 @@ export class TicketService {
             status: 'WAITING',
           }
         });
-      }
-      if (role === "buyer") {
+      } else {
         await tx.ticket.update({
           where: { id: ticketId },
           data: {
@@ -201,6 +201,7 @@ export class TicketService {
           }
         });
       }
+
       await tx.ticketMessage.create({
         data: {
           content: dto.content,
