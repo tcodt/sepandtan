@@ -104,7 +104,39 @@ export const useUserStore = create<UserState>()(
       },
 
       setAuthFromBackend: (incoming) => {
-        const merged = withLock(incoming, get().professionalLocksByUserId);
+        const current = get().user;
+        let nextUser = incoming;
+
+        /**
+         * Preserve in-flight professional application while backend still
+         * returns USER/trainee. When backend promotes to COACH/STORE,
+         * accept mapped profile (approved) so session gate can redirect.
+         */
+        if (
+          current &&
+          current.id === incoming.id &&
+          current.roleStatus === "pending" &&
+          (current.role === "coach" || current.role === "seller")
+        ) {
+          const stillTrainee =
+            incoming.role === "trainee" ||
+            incoming.role === ("user" as typeof incoming.role);
+
+          if (stillTrainee) {
+            nextUser = {
+              ...incoming,
+              role: current.role,
+              roles: [current.role],
+              roleStatus: "pending",
+              professionalRoleLock:
+                current.professionalRoleLock ??
+                (current.role === "coach" ? "coach" : "seller"),
+            };
+          }
+          // else: backend already set coach/seller → keep incoming (panel access)
+        }
+
+        const merged = withLock(nextUser, get().professionalLocksByUserId);
         set({
           user: merged.user,
           isAuthenticated: true,

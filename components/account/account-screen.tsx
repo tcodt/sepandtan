@@ -35,6 +35,7 @@ import { AccountSummaryCards } from "./account-summary-cards";
 import { CoachAccountSection } from "./coach-account-section";
 import { AddressesSection } from "./addresses-section";
 import { ProfessionalUpgradeSection } from "./professional-upgrade-section";
+import { RoleApplicationProgress } from "./role-application-progress";
 import { AccountOnboardingCta } from "./account-onboarding-cta";
 import { useUserStore } from "@/lib/store/user-store";
 import {
@@ -48,6 +49,20 @@ import {
 } from "@/features/onboarding/utils";
 import { cn } from "@/lib/utils";
 import type { UserProfile } from "@/lib/types/plan";
+
+function normalizeRole(
+  role: string | undefined | null,
+): UserProfile["role"] | undefined {
+  if (!role) return undefined;
+  const r = role.toLowerCase();
+  if (r === "user" || r === "trainee" || r === "member" || r === "author")
+    return "trainee";
+  if (r === "coach") return "coach";
+  if (r === "seller" || r === "store") return "seller";
+  if (r === "admin" || r === "superadmin" || r === "super_admin")
+    return "admin";
+  return role as UserProfile["role"];
+}
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -149,7 +164,7 @@ function AccountQuickLinks({
 /* -------------------------------------------------------------------------- */
 
 function RoleHub({ user }: { user: UserProfile }) {
-  const role = user.role;
+  const role = normalizeRole(user.role) ?? user.role;
   const approved = user.roleStatus === "approved";
   const pending = user.roleStatus === "pending";
 
@@ -249,6 +264,12 @@ function RoleHub({ user }: { user: UserProfile }) {
                 درخواست‌ها
               </Link>
             </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/support">
+                <Inbox className="size-4" />
+                پشتیبانی / تیکت‌ها
+              </Link>
+            </Button>
           </CardContent>
         ) : null}
       </Card>
@@ -309,6 +330,12 @@ function RoleHub({ user }: { user: UserProfile }) {
                 سفارش‌ها
               </Link>
             </Button>
+            <Button asChild size="sm" variant="outline" className="gap-1.5">
+              <Link href="/support">
+                <Inbox className="size-4" />
+                پشتیبانی / تیکت‌ها
+              </Link>
+            </Button>
           </CardContent>
         ) : null}
       </Card>
@@ -353,6 +380,12 @@ function RoleHub({ user }: { user: UserProfile }) {
             پرداخت‌ها
           </Link>
         </Button>
+        <Button asChild size="sm" variant="outline" className="gap-1.5">
+          <Link href="/support">
+            <Inbox className="size-4" />
+            پشتیبانی / تیکت‌ها
+          </Link>
+        </Button>
       </CardContent>
     </Card>
   );
@@ -366,11 +399,16 @@ export function AccountScreen() {
   const user = useUserStore((s) => s.user);
   const isAuthenticated = useUserStore((s) => s.isAuthenticated);
 
-  const role = user?.role;
+  const role = normalizeRole(user?.role) ?? user?.role;
   const isCoach = role === "coach";
   const isSeller = role === "seller";
   const isAdmin = role === "admin";
-  const isTrainee = role === "trainee";
+  const isTrainee =
+    role === "trainee" || (!isCoach && !isSeller && !isAdmin && Boolean(user));
+  const isPendingPro =
+    (isCoach || isSeller) &&
+    Boolean(user?.roleStatus) &&
+    user!.roleStatus !== "approved";
 
   const ctx: NavContext = {
     user,
@@ -461,11 +499,24 @@ export function AccountScreen() {
         <AccountQuickLinks items={quickLinks} />
 
         {/*
-          ارتقا نقش حرفه‌ای:
-          - قبل از آنبوردینگ trainee: نمایش نده (اول مسیر تناسب‌اندام)
+          درخواست در جریان → نوار پیشرفت (تا تأیید ادمین)
+          کاربر عادی → کارت اختیاری مربی/فروشنده
         */}
-        {user && !isAdmin && !(isTrainee && needsOnboarding(user)) ? (
-          <ProfessionalUpgradeSection user={user} />
+        {user && isPendingPro && (isCoach || isSeller) ? (
+          <RoleApplicationProgress
+            user={user}
+            kind={isCoach ? "coach" : "seller"}
+          />
+        ) : null}
+
+        {user && isTrainee && !isPendingPro ? (
+          <div className="space-y-2 border-t border-border/40 pt-2">
+            <p className="px-0.5 text-[11px] leading-relaxed text-muted-foreground">
+              همکاری به‌عنوان مربی یا فروشنده اختیاری است. اگر مسیر حرفه‌ای
+              می‌خواهی از اینجا درخواست بده.
+            </p>
+            <ProfessionalUpgradeSection user={{ ...user, role: "trainee" }} />
+          </div>
         ) : null}
 
         {/* آدرس — trainee تکمیل‌شده یا seller */}

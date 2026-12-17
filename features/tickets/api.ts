@@ -16,11 +16,45 @@ import type {
   UpdateTicketInput,
 } from "./types";
 
+function asId(v: unknown): string | null {
+  if (v == null) return null;
+  if (typeof v === "string" && v.trim()) return v.trim();
+  if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  if (typeof v === "object" && !Array.isArray(v)) {
+    const o = v as Record<string, unknown>;
+    return asString(o.id) ?? asString(o.value);
+  }
+  return null;
+}
+
+function toStoragePath(path: string): string {
+  const cdn = (
+    process.env.NEXT_PUBLIC_MEDIA_CDN_URL || "https://c333224.parspack.net"
+  ).replace(/\/$/, "");
+  const x = path.trim();
+  if (!x) return x;
+  if (x.startsWith(cdn + "/")) return x.slice(cdn.length + 1);
+  if (x.startsWith("http://") || x.startsWith("https://")) {
+    try {
+      return new URL(x).pathname.replace(/^\//, "");
+    } catch {
+      return x.replace(/^\//, "");
+    }
+  }
+  return x.replace(/^\//, "");
+}
+
 function mapTicketListItem(raw: unknown): TicketListItem | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const id = asString(r.id);
   if (!id) return null;
-  const order = r.order as Record<string, unknown> | null | undefined;
+
+  const orderRaw = r.order;
+  const order =
+    orderRaw && typeof orderRaw === "object" && !Array.isArray(orderRaw)
+      ? (orderRaw as Record<string, unknown>)
+      : null;
+
   return {
     id,
     status: asString(r.status) ?? "PENDING",
@@ -31,7 +65,7 @@ function mapTicketListItem(raw: unknown): TicketListItem | null {
     createdAt: asString(r.createdAt) ?? "",
     updatedAt: asString(r.updatedAt) ?? "",
     userId: asString(r.userId) ?? "",
-    orderId: asString(r.orderId),
+    orderId: asId(r.orderId) ?? (order ? asId(order.id) : null),
     order: order
       ? {
           id: asString(order.id) ?? "",
@@ -74,28 +108,50 @@ function mapMessage(raw: unknown): TicketMessage | null {
 }
 
 function mapTicketDetail(raw: unknown): TicketDetail | null {
-  const base = mapTicketListItem(raw);
+  const root =
+    raw && typeof raw === "object" && !Array.isArray(raw)
+      ? (raw as Record<string, unknown>)
+      : {};
+  // unwrap { data: ticket } if needed
+  const payload =
+    root.data && typeof root.data === "object" && !Array.isArray(root.data)
+      ? (root.data as Record<string, unknown>)
+      : root;
+
+  const base = mapTicketListItem(payload);
   if (!base) return null;
-  const r = (raw ?? {}) as Record<string, unknown>;
-  const user = (r.user ?? {}) as Record<string, unknown>;
-  const messagesRaw = r.ticketMessages ?? r.messages ?? [];
+
+  const user = (payload.user ?? {}) as Record<string, unknown>;
+  const messagesRaw = payload.ticketMessages ?? payload.messages ?? [];
+
   return {
     ...base,
     user: {
       id: asString(user.id) ?? "",
       name: asString(user.name) ?? "",
       role: asString(user.role) ?? "",
-      phone: asString(user.phone),
+      phone: asId(user.phone) ?? asString(user.phone),
     },
     ticketMessages: asArray(messagesRaw)
       .map(mapMessage)
-      .filter((m): m is TicketMessage => m !== null),
+      .filter((m): m is TicketMessage => m !== null)
+      .sort(
+        (a, b) =>
+          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      ),
   };
 }
 
 function mapTicketsResponse(data: unknown): TicketsResponse {
   const r = (data ?? {}) as Record<string, unknown>;
-  const list = asArray(r.tickets ?? r.data ?? data);
+  const list = Array.isArray(r.tickets)
+    ? r.tickets
+    : Array.isArray(r.data)
+      ? r.data
+      : Array.isArray(data)
+        ? (data as unknown[])
+        : [];
+
   return {
     pagination: mapPagination(r.pagination ?? r.meta),
     tickets: list
@@ -104,7 +160,10 @@ function mapTicketsResponse(data: unknown): TicketsResponse {
   };
 }
 
-/** GET /tickets — User */
+/**
+ * GET /tickets — User
+ * status & priority are required (use ALL when unfiltered).
+ */
 export async function fetchMyTickets(
   filters: TicketsFilters = {},
 ): Promise<TicketsResponse> {
@@ -113,15 +172,16 @@ export async function fetchMyTickets(
       page: filters.page ?? 1,
       limit: filters.limit ?? 10,
       order: filters.order ?? "desc",
-      search: filters.search || undefined,
-      status: filters.status,
-      priority: filters.priority,
+      search: filters.search?.trim() || undefined,
+      status: filters.status && filters.status !== "" ? filters.status : "ALL",
+      priority:
+        filters.priority && filters.priority !== "" ? filters.priority : "ALL",
     },
   });
   return mapTicketsResponse(data);
 }
 
-/** GET /tickets/admin/all */
+/** GET /tickets/admin/all — prefer features/admin/tickets; kept for compatibility */
 export async function fetchAdminTickets(
   filters: TicketsFilters = {},
 ): Promise<TicketsResponse> {
@@ -130,26 +190,31 @@ export async function fetchAdminTickets(
       page: filters.page ?? 1,
       limit: filters.limit ?? 20,
       order: filters.order ?? "desc",
-      search: filters.search || undefined,
-      status: filters.status,
-      priority: filters.priority,
+      search: filters.search?.trim() || undefined,
+      status: filters.status && filters.status !== "" ? filters.status : "ALL",
+      priority:
+        filters.priority && filters.priority !== "" ? filters.priority : "ALL",
     },
   });
   return mapTicketsResponse(data);
 }
 
-/** GET /tickets/{id} */
+/** GET /tickets/{id} — TicketDetailEntity.ticketMessages */
 export async function fetchTicketById(
   id: string,
 ): Promise<TicketDetail | null> {
-  const { data } = await apiClient.get(`/tickets/${encodeURIComponent(id)}`);
+  const ticketId = id?.trim();
+  if (!ticketId) return null;
+  const { data } = await apiClient.get(
+    `/tickets/${encodeURIComponent(ticketId)}`,
+  );
   return mapTicketDetail(data);
 }
 
 /**
  * POST /tickets
- * Do NOT send empty orderId (UUID validators return 400).
- * orderId only when a real order UUID exists.
+ * Swagger lists orderId in required[], description says optional.
+ * Never send empty string (UUID validation → 400).
  */
 export async function createTicket(
   payload: CreateTicketInput,
@@ -168,31 +233,15 @@ export async function createTicket(
   };
 
   const orderId = payload.orderId?.trim();
-  if (orderId && orderId.length > 10) {
+  if (orderId && orderId.length >= 32) {
     body.orderId = orderId;
   }
 
   const images = (payload.images ?? [])
     .map((x) => x?.trim())
     .filter((x): x is string => Boolean(x))
-    .map((x) => {
-      // strip CDN base if client sent absolute URL
-      const cdn = (
-        process.env.NEXT_PUBLIC_MEDIA_CDN_URL || "https://c333224.parspack.net"
-      ).replace(/\/$/, "");
-      if (x.startsWith(cdn + "/")) return x.slice(cdn.length + 1);
-      if (x.startsWith("http://") || x.startsWith("https://")) {
-        try {
-          return new URL(x).pathname.replace(/^\//, "");
-        } catch {
-          return x;
-        }
-      }
-      return x.replace(/^\//, "");
-    });
-  if (images.length) {
-    body.images = images;
-  }
+    .map(toStoragePath);
+  if (images.length) body.images = images;
 
   const { data } = await apiClient.post("/tickets", body);
   return data;
@@ -209,7 +258,8 @@ export async function addTicketMessage(
   const body: Record<string, unknown> = { content };
   const images = (payload.images ?? [])
     .map((x) => x?.trim())
-    .filter((x): x is string => Boolean(x));
+    .filter((x): x is string => Boolean(x))
+    .map(toStoragePath);
   if (images.length) body.images = images;
 
   const { data } = await apiClient.post(
@@ -219,7 +269,7 @@ export async function addTicketMessage(
   return data;
 }
 
-/** PATCH /tickets/{id} — Admin */
+/** PATCH /tickets/{id} — Admin UpdateTicketDto (all fields required) */
 export async function updateTicket(
   id: string,
   payload: UpdateTicketInput,
@@ -227,11 +277,11 @@ export async function updateTicket(
   await apiClient.patch(`/tickets/${encodeURIComponent(id)}`, {
     status: payload.status,
     priority: payload.priority,
-    isUserRead: payload.isUserRead,
+    isUserRead: Boolean(payload.isUserRead),
   });
 }
 
-/** PATCH /tickets/{id}/read — User */
+/** PATCH /tickets/{id}/read — User only (admin must not call) */
 export async function markTicketRead(id: string): Promise<void> {
   await apiClient.patch(`/tickets/${encodeURIComponent(id)}/read`);
 }

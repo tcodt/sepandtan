@@ -5,13 +5,16 @@ export type TicketStatus =
   | "WAITING"
   | "RESOLVED"
   | "CLOSED"
+  | "ALL"
   | string;
+
 export type TicketPriority =
   | "LOW"
   | "MEDIUM"
   | "HIGH"
   | "URGENT"
   | "CRITICAL"
+  | "ALL"
   | string;
 
 export type TicketListItem = {
@@ -63,7 +66,9 @@ export type TicketsFilters = {
   limit?: number;
   order?: "asc" | "desc";
   search?: string;
+  /** Required by API — default ALL */
   status?: TicketStatus;
+  /** Required by API — default ALL */
   priority?: TicketPriority;
 };
 

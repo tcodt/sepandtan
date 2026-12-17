@@ -102,7 +102,7 @@ export function HomeAthletesGallery() {
             </p>
             <div className="mt-4 flex flex-col items-center justify-center gap-2 sm:flex-row">
               <Button asChild className="h-11 rounded-xl gap-2">
-                <Link href="/contact?intent=athlete-gallery">
+                <Link href="/support/new?intent=athlete-gallery">
                   ارسال عکس پیشرفت
                   <ArrowLeft className="size-4" aria-hidden />
                 </Link>

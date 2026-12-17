@@ -135,7 +135,7 @@ export function SettingsScreen() {
         <div className="absolute -inset-e-16 top-40 size-56 rounded-full bg-emerald-500/10 blur-3xl" />
       </div>
 
-      <div className="relative z-10 mx-auto w-full max-w-2xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6">
+      <div className="relative z-10 mx-auto w-full max-w-3xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6">
         {/* Top bar */}
         <div className="flex items-center justify-between gap-3">
           <Button
@@ -446,7 +446,16 @@ export function SettingsScreen() {
             className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5"
           >
             <span className="flex items-center gap-2.5 text-sm">
-              پشتیبانی و تماس
+              ارتباط با ما
+            </span>
+            <ChevronLeft className="size-4 text-muted-foreground" />
+          </Link>
+          <Link
+            href="/support"
+            className="flex items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-muted/40 sm:px-5"
+          >
+            <span className="flex items-center gap-2.5 text-sm">
+              پشتیبانی و تیکت‌ها
             </span>
             <ChevronLeft className="size-4 text-muted-foreground" />
           </Link>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ComponentType } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -12,6 +12,8 @@ import {
   Loader2,
   RefreshCw,
   AlertTriangle,
+  Users,
+  Sparkles,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -43,13 +45,12 @@ const STATUS_FA: Record<UserPlanStatus, string> = {
 };
 
 const STATUS_STYLE: Record<UserPlanStatus, string> = {
-  DRAFT: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-300",
+  DRAFT:
+    "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   ACTIVE:
-    "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300",
-  COMPLETED:
-    "border-zinc-500/25 bg-zinc-500/10 text-zinc-600 dark:text-zinc-300",
-  CANCELLED:
-    "border-rose-500/25 bg-rose-500/10 text-rose-700 dark:text-rose-300",
+    "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
+  COMPLETED: "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
+  CANCELLED: "border-border bg-muted text-muted-foreground",
 };
 
 function rankStatus(s: UserPlanStatus): number {
@@ -79,6 +80,59 @@ function formatDate(iso: string | null | undefined): string {
   }
 }
 
+function initialsOf(name: string | null | undefined) {
+  if (!name) return "ه";
+  return (
+    name
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((p) => p[0])
+      .join("") || "ه"
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* Stat tile                                                                  */
+/* -------------------------------------------------------------------------- */
+
+function StatTile({
+  icon: Icon,
+  label,
+  value,
+  loading,
+  iconWrap,
+}: {
+  icon: ComponentType<{ className?: string }>;
+  label: string;
+  value: string;
+  loading?: boolean;
+  iconWrap: string;
+}) {
+  return (
+    <Card className="overflow-hidden border-border/70">
+      <CardContent className="flex flex-col items-center gap-2 p-4 text-center sm:p-5">
+        <span
+          className={cn(
+            "flex size-10 items-center justify-center rounded-xl",
+            iconWrap,
+          )}
+        >
+          <Icon className="size-5" aria-hidden />
+        </span>
+        {loading ? (
+          <Skeleton className="h-8 w-16" />
+        ) : (
+          <p className="text-2xl font-bold tabular-nums tracking-tight">
+            {value}
+          </p>
+        )}
+        <p className="text-[11px] text-muted-foreground sm:text-xs">{label}</p>
+      </CardContent>
+    </Card>
+  );
+}
+
 /* -------------------------------------------------------------------------- */
 /* Page                                                                       */
 /* -------------------------------------------------------------------------- */
@@ -88,7 +142,7 @@ export default function ClientDetailPage() {
   const router = useRouter();
   const clientId = String(params.clientId ?? "");
 
-  /** همه برنامه‌های مربی — فیلتر client در کلاینت (swagger فیلتر userId ندارد) */
+  /** همه برنامه‌های مربی — فیلتر client در کلاینت (فیلتر userId در لیست swagger نیست) */
   const plansQuery = useCoachUserPlans({
     page: 1,
     limit: 100,
@@ -120,12 +174,7 @@ export default function ClientDetailPage() {
     !loading && !plansQuery.isError && clientId && clientPlans.length === 0;
 
   const progress = progressQuery.data ?? null;
-  const initials =
-    profile?.name
-      ?.split(" ")
-      .map((n) => n[0])
-      .slice(0, 2)
-      .join("") ?? "ه";
+  const initials = initialsOf(profile?.name);
 
   const onActivate = async (planId: string) => {
     try {
@@ -147,14 +196,14 @@ export default function ClientDetailPage() {
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4" dir="rtl">
-        <Skeleton className="h-8 w-32" />
-        <Skeleton className="h-36 w-full rounded-2xl" />
+      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
+        <Skeleton className="h-8 w-40 rounded-xl" />
+        <Skeleton className="h-36 w-full rounded-3xl" />
         <div className="grid grid-cols-2 gap-3">
-          <Skeleton className="h-24 rounded-2xl" />
-          <Skeleton className="h-24 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
+          <Skeleton className="h-28 rounded-2xl" />
         </div>
-        <Skeleton className="h-40 w-full rounded-2xl" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
       </div>
     );
   }
@@ -163,21 +212,23 @@ export default function ClientDetailPage() {
 
   if (plansQuery.isError) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4" dir="rtl">
+      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-muted-foreground"
+          className="gap-1.5 rounded-xl text-muted-foreground"
           onClick={() => router.push("/coach/clients")}
         >
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="size-4" />
           بازگشت به هنرجویان
         </Button>
-        <Card className="border-destructive/30 bg-destructive/5">
-          <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
-            <AlertTriangle className="h-8 w-8 text-destructive" />
-            <p className="text-sm font-medium">بارگذاری اطلاعات ناموفق بود</p>
-            <p className="text-xs text-muted-foreground">
+        <Card className="border-destructive/25 bg-destructive/5">
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <AlertTriangle className="size-8 text-destructive/70" aria-hidden />
+            <p className="text-sm font-semibold text-destructive">
+              بارگذاری اطلاعات ناموفق بود
+            </p>
+            <p className="max-w-sm text-xs text-muted-foreground">
               {plansQuery.error instanceof Error
                 ? plansQuery.error.message
                 : "خطای شبکه یا سرور"}
@@ -185,9 +236,10 @@ export default function ClientDetailPage() {
             <Button
               size="sm"
               variant="outline"
+              className="rounded-xl"
               onClick={() => void plansQuery.refetch()}
             >
-              <RefreshCw className="me-1.5 h-3.5 w-3.5" />
+              <RefreshCw className="me-1.5 size-3.5" aria-hidden />
               تلاش مجدد
             </Button>
           </CardContent>
@@ -200,29 +252,44 @@ export default function ClientDetailPage() {
 
   if (notFound || !profile) {
     return (
-      <div className="mx-auto max-w-2xl space-y-4" dir="rtl">
+      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 text-muted-foreground"
+          className="gap-1.5 rounded-xl text-muted-foreground"
           onClick={() => router.push("/coach/clients")}
         >
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="size-4" />
           بازگشت به هنرجویان
         </Button>
         <Card className="border-dashed">
-          <CardContent className="space-y-3 py-14 text-center">
-            <p className="text-sm font-medium">
+          <CardContent className="flex flex-col items-center gap-3 py-16 text-center">
+            <span className="flex size-14 items-center justify-center rounded-2xl bg-muted">
+              <Sparkles
+                className="size-7 text-muted-foreground/60"
+                aria-hidden
+              />
+            </span>
+            <p className="text-sm font-semibold">
               هنرجو یا برنامه مرتبط پیدا نشد
             </p>
-            <p className="text-xs text-muted-foreground">
-              فقط شاگردانی که حداقل یک برنامه از مسیر{" "}
-              <code className="text-[10px]">GET /user-plan/coach</code> دارند
-              اینجا نمایش داده می‌شوند.
+            <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
+              فقط هنرجویانی که حداقل یک برنامه از سمت تو دارند اینجا دیده
+              می‌شوند. از مسیر درخواست‌ها برنامه بساز.
             </p>
-            <Button asChild size="sm" variant="outline">
-              <Link href="/coach/clients">لیست هنرجویان</Link>
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2 pt-1">
+              <Button
+                asChild
+                size="sm"
+                variant="outline"
+                className="rounded-xl"
+              >
+                <Link href="/coach/clients">لیست هنرجویان</Link>
+              </Button>
+              <Button asChild size="sm" className="rounded-xl">
+                <Link href="/coach/requests">درخواست‌ها</Link>
+              </Button>
+            </div>
           </CardContent>
         </Card>
       </div>
@@ -231,22 +298,26 @@ export default function ClientDetailPage() {
 
   /* -------------------------------- Main --------------------------------- */
 
+  const sessions = progress?.sessionsLast7Days ?? 0;
+  const activityPct = Math.min(100, (sessions / 5) * 100);
+
   return (
-    <div className="mx-auto max-w-2xl space-y-5" dir="rtl">
+    <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
+      {/* Top bar */}
       <div className="flex items-center justify-between gap-2">
         <Button
           variant="ghost"
           size="sm"
-          className="gap-1.5 -me-2 text-muted-foreground"
+          className="gap-1.5 rounded-xl text-muted-foreground"
           onClick={() => router.push("/coach/clients")}
         >
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="size-4" />
           بازگشت به هنرجویان
         </Button>
         <Button
           variant="outline"
           size="icon"
-          className="size-9"
+          className="size-9 rounded-xl"
           disabled={plansQuery.isFetching}
           onClick={() => {
             void plansQuery.refetch();
@@ -255,29 +326,40 @@ export default function ClientDetailPage() {
           aria-label="بروزرسانی"
         >
           <RefreshCw
-            className={cn("h-4 w-4", plansQuery.isFetching && "animate-spin")}
+            className={cn("size-4", plansQuery.isFetching && "animate-spin")}
           />
         </Button>
       </div>
 
-      {/* Profile */}
-      <Card className="overflow-hidden border-border/60 bg-card/60 backdrop-blur-md">
-        <CardContent className="p-5">
-          <div className="flex items-center gap-4">
-            <Avatar className="h-16 w-16 border border-border">
+      {/* Hero profile */}
+      <header className="relative overflow-hidden rounded-3xl border border-border/70 bg-card">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-90"
+          aria-hidden
+        >
+          <div className="absolute -inset-e-16 -top-16 size-48 rounded-full bg-primary/20 blur-3xl" />
+          <div className="absolute -inset-s-10 bottom-0 size-40 rounded-full bg-emerald-500/15 blur-3xl" />
+          <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-l from-primary via-emerald-500 to-orange-400" />
+        </div>
+
+        <div className="relative flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
+          <div className="flex items-center gap-3 sm:gap-4">
+            <Avatar className="size-16 border border-border/60 shadow-sm sm:size-18">
               {profile.avatar ? (
                 <AvatarImage src={profile.avatar} alt={profile.name} />
               ) : null}
-              <AvatarFallback className="bg-primary/15 text-lg text-primary">
+              <AvatarFallback className="bg-primary/15 text-lg font-semibold text-primary">
                 {initials}
               </AvatarFallback>
             </Avatar>
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <h1 className="truncate text-xl font-bold">{profile.name}</h1>
+            <div className="min-w-0 space-y-1.5">
+              <h1 className="truncate text-xl font-bold tracking-tight sm:text-2xl">
+                {profile.name}
+              </h1>
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 {primary?.createdAt ? (
                   <span className="inline-flex items-center gap-1">
-                    <Calendar className="h-3.5 w-3.5" />
+                    <Calendar className="size-3.5" aria-hidden />
                     از {formatDate(primary.startDate ?? primary.createdAt)}
                   </span>
                 ) : null}
@@ -287,71 +369,81 @@ export default function ClientDetailPage() {
               </div>
             </div>
           </div>
+          <span className="hidden size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary sm:flex">
+            <Users className="size-6" aria-hidden />
+          </span>
+        </div>
+      </header>
+
+      {/* Progress stats */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+        <StatTile
+          icon={Scale}
+          label="آخرین وزن (کیلو)"
+          value={
+            progress?.lastWeight != null
+              ? progress.lastWeight.toLocaleString("fa-IR")
+              : "—"
+          }
+          loading={progressQuery.isLoading}
+          iconWrap="bg-primary/10 text-primary"
+        />
+        <StatTile
+          icon={Activity}
+          label="روز لاگ‌شده (هفته)"
+          value={sessions.toLocaleString("fa-IR")}
+          loading={progressQuery.isLoading}
+          iconWrap="bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+        />
+      </div>
+
+      {/* Weekly activity bar */}
+      <Card className="border-border/70">
+        <CardContent className="space-y-2.5 p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-muted-foreground">
+              فعالیت ۷ روز اخیر
+            </span>
+            <span className="tabular-nums text-muted-foreground">
+              {sessions.toLocaleString("fa-IR")} / ۵ روز هدف
+            </span>
+          </div>
+          <div className="h-2.5 overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-linear-to-l from-primary to-emerald-500 transition-all"
+              style={{ width: `${activityPct}%` }}
+            />
+          </div>
         </CardContent>
       </Card>
 
-      {/* Stats from real weekly API */}
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="border-border/60 bg-card/60">
-          <CardContent className="flex flex-col items-center gap-2 p-4 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10">
-              <Scale className="h-5 w-5 text-primary" />
-            </div>
-            {progressQuery.isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <p className="text-2xl font-bold tabular-nums">
-                {progress?.lastWeight != null
-                  ? progress.lastWeight.toLocaleString("fa-IR")
-                  : "—"}
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground">آخرین وزن (کیلو)</p>
-          </CardContent>
-        </Card>
-
-        <Card className="border-border/60 bg-card/60">
-          <CardContent className="flex flex-col items-center gap-2 p-4 text-center">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-500/10">
-              <Activity className="h-5 w-5 text-emerald-500" />
-            </div>
-            {progressQuery.isLoading ? (
-              <Skeleton className="h-8 w-16" />
-            ) : (
-              <p className="text-2xl font-bold tabular-nums">
-                {(progress?.sessionsLast7Days ?? 0).toLocaleString("fa-IR")}
-              </p>
-            )}
-            <p className="text-xs text-muted-foreground">روز لاگ‌شده (هفته)</p>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Primary plan + actions */}
-      <Card className="border-border/60 bg-card/60">
-        <CardContent className="space-y-4 p-5">
+      {/* Primary plan */}
+      <Card className="border-border/70">
+        <CardContent className="space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-2">
-            <FileText className="h-5 w-5 text-primary" />
-            <h3 className="font-semibold">برنامه اصلی</h3>
+            <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileText className="size-4" aria-hidden />
+            </span>
+            <h2 className="text-sm font-semibold sm:text-base">برنامه اصلی</h2>
           </div>
 
           {primary ? (
-            <div className="space-y-3 rounded-xl border border-border bg-muted/20 p-4">
+            <div className="space-y-3 rounded-2xl border border-border/70 bg-muted/20 p-4">
               <div className="flex items-start justify-between gap-3">
-                <div className="min-w-0 space-y-1">
-                  <p className="font-medium">{primary.title}</p>
+                <div className="min-w-0 space-y-1.5">
+                  <p className="font-medium leading-snug">{primary.title}</p>
                   <div className="flex flex-wrap gap-1.5">
                     <Badge
                       variant="outline"
                       className={cn(
-                        "text-[10px]",
+                        "h-5 text-[10px] font-medium",
                         STATUS_STYLE[primary.status],
                       )}
                     >
                       {STATUS_FA[primary.status]}
                     </Badge>
                     {primary.type ? (
-                      <Badge variant="secondary" className="text-[10px]">
+                      <Badge variant="secondary" className="h-5 text-[10px]">
                         {primary.type}
                       </Badge>
                     ) : null}
@@ -366,12 +458,15 @@ export default function ClientDetailPage() {
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {primary.status === "DRAFT" ? (
                   <Button
-                    className="h-10 font-semibold"
+                    className="h-10 rounded-xl font-semibold"
                     disabled={anyMutPending}
                     onClick={() => void onActivate(primary.id)}
                   >
                     {activateMut.isPending ? (
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                      <Loader2
+                        className="me-2 size-4 animate-spin"
+                        aria-hidden
+                      />
                     ) : null}
                     فعال‌سازی برنامه
                   </Button>
@@ -380,12 +475,15 @@ export default function ClientDetailPage() {
                 {primary.status === "DRAFT" || primary.status === "ACTIVE" ? (
                   <Button
                     variant="outline"
-                    className="h-10 text-destructive hover:text-destructive"
+                    className="h-10 rounded-xl text-destructive hover:text-destructive"
                     disabled={anyMutPending}
                     onClick={() => void onCancel(primary.id)}
                   >
                     {cancelMut.isPending ? (
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                      <Loader2
+                        className="me-2 size-4 animate-spin"
+                        aria-hidden
+                      />
                     ) : null}
                     لغو برنامه
                   </Button>
@@ -393,34 +491,34 @@ export default function ClientDetailPage() {
               </div>
             </div>
           ) : (
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              برنامه‌ای برای این هنرجو ثبت نشده است.
+            <p className="text-sm text-muted-foreground">
+              برنامه اصلی مشخص نیست.
             </p>
           )}
         </CardContent>
       </Card>
 
-      {/* All plans for this client */}
-      {clientPlans.length > 0 ? (
-        <Card className="border-border/60">
-          <CardContent className="space-y-3 p-5">
-            <h3 className="text-sm font-semibold">همه برنامه‌ها</h3>
+      {/* All plans list */}
+      {clientPlans.length > 1 ? (
+        <Card className="border-border/70">
+          <CardContent className="space-y-3 p-4 sm:p-5">
+            <h2 className="text-sm font-semibold">همه برنامه‌ها</h2>
             <ul className="space-y-2">
               {clientPlans.map((plan) => (
                 <li
                   key={plan.id}
-                  className="flex items-center justify-between gap-2 rounded-lg border border-border/60 px-3 py-2.5"
+                  className="flex items-start justify-between gap-3 rounded-xl border border-border/60 bg-card px-3 py-2.5"
                 >
-                  <div className="min-w-0">
+                  <div className="min-w-0 space-y-1">
                     <p className="truncate text-sm font-medium">{plan.title}</p>
                     <p className="text-[11px] text-muted-foreground">
-                      {formatDate(plan.createdAt)}
+                      {formatDate(plan.startDate)} → {formatDate(plan.endDate)}
                     </p>
                   </div>
                   <Badge
                     variant="outline"
                     className={cn(
-                      "shrink-0 text-[10px]",
+                      "h-5 shrink-0 text-[10px] font-medium",
                       STATUS_STYLE[plan.status],
                     )}
                   >

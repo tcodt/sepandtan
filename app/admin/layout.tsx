@@ -524,15 +524,34 @@ function BrandHeader({ name }: { name?: string | null }) {
 /*                                User chip                                   */
 /* -------------------------------------------------------------------------- */
 
-function UserChip({ onLogout }: { onLogout: () => void }) {
+function UserChip({
+  onLogout,
+  user,
+}: {
+  onLogout: () => void;
+  user?: { avatarUrl?: string | null; name?: string | null } | null;
+}) {
   // Derive initials from auth user if available; keep resilient.
   const initials = "AD"; // replace with real user initials if you have them
 
   return (
     <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/60 p-1.5">
-      <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-primary to-primary/60 text-[11px] font-bold text-primary-foreground">
-        {initials}
-      </div>
+      <Link
+        href="/account"
+        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-linear-to-br from-primary to-primary/60 text-[11px] font-bold text-primary-foreground"
+      >
+        {user?.avatarUrl ? (
+          <Image
+            src={user.avatarUrl}
+            alt={user.name ?? ""}
+            width={32}
+            height={32}
+            className="h-full w-full rounded-lg object-cover"
+          />
+        ) : (
+          initials
+        )}
+      </Link>
       <div className="min-w-0 flex-1">
         <div className="truncate text-[11px] font-semibold text-foreground">
           مدیر سیستم
@@ -656,7 +675,7 @@ export default function AdminLayout({
         />
 
         <div className="shrink-0 space-y-2 border-t border-border/60 p-3">
-          <UserChip onLogout={() => setLogoutOpen(true)} />
+          <UserChip user={user} onLogout={() => setLogoutOpen(true)} />
           <div className="flex items-center justify-between gap-2 px-1">
             <span className="text-[10px] text-muted-foreground/70">
               ظاهر برنامه
@@ -724,6 +743,7 @@ export default function AdminLayout({
 
                 <div className="shrink-0 space-y-2 border-t border-border/60 bg-background/95 p-3 backdrop-blur supports-backdrop-filter:bg-background/80">
                   <UserChip
+                    user={user}
                     onLogout={() => {
                       setMobileOpen(false);
                       setLogoutOpen(true);
