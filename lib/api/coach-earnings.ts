@@ -1,21 +1,30 @@
-import type { CoachSale, CoachEarningsSummary } from "@/lib/types/access";
-import {
-  getSalesByCoach,
-  getCoachEarningsSummary,
-} from "@/lib/data/coach-earnings";
+/**
+ * Coach earnings fake layer removed.
+ *
+ * Production UI uses features/admin/wallet (GET /wallet/my, transactions, withdraw).
+ * Do not import lib/data/coach-earnings.
+ */
 
-function delay(ms = 300): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+export type DeprecatedCoachEarnings = never;
 
-export async function getCoachSales(coachId: string): Promise<CoachSale[]> {
-  await delay();
-  return getSalesByCoach(coachId);
+export async function getCoachSales(_coachId: string): Promise<never[]> {
+  void _coachId;
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(
+      "[coach-earnings] removed — use wallet transactions (/wallet/my)",
+    );
+  }
+  return [];
 }
 
 export async function getCoachEarningsSummaryById(
-  coachId: string,
-): Promise<CoachEarningsSummary | null> {
-  await delay();
-  return getCoachEarningsSummary(coachId);
+  _coachId: string,
+): Promise<null> {
+  void _coachId;
+  if (process.env.NODE_ENV !== "production") {
+    console.warn(
+      "[coach-earnings] removed — use useMyWallet() from features/admin/wallet",
+    );
+  }
+  return null;
 }

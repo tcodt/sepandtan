@@ -53,6 +53,7 @@ export type MyCoachProfile = {
   raw: Record<string, unknown>;
 };
 
+/** POST /coach/create · PUT /coach/update/{coachId} (UpdateCoachDto subset) */
 export type CreateCoachInput = {
   title: string;
   slug?: string;
@@ -63,4 +64,9 @@ export type CreateCoachInput = {
   maxClients?: number;
   cityId?: string;
   provinceId?: string;
+  addressId?: string;
+  nationalId?: string;
+  banner?: string;
+  /** UpdateCoachDto.experienceYears */
+  experienceYears?: number;
 };

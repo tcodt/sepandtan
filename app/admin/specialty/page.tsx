@@ -111,6 +111,7 @@ export default function AdminSpecialtyPage() {
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<SpecialtyAdmin | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<SpecialtyAdmin | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
 
   const titleId = useId();
@@ -167,8 +168,8 @@ export default function AdminSpecialtyPage() {
   const requestCloseEditor = useCallback(() => {
     if (saving) return;
     if (isDirty) {
-      const ok = window.confirm("تغییرات ذخیره نشده‌اند. بستن بدون ذخیره؟");
-      if (!ok) return;
+      setConfirmClose(true);
+      return;
     }
     setEditorOpen(false);
     setEditing(null);
@@ -478,6 +479,31 @@ export default function AdminSpecialtyPage() {
                 <Trash2 className="me-2 size-4" />
               )}
               حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>بستن بدون ذخیره؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              تغییرات ذخیره نشده‌اند. اگر ببندید، این تغییرات از دست می‌روند.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                setConfirmClose(false);
+                setEditorOpen(false);
+                setEditing(null);
+              }}
+            >
+              بستن بدون ذخیره
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
