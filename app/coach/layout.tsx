@@ -1,11 +1,30 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
+
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { CoachShell } from "@/components/coach/coach-shell";
 import { CoachMobileNav } from "@/components/coach/coach-mobile-nav";
+import type { UserProfile } from "@/lib/types/plan";
 
+function normalizeRole(role: string | undefined | null): string {
+  return (role ?? "").toLowerCase().trim();
+}
+
+function isCoachRole(role: string | undefined | null): boolean {
+  return normalizeRole(role) === "coach";
+}
+
+function isApproved(status: string | undefined | null): boolean {
+  return (status ?? "").toLowerCase() === "approved";
+}
+
+/**
+ * Coach panel shell.
+ * Only approved coaches may access /coach/*.
+ * Pending / rejected → /role-pending?type=coach
+ */
 export default function CoachLayout({
   children,
 }: {
@@ -15,51 +34,51 @@ export default function CoachLayout({
 
   const { isLoading, isAuthenticated, user } = useRequireAuth({
     requireOnboarding: false,
-    blockPending: false, // خودمان در useEffect مدیریت می‌کنیم
+    blockPending: false,
     allowedRoles: ["coach"],
   });
 
+  const access = useMemo(() => {
+    if (isLoading) return "loading" as const;
+    if (!isAuthenticated || !user) return "unauth" as const;
+    if (!isCoachRole(user.role)) return "wrong-role" as const;
+    if (!isApproved(user.roleStatus)) return "not-approved" as const;
+    return "ok" as const;
+  }, [isLoading, isAuthenticated, user]);
+
   useEffect(() => {
-    if (isLoading) return;
-
-    // لاگین نکرده
-    if (!isAuthenticated || !user) {
-      router.replace("/login");
+    if (access === "loading") return;
+    if (access === "unauth") {
+      router.replace("/login?next=/coach");
       return;
     }
-
-    // نقش مربی نیست
-    if (user.role !== "coach") {
-      router.replace("/dashboard");
+    if (access === "wrong-role") {
+      router.replace("/account");
       return;
     }
-
-    // مربی هست اما هنوز تأیید نشده
-    if (user.roleStatus !== "approved") {
-      router.replace(`/role-pending?type=coach`);
-      return;
+    if (access === "not-approved") {
+      router.replace("/role-pending?type=coach");
     }
-  }, [isLoading, isAuthenticated, user, router]);
+  }, [access, router]);
 
-  // تا وقتی وضعیت مشخص نشده، لودینگ نشان بده
-  if (
-    isLoading ||
-    !isAuthenticated ||
-    !user ||
-    user.role !== "coach" ||
-    user.roleStatus !== "approved"
-  ) {
+  if (access !== "ok" || !user) {
     return (
       <div className="flex min-h-dvh items-center justify-center bg-background">
-        <div className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div
+          className="size-8 animate-spin rounded-full border-2 border-primary border-t-transparent"
+          role="status"
+          aria-label="در حال بارگذاری"
+        />
       </div>
     );
   }
 
+  const coachUser = user as UserProfile;
+
   return (
     <>
-      <CoachShell user={user}>{children}</CoachShell>
-      <CoachMobileNav user={user} />
+      <CoachShell user={coachUser}>{children}</CoachShell>
+      <CoachMobileNav user={coachUser} />
     </>
   );
 }

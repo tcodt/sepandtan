@@ -22,16 +22,19 @@ import type {
 import { lockFromRole } from "@/lib/role-lock";
 
 function mapRole(role: BackendRole | string | undefined | null): UserRole {
-  switch (role) {
+  const r = String(role ?? "").toUpperCase();
+  switch (r) {
     case "COACH":
       return "coach";
     case "STORE":
+    case "SELLER":
       return "seller";
     case "ADMIN":
     case "SUPERADMIN":
       return "admin";
     case "USER":
     case "AUTHOR":
+    case "TRAINEE":
     default:
       return "trainee";
   }

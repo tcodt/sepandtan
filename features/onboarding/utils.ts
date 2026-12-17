@@ -107,9 +107,15 @@ export function getRoleMismatchRedirect(
   const onTraineeFitness = pathStartsWithAny(path, TRAINEE_FITNESS_PREFIXES);
   const onRoleFlow = pathStartsWithAny(path, ROLE_FLOW_PREFIXES);
 
-  // Seller approved
+  // Seller approved → leave account / pending / fitness for panel
   if (user.role === "seller" && user.roleStatus === "approved") {
-    if (onTraineeFitness || onRoleFlow || path.startsWith("/coach")) {
+    if (
+      onTraineeFitness ||
+      onRoleFlow ||
+      path.startsWith("/coach") ||
+      path.startsWith("/account") ||
+      path.startsWith("/settings")
+    ) {
       return "/seller";
     }
   }
@@ -131,9 +137,15 @@ export function getRoleMismatchRedirect(
     }
   }
 
-  // Coach approved
+  // Coach approved → leave account / pending / fitness for panel
   if (user.role === "coach" && user.roleStatus === "approved") {
-    if (onTraineeFitness || onRoleFlow || path.startsWith("/seller")) {
+    if (
+      onTraineeFitness ||
+      onRoleFlow ||
+      path.startsWith("/seller") ||
+      path.startsWith("/account") ||
+      path.startsWith("/settings")
+    ) {
       return "/coach";
     }
   }

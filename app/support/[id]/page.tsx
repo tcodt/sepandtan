@@ -1,13 +1,15 @@
 "use client";
 
-import { useParams } from "next/navigation";
-import { useRequireAuth } from "@/hooks/use-require-auth";
+import { use } from "react";
 import { SupportTicketDetail } from "@/components/support/support-ticket-detail";
+import { useRequireAuth } from "@/hooks/use-require-auth";
 
-export default function SupportTicketDetailPage() {
-  const params = useParams();
-  const ticketId = String(params?.id ?? "");
+type Props = {
+  params: Promise<{ id: string }>;
+};
 
+export default function SupportTicketPage({ params }: Props) {
+  const { id } = use(params);
   const { isLoading, isAuthenticated } = useRequireAuth({
     requireOnboarding: false,
   });
@@ -20,17 +22,5 @@ export default function SupportTicketDetailPage() {
     );
   }
 
-  if (!ticketId) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center text-sm text-muted-foreground">
-        شناسه تیکت نامعتبر است
-      </div>
-    );
-  }
-
-  return (
-    <div className="min-h-dvh bg-background pb-16">
-      <SupportTicketDetail ticketId={ticketId} />
-    </div>
-  );
+  return <SupportTicketDetail ticketId={id} />;
 }

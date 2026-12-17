@@ -25,14 +25,23 @@ import { cn } from "@/lib/utils";
 import { priorityLabel, statusClass, statusLabel } from "./support-labels";
 
 function formatFaDate(iso: string) {
-  if (!iso) return "—";
+  if (!iso) return "";
   try {
-    return new Date(iso).toLocaleDateString("fa-IR", {
-      year: "numeric",
+    const d = new Date(iso);
+    const now = new Date();
+    const sameDay =
+      d.getFullYear() === now.getFullYear() &&
+      d.getMonth() === now.getMonth() &&
+      d.getDate() === now.getDate();
+    if (sameDay) {
+      return d.toLocaleTimeString("fa-IR", {
+        hour: "2-digit",
+        minute: "2-digit",
+      });
+    }
+    return d.toLocaleDateString("fa-IR", {
       month: "short",
       day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
     });
   } catch {
     return iso;
@@ -46,7 +55,7 @@ export function SupportTicketsList() {
   const filters = useMemo(
     () => ({
       page,
-      limit: 10,
+      limit: 20,
       order: "desc" as const,
       ...(status !== "all" ? { status: status as TicketStatus } : {}),
     }),
@@ -58,136 +67,149 @@ export function SupportTicketsList() {
 
   const tickets = data?.tickets ?? [];
   const pagination = data?.pagination;
-  const limit = filters.limit ?? 10;
+  const limit = filters.limit ?? 20;
   const total = pagination?.total ?? 0;
   const totalPages = Math.max(1, Math.ceil(total / limit) || 1);
-  const canPrev = page > 1 || Boolean(pagination?.prevPage);
-  const canNext = page < totalPages || Boolean(pagination?.nextPage);
+  const canPrev = page > 1;
+  const canNext = page < totalPages;
 
   return (
-    <section className="space-y-4" aria-labelledby="my-tickets-heading">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h2
-            id="my-tickets-heading"
-            className="text-base font-bold text-foreground"
-          >
-            تیکت‌های من
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            پیگیری درخواست‌های پشتیبانی از حساب شما
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select
-            value={status}
-            onValueChange={(v) => {
-              setStatus(v);
-              setPage(1);
-            }}
-          >
-            <SelectTrigger className="h-9 w-35 rounded-xl text-xs">
-              <SelectValue placeholder="وضعیت" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">همه</SelectItem>
-              <SelectItem value="PENDING">در انتظار</SelectItem>
-              <SelectItem value="WAITING">در حال بررسی</SelectItem>
-              <SelectItem value="RESOLVED">حل‌شده</SelectItem>
-              <SelectItem value="CLOSED">بسته‌شده</SelectItem>
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-9 rounded-xl"
-            onClick={() => void refetch()}
-            disabled={isFetching}
-            aria-label="بروزرسانی"
-          >
-            <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />
-          </Button>
-          <Button asChild size="sm" className="h-9 rounded-xl gap-1.5">
-            <Link href="/contact">
-              <MessageSquarePlus className="size-4" />
-              تیکت جدید
-            </Link>
-          </Button>
-        </div>
+    <section
+      className="flex min-h-0 flex-1 flex-col"
+      aria-label="فهرست تیکت‌ها"
+    >
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <Select
+          value={status}
+          onValueChange={(v) => {
+            setStatus(v);
+            setPage(1);
+          }}
+        >
+          <SelectTrigger className="h-9 w-full rounded-xl sm:w-44">
+            <SelectValue placeholder="وضعیت" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">همه</SelectItem>
+            <SelectItem value="PENDING">در انتظار</SelectItem>
+            <SelectItem value="WAITING">در حال بررسی</SelectItem>
+            <SelectItem value="RESOLVED">حل‌شده</SelectItem>
+            <SelectItem value="CLOSED">بسته</SelectItem>
+          </SelectContent>
+        </Select>
+        <Button
+          type="button"
+          variant="outline"
+          size="icon"
+          className="size-9 rounded-xl"
+          onClick={() => void refetch()}
+          disabled={isFetching}
+          aria-label="بروزرسانی"
+        >
+          <RefreshCw className={cn("size-4", isFetching && "animate-spin")} />
+        </Button>
+        <Button asChild size="sm" className="ms-auto h-9 rounded-xl gap-1.5">
+          <Link href="/support/new">
+            <MessageSquarePlus className="size-4" />
+            گفتگوی جدید
+          </Link>
+        </Button>
       </div>
 
       {isLoading ? (
-        <div className="flex justify-center py-16">
+        <div className="flex flex-1 items-center justify-center py-20">
           <Loader2 className="size-8 animate-spin text-primary" />
         </div>
       ) : isError ? (
-        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center text-sm text-destructive">
-          {error instanceof Error ? error.message : "خطا در دریافت تیکت‌ها"}
-          <div className="mt-3">
-            <Button variant="outline" size="sm" onClick={() => void refetch()}>
-              تلاش دوباره
-            </Button>
-          </div>
+        <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-6 text-center">
+          <p className="text-sm text-destructive">
+            {error instanceof Error
+              ? error.message
+              : "بارگذاری تیکت‌ها ناموفق بود"}
+          </p>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="mt-3"
+            onClick={() => void refetch()}
+          >
+            تلاش دوباره
+          </Button>
         </div>
       ) : tickets.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border bg-muted/20 px-4 py-12 text-center">
+        <div className="flex flex-1 flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-border px-4 py-16 text-center">
           <Inbox className="size-10 text-muted-foreground/50" />
-          <p className="text-sm font-medium text-foreground">هنوز تیکتی نیست</p>
+          <p className="text-sm font-medium">هنوز تیکتی ندارید</p>
           <p className="max-w-xs text-xs text-muted-foreground">
-            از صفحه تماس یک درخواست پشتیبانی ثبت کن تا اینجا پیگیری شود.
+            با ثبت درخواست، گفتگو با پشتیبانی اینجا نمایش داده می‌شود.
           </p>
-          <Button asChild className="mt-1 rounded-xl gap-1.5">
-            <Link href="/contact">ثبت اولین تیکت</Link>
+          <Button asChild className="mt-1 h-10 rounded-xl gap-1.5">
+            <Link href="/support/new">
+              <MessageSquarePlus className="size-4" />
+              شروع گفتگو
+            </Link>
           </Button>
         </div>
       ) : (
-        <ul className="space-y-2">
+        <ul className="divide-y divide-border/70 overflow-hidden rounded-2xl border border-border/70 bg-card">
           {tickets.map((t) => (
             <li key={t.id}>
               <Link
                 href={`/support/${t.id}`}
-                className="group flex items-center gap-3 rounded-2xl border border-border/70 bg-card/90 p-3.5 transition-colors hover:border-primary/35 hover:bg-card sm:p-4"
+                className={cn(
+                  "flex items-center gap-3 px-3 py-3 transition-colors sm:px-4",
+                  "hover:bg-muted/50 active:bg-muted/70",
+                  !t.isUserRead && "bg-primary/5",
+                )}
               >
-                <div className="min-w-0 flex-1 space-y-1.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="truncate text-sm font-semibold text-foreground">
-                      {t.title || "بدون عنوان"}
-                    </h3>
-                    {!t.isUserRead ? (
-                      <span
-                        className="size-2 shrink-0 rounded-full bg-primary"
-                        title="خوانده‌نشده"
-                      />
-                    ) : null}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted-foreground">
-                    <Badge
-                      variant="secondary"
+                <span
+                  className={cn(
+                    "flex size-11 shrink-0 items-center justify-center rounded-full text-xs font-bold",
+                    !t.isUserRead
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {(t.title || "ت").slice(0, 1)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex items-start justify-between gap-2">
+                    <span
                       className={cn(
-                        "rounded-full border-0 text-[10px] font-medium ring-1",
+                        "truncate text-sm",
+                        !t.isUserRead ? "font-bold" : "font-medium",
+                      )}
+                    >
+                      {t.title || "بدون عنوان"}
+                    </span>
+                    <span className="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+                      {formatFaDate(t.updatedAt || t.createdAt)}
+                    </span>
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      className={cn(
+                        "rounded-full border-0 px-1.5 py-0 text-[10px]",
                         statusClass(t.status),
                       )}
                     >
                       {statusLabel(t.status)}
                     </Badge>
-                    <span>·</span>
-                    <span>{priorityLabel(t.priority)}</span>
-                    {t.trackingCode ? (
-                      <>
-                        <span>·</span>
-                        <span className="font-mono" dir="ltr">
-                          {t.trackingCode}
-                        </span>
-                      </>
-                    ) : null}
-                    <span className="hidden sm:inline">·</span>
-                    <span className="w-full sm:w-auto">
-                      {formatFaDate(t.updatedAt || t.createdAt)}
+                    <span className="text-[11px] text-muted-foreground">
+                      {priorityLabel(t.priority)}
                     </span>
-                  </div>
-                </div>
-                <ChevronLeft className="size-5 shrink-0 text-muted-foreground transition-transform group-hover:-translate-x-0.5" />
+                    {t.trackingCode ? (
+                      <span
+                        dir="ltr"
+                        className="font-mono text-[10px] text-muted-foreground"
+                      >
+                        {t.trackingCode}
+                      </span>
+                    ) : null}
+                  </span>
+                </span>
+                <ChevronLeft className="size-4 shrink-0 text-muted-foreground/60" />
               </Link>
             </li>
           ))}
@@ -195,11 +217,11 @@ export function SupportTicketsList() {
       )}
 
       {totalPages > 1 ? (
-        <div className="flex items-center justify-center gap-2 pt-2">
+        <div className="mt-3 flex items-center justify-center gap-2">
           <Button
             type="button"
-            variant="outline"
             size="sm"
+            variant="outline"
             className="rounded-xl"
             disabled={!canPrev}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
@@ -207,13 +229,13 @@ export function SupportTicketsList() {
             قبلی
           </Button>
           <span className="text-xs tabular-nums text-muted-foreground">
-            {page.toLocaleString("fa-IR")}
-            {total > 0 ? ` / ${totalPages.toLocaleString("fa-IR")}` : ""}
+            {page.toLocaleString("fa-IR")} /{" "}
+            {totalPages.toLocaleString("fa-IR")}
           </span>
           <Button
             type="button"
-            variant="outline"
             size="sm"
+            variant="outline"
             className="rounded-xl"
             disabled={!canNext}
             onClick={() => setPage((p) => p + 1)}

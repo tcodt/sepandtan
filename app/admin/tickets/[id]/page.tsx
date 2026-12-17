@@ -8,6 +8,17 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, Loader2, Send, Trash2, UserRound } from "lucide-react";
 
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -123,7 +134,6 @@ export default function AdminTicketDetailPage() {
 
   const onDelete = async () => {
     if (!ticketId) return;
-    if (!window.confirm("این تیکت حذف شود؟")) return;
     await deleteMutation.mutateAsync(ticketId);
     router.replace("/admin/tickets");
   };
@@ -183,17 +193,42 @@ export default function AdminTicketDetailPage() {
           <ArrowRight className="size-4" />
           تیکت‌ها
         </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="h-9 gap-1.5 rounded-xl text-destructive hover:text-destructive"
-          disabled={busy}
-          onClick={() => void onDelete()}
-        >
-          <Trash2 className="size-3.5" />
-          حذف
-        </Button>
+
+        <AlertDialog>
+          <AlertDialogTrigger asChild>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="h-9 gap-1.5 rounded-xl text-destructive hover:text-destructive"
+              disabled={busy}
+            >
+              <Trash2 className="size-3.5" />
+              حذف
+            </Button>
+          </AlertDialogTrigger>
+          <AlertDialogContent dir="rtl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>حذف تیکت</AlertDialogTitle>
+              <AlertDialogDescription>
+                آیا از حذف این تیکت مطمئن هستید؟ این عملیات قابل بازگشت نیست.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={busy}>انصراف</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={busy}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={() => void onDelete()}
+              >
+                {deleteMutation.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : null}
+                حذف
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
 
       <header className="space-y-4 rounded-2xl border border-border/70 bg-card p-4 sm:p-5">
