@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 import { motion } from "framer-motion";
+import type { ComponentType } from "react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -101,50 +102,64 @@ export default function CoachDashboardPage() {
           <Sparkles className="size-6 text-muted-foreground" />
         </div>
         <h1 className="text-lg font-bold">پروفایل مربی فعال نیست</h1>
-        <p className="text-sm text-muted-foreground leading-relaxed">
+        <p className="text-sm leading-relaxed text-muted-foreground">
           هنوز به‌عنوان مربی تأیید نشده‌اید یا درخواست مربیگری ثبت نکرده‌اید.
         </p>
-        <Button asChild className="h-11">
-          <Link href="/coach/apply">درخواست مربیگری</Link>
+        {/* Single official apply path — Phase A3 */}
+        <Button asChild className="h-11 rounded-xl">
+          <Link href="/role/coach-apply?from=coach">درخواست مربیگری</Link>
         </Button>
       </div>
     );
   }
 
   return (
-    <div
-      dir="rtl"
-      className="mx-auto w-full max-w-3xl space-y-5 px-4 py-5 sm:space-y-6 sm:px-6 sm:py-7"
-    >
-      <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-              پنل مربی
-            </h1>
-            {profileQ.data?.title ? (
-              <Badge variant="secondary" className="text-[10px]">
-                {profileQ.data.title}
-              </Badge>
-            ) : null}
-          </div>
-          <p className="text-xs text-muted-foreground sm:text-sm">
-            درخواست‌ها، شاگردان و برنامه‌های شما
-          </p>
+    <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
+      <header className="relative overflow-hidden rounded-3xl border border-border/70 bg-card">
+        <div
+          className="pointer-events-none absolute inset-0 opacity-90"
+          aria-hidden
+        >
+          <div className="absolute -inset-e-16 -top-16 size-48 rounded-full bg-primary/20 blur-3xl" />
+          <div className="absolute -inset-s-10 bottom-0 size-40 rounded-full bg-emerald-500/15 blur-3xl" />
+          <div className="absolute inset-x-0 top-0 h-1 bg-linear-to-l from-primary via-emerald-500 to-orange-400" />
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Button asChild size="sm" className="h-9 gap-1.5">
-            <Link href="/coach/plans/new">
-              <Plus className="size-4" />
-              برنامه جدید
-            </Link>
-          </Button>
-          <Button asChild size="sm" variant="outline" className="h-9 gap-1.5">
-            <Link href="/coach/requests">
-              درخواست‌ها
-              <ArrowUpRight className="size-3.5" />
-            </Link>
-          </Button>
+
+        <div className="relative flex flex-col gap-3 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-6">
+          <div className="space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+                پنل مربی
+              </h1>
+              {profileQ.data?.title ? (
+                <Badge variant="secondary" className="text-[10px]">
+                  {profileQ.data.title}
+                </Badge>
+              ) : null}
+            </div>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              درخواست‌ها، هنرجویان و برنامه‌های شما
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild size="sm" className="h-9 gap-1.5 rounded-xl">
+              <Link href="/coach/plans/new">
+                <Plus className="size-4" />
+                برنامه جدید
+              </Link>
+            </Button>
+            <Button
+              asChild
+              size="sm"
+              variant="outline"
+              className="h-9 gap-1.5 rounded-xl"
+            >
+              <Link href="/coach/requests">
+                درخواست‌ها
+                <ArrowUpRight className="size-3.5" />
+              </Link>
+            </Button>
+          </div>
         </div>
       </header>
 
@@ -154,7 +169,7 @@ export default function CoachDashboardPage() {
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-sm font-semibold">درخواست‌های در انتظار</h2>
           <Button asChild variant="ghost" size="sm" className="h-8 text-xs">
-            <Link href="/coach/requests?status=PENDING">
+            <Link href="/coach/requests">
               همه
               <ArrowLeft className="ms-1 size-3.5" />
             </Link>
@@ -195,7 +210,7 @@ export default function CoachDashboardPage() {
         <QuickLink
           href="/coach/clients"
           icon={Users}
-          title="شاگردان"
+          title="هنرجویان"
           subtitle="مدیریت هنرجوها"
         />
         <QuickLink
@@ -216,7 +231,7 @@ function QuickLink({
   subtitle,
 }: {
   href: string;
-  icon: React.ComponentType<{ className?: string }>;
+  icon: ComponentType<{ className?: string }>;
   title: string;
   subtitle: string;
 }) {

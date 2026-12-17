@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, type ComponentType } from "react";
+import { useMemo, useState, type ComponentType } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Users,
   Sparkles,
+  Layers,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -21,6 +22,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ApplySnapshotSheet } from "@/components/coach/apply-snapshot-sheet";
 import {
   useCoachUserPlans,
   useActivateUserPlanAsCoach,
@@ -32,10 +34,6 @@ import type {
 } from "@/features/user-plan/types";
 import { useClientProgressSummary } from "@/features/logs/hooks";
 import { cn } from "@/lib/utils";
-
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
 
 const STATUS_FA: Record<UserPlanStatus, string> = {
   DRAFT: "پیش‌نویس",
@@ -92,10 +90,6 @@ function initialsOf(name: string | null | undefined) {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Stat tile                                                                  */
-/* -------------------------------------------------------------------------- */
-
 function StatTile({
   icon: Icon,
   label,
@@ -133,16 +127,14 @@ function StatTile({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
-
 export default function ClientDetailPage() {
   const params = useParams();
   const router = useRouter();
   const clientId = String(params.clientId ?? "");
 
-  /** همه برنامه‌های مربی — فیلتر client در کلاینت (فیلتر userId در لیست swagger نیست) */
+  const [snapshotOpen, setSnapshotOpen] = useState(false);
+  const [snapshotPlanId, setSnapshotPlanId] = useState<string | null>(null);
+
   const plansQuery = useCoachUserPlans({
     page: 1,
     limit: 100,
@@ -176,6 +168,11 @@ export default function ClientDetailPage() {
   const progress = progressQuery.data ?? null;
   const initials = initialsOf(profile?.name);
 
+  const openSnapshot = (planId: string) => {
+    setSnapshotPlanId(planId);
+    setSnapshotOpen(true);
+  };
+
   const onActivate = async (planId: string) => {
     try {
       await activateMut.mutateAsync({ id: planId });
@@ -192,8 +189,6 @@ export default function ClientDetailPage() {
     }
   };
 
-  /* ----------------------------- Loading shell ---------------------------- */
-
   if (loading) {
     return (
       <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
@@ -207,8 +202,6 @@ export default function ClientDetailPage() {
       </div>
     );
   }
-
-  /* -------------------------------- Error -------------------------------- */
 
   if (plansQuery.isError) {
     return (
@@ -248,8 +241,6 @@ export default function ClientDetailPage() {
     );
   }
 
-  /* ------------------------------ Not found ------------------------------ */
-
   if (notFound || !profile) {
     return (
       <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
@@ -274,8 +265,8 @@ export default function ClientDetailPage() {
               هنرجو یا برنامه مرتبط پیدا نشد
             </p>
             <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-              فقط هنرجویانی که حداقل یک برنامه از سمت تو دارند اینجا دیده
-              می‌شوند. از مسیر درخواست‌ها برنامه بساز.
+              فقط هنرجویانی که حداقل یک برنامه از سمت شما دارند اینجا دیده
+              می‌شوند. از مسیر درخواست‌ها برنامه بسازید.
             </p>
             <div className="flex flex-wrap justify-center gap-2 pt-1">
               <Button
@@ -296,14 +287,11 @@ export default function ClientDetailPage() {
     );
   }
 
-  /* -------------------------------- Main --------------------------------- */
-
   const sessions = progress?.sessionsLast7Days ?? 0;
   const activityPct = Math.min(100, (sessions / 5) * 100);
 
   return (
     <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
-      {/* Top bar */}
       <div className="flex items-center justify-between gap-2">
         <Button
           variant="ghost"
@@ -331,7 +319,6 @@ export default function ClientDetailPage() {
         </Button>
       </div>
 
-      {/* Hero profile */}
       <header className="relative overflow-hidden rounded-3xl border border-border/70 bg-card">
         <div
           className="pointer-events-none absolute inset-0 opacity-90"
@@ -375,7 +362,6 @@ export default function ClientDetailPage() {
         </div>
       </header>
 
-      {/* Progress stats */}
       <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
         <StatTile
           icon={Scale}
@@ -397,7 +383,6 @@ export default function ClientDetailPage() {
         />
       </div>
 
-      {/* Weekly activity bar */}
       <Card className="border-border/70">
         <CardContent className="space-y-2.5 p-4 sm:p-5">
           <div className="flex items-center justify-between gap-2 text-xs">
@@ -417,7 +402,6 @@ export default function ClientDetailPage() {
         </CardContent>
       </Card>
 
-      {/* Primary plan */}
       <Card className="border-border/70">
         <CardContent className="space-y-4 p-4 sm:p-5">
           <div className="flex items-center gap-2">
@@ -456,6 +440,19 @@ export default function ClientDetailPage() {
               </div>
 
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                {primary.status === "DRAFT" || primary.status === "ACTIVE" ? (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    className="h-10 rounded-xl font-semibold gap-1.5"
+                    disabled={anyMutPending}
+                    onClick={() => openSnapshot(primary.id)}
+                  >
+                    <Layers className="size-4" aria-hidden />
+                    اعمال قالب تمرین / تغذیه
+                  </Button>
+                ) : null}
+
                 {primary.status === "DRAFT" ? (
                   <Button
                     className="h-10 rounded-xl font-semibold"
@@ -475,7 +472,7 @@ export default function ClientDetailPage() {
                 {primary.status === "DRAFT" || primary.status === "ACTIVE" ? (
                   <Button
                     variant="outline"
-                    className="h-10 rounded-xl text-destructive hover:text-destructive"
+                    className="h-10 rounded-xl text-destructive hover:text-destructive sm:col-span-2"
                     disabled={anyMutPending}
                     onClick={() => void onCancel(primary.id)}
                   >
@@ -498,7 +495,6 @@ export default function ClientDetailPage() {
         </CardContent>
       </Card>
 
-      {/* All plans list */}
       {clientPlans.length > 1 ? (
         <Card className="border-border/70">
           <CardContent className="space-y-3 p-4 sm:p-5">
@@ -507,7 +503,7 @@ export default function ClientDetailPage() {
               {clientPlans.map((plan) => (
                 <li
                   key={plan.id}
-                  className="flex items-start justify-between gap-3 rounded-xl border border-border/60 bg-card px-3 py-2.5"
+                  className="flex flex-col gap-2 rounded-xl border border-border/60 bg-card px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <div className="min-w-0 space-y-1">
                     <p className="truncate text-sm font-medium">{plan.title}</p>
@@ -515,21 +511,47 @@ export default function ClientDetailPage() {
                       {formatDate(plan.startDate)} → {formatDate(plan.endDate)}
                     </p>
                   </div>
-                  <Badge
-                    variant="outline"
-                    className={cn(
-                      "h-5 shrink-0 text-[10px] font-medium",
-                      STATUS_STYLE[plan.status],
-                    )}
-                  >
-                    {STATUS_FA[plan.status]}
-                  </Badge>
+                  <div className="flex shrink-0 flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "h-5 text-[10px] font-medium",
+                        STATUS_STYLE[plan.status],
+                      )}
+                    >
+                      {STATUS_FA[plan.status]}
+                    </Badge>
+                    {plan.status === "DRAFT" || plan.status === "ACTIVE" ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-8 rounded-xl text-xs"
+                        onClick={() => openSnapshot(plan.id)}
+                      >
+                        اعمال قالب
+                      </Button>
+                    ) : null}
+                  </div>
                 </li>
               ))}
             </ul>
           </CardContent>
         </Card>
       ) : null}
+
+      <ApplySnapshotSheet
+        open={snapshotOpen && Boolean(snapshotPlanId)}
+        onClose={() => {
+          setSnapshotOpen(false);
+          setSnapshotPlanId(null);
+        }}
+        userPlanId={snapshotPlanId ?? ""}
+        preferredKind="all"
+        onSuccess={() => {
+          void plansQuery.refetch();
+        }}
+      />
     </div>
   );
 }

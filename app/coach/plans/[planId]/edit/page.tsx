@@ -1,102 +1,383 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 "use client";
 
+/**
+ * Phase C — plan edit via real swagger APIs only (no lib/api/db).
+ * Meta: PUT /workout|diet/plan/{id}
+ * Publish: PATCH .../publish
+ * Structure: PlanStructureEditor (phase/day/exercise|meal)
+ */
+
 import { useEffect, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
-import { PlanBuilderShell } from "@/components/coach/plan-builder/plan-builder-shell";
-import {
-  updateCoachPlanDraft,
-  publishCoachPlan,
-  getCoachPlans,
-} from "@/lib/api/coach-plans";
-import { useUserStore } from "@/lib/store/user-store";
-import { db } from "@/lib/api/db";
+import Link from "next/link";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
+import { useForm, useWatch } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { ArrowRight, Loader2, Save, Send, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
-import type { Plan } from "@/lib/types/plan";
+
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PlanStructureEditor } from "@/components/coach/plan-structure-editor";
+import {
+  fetchMyTemplatePlanById,
+  updateDietPlan,
+  updateWorkoutPlan,
+  togglePublishTemplatePlan,
+} from "@/features/coach/plans/api";
+import type { PlanKind } from "@/features/coach/plans/types";
+import { getErrorMessage } from "@/lib/api/client";
+import { cn } from "@/lib/utils";
+
+const schema = z.object({
+  title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
+  description: z.string().trim().max(2000).optional(),
+  price: z.number().min(0, "قیمت نامعتبر"),
+  discountPrice: z.number().min(0).optional(),
+  durationWeeks: z.number().min(1).max(52).optional(),
+  coverUrl: z
+    .string()
+    .trim()
+    .refine((v) => v === "" || /^https?:\/\//i.test(v), {
+      message: "آدرس تصویر معتبر نیست",
+    }),
+  note: z.string().trim().max(1000).optional(),
+});
+
+type FormValues = z.infer<typeof schema>;
+
+function parseKind(raw: string | null): PlanKind {
+  return raw === "diet" ? "diet" : "workout";
+}
 
 export default function EditPlanPage() {
   const params = useParams();
+  const search = useSearchParams();
   const router = useRouter();
-  const user = useUserStore((s) => s.user);
-  const planId = params.planId as string;
+  const planId = String(params.planId ?? "");
+  const kind = parseKind(search.get("kind"));
 
-  const [plan, setPlan] = useState<Plan | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [published, setPublished] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(schema),
+    defaultValues: {
+      title: "",
+      description: "",
+      price: 0,
+      discountPrice: undefined,
+      durationWeeks: 4,
+      coverUrl: "",
+      note: "",
+    },
+  });
+
+  const coverUrl = useWatch({
+    control: form.control,
+    name: "coverUrl",
+    defaultValue: "",
+  });
 
   useEffect(() => {
+    let cancelled = false;
     async function load() {
-      if (!user?.id) return;
-
-      const coach = db.coaches.find((c) => c.userId === user.id);
-      if (!coach) {
-        router.replace("/coach/plans");
-        return;
+      if (!planId) return;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const plan = await fetchMyTemplatePlanById(planId, kind);
+        if (cancelled) return;
+        setPublished(plan.isPublished);
+        form.reset({
+          title: plan.title,
+          description: plan.description ?? "",
+          price: plan.price,
+          discountPrice: plan.discountPrice ?? undefined,
+          durationWeeks: plan.durationWeeks ?? 4,
+          coverUrl: plan.coverImage[0] ?? "",
+          note: typeof plan.raw.note === "string" ? plan.raw.note : "",
+        });
+      } catch (e) {
+        if (cancelled) return;
+        setLoadError(getErrorMessage(e, "بارگذاری برنامه ناموفق بود"));
+      } finally {
+        if (!cancelled) setLoading(false);
       }
-
-      const plans = await getCoachPlans(coach.id);
-      const found = plans.find((p) => p.id === planId) ?? null;
-
-      if (!found) {
-        toast.error("برنامه پیدا نشد");
-        router.replace("/coach/plans");
-        return;
-      }
-
-      if (found.status !== "draft" && found.status !== "published") {
-        toast.error("این برنامه قابل ویرایش نیست");
-        router.replace("/coach/plans");
-        return;
-      }
-
-      setPlan(found);
-      setLoading(false);
     }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [planId, kind, form]);
 
-    load();
-  }, [user?.id, planId, router]);
+  const kindLabel = kind === "workout" ? "تمرین" : "تغذیه";
 
-  const handleSaveDraft = async (data: Partial<Plan>) => {
+  const onSave = form.handleSubmit(async (values) => {
+    const coverImage = values.coverUrl?.trim() ? [values.coverUrl.trim()] : [];
+    if (coverImage.length === 0) {
+      form.setError("coverUrl", { message: "کاور الزامی است" });
+      return;
+    }
     setSaving(true);
     try {
-      await updateCoachPlanDraft(planId, data);
+      const payload = {
+        title: values.title,
+        description: values.description || undefined,
+        price: values.price,
+        discountPrice:
+          typeof values.discountPrice === "number" &&
+          !Number.isNaN(values.discountPrice)
+            ? values.discountPrice
+            : undefined,
+        durationWeeks:
+          typeof values.durationWeeks === "number" &&
+          !Number.isNaN(values.durationWeeks)
+            ? values.durationWeeks
+            : undefined,
+        coverImage,
+        note: values.note || undefined,
+      };
+      if (kind === "workout") {
+        await updateWorkoutPlan(planId, payload);
+      } else {
+        await updateDietPlan(planId, payload);
+      }
       toast.success("ذخیره شد");
-    } catch (err: any) {
-      toast.error(err.message || "خطا در ذخیره");
-      throw err;
+    } catch (e) {
+      toast.error(getErrorMessage(e, "ذخیره ناموفق بود"));
     } finally {
       setSaving(false);
     }
-  };
+  });
 
-  const handlePublish = async () => {
-    setSaving(true);
+  const onTogglePublish = async () => {
+    setPublishing(true);
     try {
-      await publishCoachPlan(planId);
-      toast.success("برنامه منتشر شد");
-      router.push("/coach/plans");
-    } catch (err: any) {
-      toast.error(err.message || "خطا در انتشار");
-      throw err;
+      const res = await togglePublishTemplatePlan(planId, kind);
+      if (res) setPublished(res.isPublished);
+      else setPublished((p) => !p);
+      toast.success(published ? "انتشار لغو شد" : "برنامه منتشر شد");
+    } catch (e) {
+      toast.error(getErrorMessage(e, "تغییر وضعیت انتشار ناموفق بود"));
     } finally {
-      setSaving(false);
+      setPublishing(false);
     }
   };
 
-  if (loading || !plan) {
+  if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
-        <div className="w-8 h-8 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
+        <Skeleton className="h-10 w-40 rounded-xl" />
+        <Skeleton className="h-48 w-full rounded-2xl" />
+        <Skeleton className="h-40 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 rounded-xl"
+        >
+          <Link href="/coach/plans">
+            <ArrowRight className="size-4" />
+            بازگشت
+          </Link>
+        </Button>
+        <Card className="border-destructive/25 bg-destructive/5">
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <AlertTriangle className="size-8 text-destructive/70" />
+            <p className="text-sm font-semibold text-destructive">
+              {loadError}
+            </p>
+            <Button
+              size="sm"
+              variant="outline"
+              className="rounded-xl"
+              onClick={() => router.refresh()}
+            >
+              تلاش دوباره
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
   return (
-    <PlanBuilderShell
-      initialPlan={plan}
-      onSaveDraft={handleSaveDraft}
-      onPublish={handlePublish}
-      saving={saving}
-    />
+    <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Button
+          asChild
+          variant="ghost"
+          size="sm"
+          className="gap-1.5 rounded-xl"
+        >
+          <Link href="/coach/plans">
+            <ArrowRight className="size-4" />
+            برنامه‌ها
+          </Link>
+        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Badge variant="outline" className="text-[10px]">
+            {kindLabel}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={cn(
+              "text-[10px]",
+              published
+                ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
+            )}
+          >
+            {published ? "منتشرشده" : "پیش‌نویس"}
+          </Badge>
+        </div>
+      </div>
+
+      <header className="space-y-1">
+        <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
+          ویرایش برنامه
+        </h1>
+        <p className="text-xs text-muted-foreground sm:text-sm">
+          مشخصات و ساختار فاز/روز از API واقعی سرور
+        </p>
+      </header>
+
+      <Card className="border-border/70">
+        <CardContent className="p-4 sm:p-5">
+          <form onSubmit={onSave} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="title">عنوان</Label>
+              <Input
+                id="title"
+                className="h-11 rounded-xl"
+                {...form.register("title")}
+              />
+              {form.formState.errors.title ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.title.message}
+                </p>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>توضیح</Label>
+              <Textarea
+                rows={3}
+                className="resize-none rounded-xl"
+                {...form.register("description")}
+              />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <Label>قیمت (تومان)</Label>
+                <Input
+                  type="number"
+                  className="h-11 rounded-xl"
+                  {...form.register("price", { valueAsNumber: true })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>قیمت با تخفیف</Label>
+                <Input
+                  type="number"
+                  className="h-11 rounded-xl"
+                  {...form.register("discountPrice", { valueAsNumber: true })}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label>مدت (هفته)</Label>
+                <Input
+                  type="number"
+                  className="h-11 rounded-xl"
+                  {...form.register("durationWeeks", { valueAsNumber: true })}
+                />
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>آدرس تصویر کاور</Label>
+              <Input
+                className="h-11 rounded-xl font-mono text-xs"
+                dir="ltr"
+                placeholder="https://…"
+                {...form.register("coverUrl")}
+              />
+              {form.formState.errors.coverUrl ? (
+                <p className="text-xs text-destructive">
+                  {form.formState.errors.coverUrl.message}
+                </p>
+              ) : null}
+              {coverUrl?.trim() ? (
+                <div className="overflow-hidden rounded-xl border border-border/60">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={coverUrl}
+                    alt=""
+                    className="h-32 w-full object-cover"
+                  />
+                </div>
+              ) : null}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label>یادداشت داخلی</Label>
+              <Textarea
+                rows={2}
+                className="resize-none rounded-xl"
+                {...form.register("note")}
+              />
+            </div>
+
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <Button
+                type="submit"
+                className="h-11 flex-1 rounded-xl"
+                disabled={saving || publishing}
+              >
+                {saving ? (
+                  <Loader2 className="me-2 size-4 animate-spin" />
+                ) : (
+                  <Save className="me-2 size-4" />
+                )}
+                ذخیره مشخصات
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 flex-1 rounded-xl"
+                disabled={saving || publishing}
+                onClick={() => void onTogglePublish()}
+              >
+                {publishing ? (
+                  <Loader2 className="me-2 size-4 animate-spin" />
+                ) : (
+                  <Send className="me-2 size-4" />
+                )}
+                {published ? "لغو انتشار" : "انتشار"}
+              </Button>
+            </div>
+          </form>
+        </CardContent>
+      </Card>
+
+      <PlanStructureEditor planId={planId} kind={kind} />
+    </div>
   );
 }

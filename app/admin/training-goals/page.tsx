@@ -121,6 +121,7 @@ export default function AdminTrainingGoalsPage() {
   const [deleteTarget, setDeleteTarget] = useState<TrainingGoalAdmin | null>(
     null,
   );
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const titleId = useId();
   const descId = useId();
@@ -182,8 +183,8 @@ export default function AdminTrainingGoalsPage() {
   const requestCloseEditor = useCallback(() => {
     if (saving) return;
     if (isDirty) {
-      const ok = window.confirm("تغییرات ذخیره نشده‌اند. بستن بدون ذخیره؟");
-      if (!ok) return;
+      setConfirmClose(true);
+      return;
     }
     setEditorOpen(false);
     setEditing(null);
@@ -517,6 +518,31 @@ export default function AdminTrainingGoalsPage() {
                 <Trash2 className="me-2 size-4" />
               )}
               حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>بستن بدون ذخیره؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              تغییرات ذخیره نشده‌اند. اگر ببندید، این تغییرات از دست می‌روند.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                setConfirmClose(false);
+                setEditorOpen(false);
+                setEditing(null);
+              }}
+            >
+              بستن بدون ذخیره
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

@@ -1,14 +1,28 @@
 /**
- * accept/reject/inbox → real plan-request API
- * plan drafts → still local db until user-plan/coach snapshots
+ * Compatibility shims — NO in-memory db.
+ *
+ * Real paths:
+ *  - Template plans → features/coach/plans
+ *  - User plans / snapshot / activate → features/user-plan
+ *  - Plan requests → features/coach/plan-requests | features/plan-request
+ *
+ * Call sites still importing this module should migrate; remaining exports
+ * either proxy real APIs or throw a clear migration error.
  */
-import type { ClientRelation } from "@/lib/types/client-relation";
-import type { Plan, PlanStatus } from "@/lib/types/plan";
-import { createId, delay } from "./client";
-import { db } from "./db";
-import { fetchCoachPlanRequests } from "@/features/plan-request/api";
 
-/** Derived from accepted plan-requests until a client-relation API exists */
+import type { ClientRelation } from "@/lib/types/client-relation";
+import { fetchCoachPlanRequests } from "@/features/plan-request/api";
+import {
+  fetchMyTemplatePlans,
+  togglePublishTemplatePlan,
+  deleteTemplatePlan,
+} from "@/features/coach/plans/api";
+import type { PlanKind } from "@/features/coach/plans/types";
+
+const MIGRATION =
+  "این مسیر فیک حذف شده است. از features/coach/plans و features/user-plan استفاده کنید.";
+
+/** Derived from accepted plan-requests (real API) until a client-relation API exists */
 export async function getClientRelationsForCoach(
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   _coachId: string,
@@ -30,105 +44,58 @@ export async function getClientRelationsForCoach(
     }));
 }
 
-// ─── Still FAKE: plan builder / drafts ───────────────────
-
-export async function createCoachPlanDraft(
-  coachId: string,
-  data: Partial<Plan>,
-): Promise<Plan> {
-  await delay();
-  const now = new Date().toISOString();
-  const durationWeeks = data.durationWeeks ?? 4;
-
-  const plan: Plan = {
-    id: createId("plan"),
-    userId: null,
-    goal: data.goal ?? "general_fitness",
-    equipment: data.equipment ?? "gym",
-    level: data.level ?? "intermediate",
-    title: data.title ?? "برنامه جدید مربی",
-    description: data.description ?? "",
-    startDate: null,
-    durationDays: durationWeeks * 7,
-    durationWeeks: durationWeeks as 4 | 6 | 8,
-    days: data.days ?? [],
-    status: "draft",
-    source: "coach",
-    coachId,
-    createdAt: now,
-  };
-
-  db.plans.push(plan);
-  return { ...plan };
+/** @deprecated Use fetchMyTemplatePlans from features/coach/plans */
+export async function getCoachPlans(_coachId?: string) {
+  void _coachId;
+  return fetchMyTemplatePlans({ kind: "all", limit: 50 });
 }
 
-export async function getCoachPlans(coachId: string): Promise<Plan[]> {
-  await delay();
-  return db.plans
-    .filter((p) => p.coachId === coachId && p.source === "coach")
-    .map((p) => ({ ...p }));
+/** @deprecated Use togglePublishTemplatePlan */
+export async function publishCoachPlan(id: string, kind: PlanKind = "workout") {
+  return togglePublishTemplatePlan(id, kind);
 }
 
-export async function getCoachPlanById(id: string): Promise<Plan | null> {
-  await delay();
-  const plan = db.plans.find((p) => p.id === id);
-  return plan ? { ...plan } : null;
-}
-
-export async function updateCoachPlan(
+/** @deprecated Use deleteTemplatePlan */
+export async function deleteCoachPlan(
   id: string,
-  data: Partial<Plan>,
-): Promise<Plan> {
-  await delay();
-  const idx = db.plans.findIndex((p) => p.id === id);
-  if (idx < 0) throw new Error(`برنامه پیدا نشد: ${id}`);
-  const updated: Plan = {
-    ...db.plans[idx],
-    ...data,
-  };
-  db.plans[idx] = updated;
-  return { ...updated };
+  kind: PlanKind = "workout",
+): Promise<void> {
+  await deleteTemplatePlan(id, kind);
 }
 
-export async function publishCoachPlan(id: string): Promise<Plan> {
-  return updateCoachPlan(id, {
-    status: "published" as PlanStatus,
-    publishedAt: new Date().toISOString(),
-  });
+/** Removed — use features/coach/plans create + structure APIs */
+export async function createCoachPlanDraft(): Promise<never> {
+  throw new Error(MIGRATION);
 }
 
-export async function assignPlanToClient(
-  planId: string,
-  clientId: string,
-): Promise<Plan> {
-  return updateCoachPlan(planId, {
-    userId: clientId,
-    status: "active" as PlanStatus,
-    startDate: new Date().toISOString().slice(0, 10),
-    assignedAt: new Date().toISOString(),
-  });
+/** Removed — use fetchMyTemplatePlanById */
+export async function getCoachPlanById(): Promise<never> {
+  throw new Error(MIGRATION);
 }
 
-/** aliases / stubs تا panel coach روی API واقعی user-plan سوار شود */
-
-export async function updateCoachPlanDraft(
-  id: string,
-  data: Partial<Plan>,
-): Promise<Plan> {
-  return updateCoachPlan(id, data);
+/** Removed — use updateWorkoutPlan / updateDietPlan */
+export async function updateCoachPlan(): Promise<never> {
+  throw new Error(MIGRATION);
 }
 
-export async function deleteCoachPlan(id: string): Promise<void> {
-  await delay();
-  const idx = db.plans.findIndex((p) => p.id === id);
-  if (idx < 0) throw new Error(`برنامه پیدا نشد: ${id}`);
-  db.plans.splice(idx, 1);
+/** Removed — use updateWorkoutPlan / updateDietPlan */
+export async function updateCoachPlanDraft(): Promise<never> {
+  throw new Error(MIGRATION);
 }
 
-/** فعال‌سازی برنامه برای شاگرد — فعلاً assign محلی */
-export async function activateCoachPlanForUser(
-  planId: string,
-  userId: string,
-): Promise<Plan> {
-  return assignPlanToClient(planId, userId);
+/**
+ * Removed local assign.
+ * Flow: from-request → snapshot → activate (features/user-plan)
+ */
+export async function assignPlanToClient(): Promise<never> {
+  throw new Error(
+    "اختصاص محلی حذف شد. از اسنپ‌شات قالب و فعال‌سازی برنامه کاربر استفاده کنید.",
+  );
+}
+
+/** @deprecated Same as assignPlanToClient */
+export async function activateCoachPlanForUser(): Promise<never> {
+  throw new Error(
+    "فعال‌سازی محلی حذف شد. از POST /user-plan/coach/{id}/activate استفاده کنید.",
+  );
 }

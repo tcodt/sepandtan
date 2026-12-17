@@ -11,7 +11,7 @@ import {
   Plus,
 } from "lucide-react";
 
-/** Desktop sidebar — primary work areas (Phase A–E core) */
+/** Desktop sidebar — primary work areas */
 export const COACH_PRIMARY_NAV: {
   href: string;
   label: string;
@@ -50,21 +50,15 @@ export const COACH_PRIMARY_NAV: {
   },
 ];
 
-/** Mobile bottom: left of center FAB */
 export const COACH_MOBILE_LEFT_TABS = [
   { href: "/coach", label: "داشبورد", icon: LayoutDashboard },
   { href: "/coach/requests", label: "درخواست‌ها", icon: Inbox },
 ] as const;
 
-/** Mobile bottom: right of center FAB (هنرجویان؛ «بیشتر» ستون پنجم است) */
 export const COACH_MOBILE_RIGHT_TABS = [
   { href: "/coach/clients", label: "هنرجویان", icon: Users },
 ] as const;
 
-/**
- * «بیشتر» در موبایل + لینک‌های ثانویه دسکتاپ.
- * برنامه‌ها و مالی در primary هستند؛ اینجا برای دسترسی سریع از sheet نگه داشته شده‌اند.
- */
 export const COACH_SECONDARY_NAV: {
   href: string;
   label: string;
@@ -73,13 +67,17 @@ export const COACH_SECONDARY_NAV: {
   { href: "/", label: "خانه", icon: Home },
   { href: "/coach/plans", label: "برنامه‌ها", icon: FileText },
   { href: "/coach/financial", label: "مالی", icon: Wallet },
+  { href: "/coach/profile", label: "پروفایل مربی", icon: UserRound },
   { href: "/account", label: "حساب کاربری", icon: UserRound },
   { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
-/** فقط حساب / تنظیمات / خانه در فوتر سایدبار دسکتاپ */
 export const COACH_DESKTOP_FOOTER_NAV = COACH_SECONDARY_NAV.filter(
-  (i) => i.href === "/" || i.href === "/account" || i.href === "/settings",
+  (i) =>
+    i.href === "/" ||
+    i.href === "/account" ||
+    i.href === "/settings" ||
+    i.href === "/coach/profile",
 );
 
 export const COACH_CENTER_ACTION = {
@@ -88,11 +86,7 @@ export const COACH_CENTER_ACTION = {
   icon: Plus,
 } as const;
 
-/** Hide mobile nav / full-bleed builder */
-export const COACH_BUILDER_ROUTES = [
-  "/coach/plans/new",
-  // edit: /coach/plans/[id]/edit
-] as const;
+export const COACH_BUILDER_ROUTES = ["/coach/plans/new"] as const;
 
 export function isCoachBuilderRoute(pathname: string): boolean {
   const p = (pathname || "/").replace(/\/+$/, "") || "/";
