@@ -118,6 +118,7 @@ function mapAdminProduct(raw: unknown): AdminProductDetail | null {
 
   const category = (r.category ?? {}) as Record<string, unknown>;
   const store = r.store as Record<string, unknown> | null | undefined;
+  const brandRaw = r.brand as Record<string, unknown> | null | undefined;
   const imagesRaw = Array.isArray(r.images) ? r.images : [];
   const variantsRaw = Array.isArray(r.variants) ? r.variants : [];
 
@@ -139,6 +140,13 @@ function mapAdminProduct(raw: unknown): AdminProductDetail | null {
     originalPrice: asNumber(r.originalPrice),
     minPrice: asNumber(r.minPrice),
     discountPercent: asNumber(r.discountPercent),
+    brand: brandRaw
+      ? {
+          id: asString(brandRaw.id),
+          name: asString(brandRaw.name) ?? "",
+          slug: asString(brandRaw.slug) ?? "",
+        }
+      : null,
     images: imagesRaw
       .map((img, i) => {
         const m = mapImage(img, i);
