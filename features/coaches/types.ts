@@ -53,7 +53,10 @@ export type MyCoachProfile = {
   raw: Record<string, unknown>;
 };
 
-/** POST /coach/create · PUT /coach/update/{coachId} (UpdateCoachDto subset) */
+/**
+ * POST /coach/create · PUT /coach/update/{coachId}
+ * Swagger: experienceYears is string (ISO or years text)
+ */
 export type CreateCoachInput = {
   title: string;
   slug?: string;
@@ -66,7 +69,7 @@ export type CreateCoachInput = {
   provinceId?: string;
   addressId?: string;
   nationalId?: string;
-  banner?: string;
-  /** UpdateCoachDto.experienceYears */
-  experienceYears?: number;
+  banner?: string | string[];
+  /** UpdateCoachDto.experienceYears — string in swagger */
+  experienceYears?: string | number;
 };

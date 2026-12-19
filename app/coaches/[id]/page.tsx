@@ -1,72 +1,73 @@
 "use client";
 
-import { useEffect, useState } from "react";
+/**
+ * F1 + F1b — Public coach detail
+ * GET /catalog/coach/{slug}
+ * Achievements: GET /catalog/achievement/{coachId}
+ */
+
+import Link from "next/link";
 import { useParams } from "next/navigation";
-import { Loader2 } from "lucide-react";
+import { Loader2, AlertTriangle } from "lucide-react";
+
 import { CoachProfile } from "@/components/coaches/coach-profile";
-import { EmptyState } from "@/components/common/empty-state";
-import { getCoachById } from "@/lib/api/coaches";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
 import { useRequireAuth } from "@/hooks/use-require-auth";
-import type { Coach } from "@/lib/types/coach";
+import { useCoachDetail } from "@/features/coaches/hooks";
+import { toLegacyCoach } from "@/features/coaches/adapters";
 
 export default function CoachDetailPage() {
   const params = useParams();
-  const id = typeof params.id === "string" ? params.id : "";
+  const slug = typeof params.id === "string" ? params.id : "";
 
   const { isLoading: authLoading, isAuthenticated } = useRequireAuth({
     requireOnboarding: true,
   });
 
-  const [coach, setCoach] = useState<Coach | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const detailQ = useCoachDetail(
+    authLoading || !isAuthenticated ? null : slug || null,
+  );
 
-  useEffect(() => {
-    if (!id || authLoading || !isAuthenticated) return;
-
-    let cancelled = false;
-    async function load() {
-      setLoading(true);
-      setError(null);
-      try {
-        const data = await getCoachById(id);
-        if (!cancelled) setCoach(data);
-      } catch (e) {
-        console.error(e);
-        if (!cancelled) setError("مربی پیدا نشد یا خطایی رخ داد.");
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    load();
-    return () => {
-      cancelled = true;
-    };
-  }, [id, authLoading, isAuthenticated]);
-
-  if (authLoading || !isAuthenticated || loading) {
+  if (authLoading || !isAuthenticated || detailQ.isLoading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-background">
+      <div
+        dir="rtl"
+        className="flex min-h-screen items-center justify-center bg-background"
+      >
         <Loader2
-          className="w-8 h-8 animate-spin text-primary"
+          className="size-8 animate-spin text-primary"
           aria-label="در حال بارگذاری"
         />
       </div>
     );
   }
 
-  if (error || !coach) {
+  if (detailQ.isError || !detailQ.data) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center px-4">
-        <EmptyState
-          title="مربی پیدا نشد"
-          description={error ?? "این پروفایل در دسترس نیست."}
-          actionLabel="بازگشت به لیست مربیان"
-          actionHref="/coaches"
-        />
+      <div
+        dir="rtl"
+        className="flex min-h-screen items-center justify-center bg-background px-4"
+      >
+        <Card className="w-full max-w-md border-dashed">
+          <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
+            <AlertTriangle className="size-8 text-muted-foreground/60" />
+            <p className="text-sm font-semibold">مربی پیدا نشد</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              {detailQ.error instanceof Error
+                ? detailQ.error.message
+                : "این پروفایل در دسترس نیست."}
+            </p>
+            <Button asChild className="mt-1 rounded-xl">
+              <Link href="/coaches">بازگشت به لیست مربیان</Link>
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
-  return <CoachProfile coach={coach} />;
+  const coach = toLegacyCoach(detailQ.data);
+
+  return <CoachProfile coach={coach} detail={detailQ.data} />;
 }

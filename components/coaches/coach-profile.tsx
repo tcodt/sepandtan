@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * F1 — Public coach profile (real catalog data via legacy Coach + optional detail)
+ */
+
 import { useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -13,23 +17,27 @@ import {
   Sparkles,
   User,
   CameraOff,
+  Instagram,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import type { Coach } from "@/lib/types/coach";
+import type { CoachDetail } from "@/features/coaches/types";
 import { RequestCollaborationSheet } from "./request-collaboration-sheet";
+import { PublicCoachAchievements } from "@/components/coaches/public-coach-achievements";
 
 type Props = {
   coach: Coach;
+  /** Optional rich catalog detail (swagger CoachDetail) */
+  detail?: CoachDetail | null;
 };
 
 function formatPrice(n: number) {
   return `${n.toLocaleString("fa-IR")} تومان`;
 }
 
-// Generate a consistent gradient based on name
 function getGradientByName(name: string) {
   const colors = [
     "from-blue-500/30 to-blue-600/10",
@@ -41,11 +49,9 @@ function getGradientByName(name: string) {
     "from-teal-500/30 to-teal-600/10",
     "from-indigo-500/30 to-indigo-600/10",
   ];
-  const index = name.length % colors.length;
-  return colors[index];
+  return colors[name.length % colors.length]!;
 }
 
-// Generate a consistent color for the avatar
 function getAvatarColor(name: string) {
   const colors = [
     "bg-blue-500",
@@ -57,29 +63,34 @@ function getAvatarColor(name: string) {
     "bg-teal-500",
     "bg-indigo-500",
   ];
-  const index = name.length % colors.length;
-  return colors[index];
+  return colors[name.length % colors.length]!;
 }
 
-export function CoachProfile({ coach }: Props) {
+export function CoachProfile({ coach, detail }: Props) {
   const [sheetOpen, setSheetOpen] = useState(false);
   const [heroImageError, setHeroImageError] = useState(false);
   const [avatarImageError, setAvatarImageError] = useState(false);
   const [heroImageLoading, setHeroImageLoading] = useState(true);
   const [avatarImageLoading, setAvatarImageLoading] = useState(true);
 
+  const headline = detail?.headline ?? null;
+  const instagram = detail?.instagram ?? null;
+  const accepting = detail?.isAcceptingClients ?? coach.isActive;
+  const showPlanPrice = coach.pricePerPlan > 0;
+  const showConsultPrice = coach.pricePerConsultation > 0;
+  const showPricing = showPlanPrice || showConsultPrice;
+
   return (
     <>
-      <div className="min-h-screen bg-muted/50 pb-28">
-        {/* Hero image */}
-        <div className="relative w-full aspect-16/10 sm:aspect-21/9 max-h-70 sm:max-h-80 bg-muted overflow-hidden">
+      <div dir="rtl" className="min-h-screen bg-muted/50 pb-28">
+        <div className="relative w-full aspect-16/10 max-h-70 overflow-hidden bg-muted sm:aspect-21/9 sm:max-h-80">
           {coach.avatarUrl && !heroImageError ? (
             <>
-              {heroImageLoading && (
-                <div className="absolute inset-0 flex items-center justify-center bg-muted animate-pulse">
-                  <User className="w-16 h-16 text-muted-foreground/30" />
+              {heroImageLoading ? (
+                <div className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted">
+                  <User className="size-16 text-muted-foreground/30" />
                 </div>
-              )}
+              ) : null}
               <Image
                 src={coach.avatarUrl}
                 alt={coach.name}
@@ -97,66 +108,59 @@ export function CoachProfile({ coach }: Props) {
               />
             </>
           ) : (
-            // Hero Fallback
             <div
               className={cn(
-                "absolute inset-0 flex flex-col items-center justify-center",
-                "bg-linear-to-br",
+                "absolute inset-0 flex flex-col items-center justify-center bg-linear-to-br",
                 getGradientByName(coach.name),
               )}
             >
               <div
                 className={cn(
-                  "w-24 h-24 sm:w-32 sm:h-32 rounded-full flex items-center justify-center",
-                  "shadow-lg shadow-black/20 ring-4 ring-white/30",
+                  "flex size-24 items-center justify-center rounded-full shadow-lg ring-4 ring-white/30 sm:size-32",
                   getAvatarColor(coach.name),
                 )}
               >
-                <span className="text-4xl sm:text-6xl font-bold text-white">
+                <span className="text-4xl font-bold text-white sm:text-6xl">
                   {coach.name.charAt(0)}
                 </span>
               </div>
-              <p className="mt-3 text-sm sm:text-base text-white/90 font-medium">
+              <p className="mt-3 text-sm font-medium text-white/90 sm:text-base">
                 {coach.name}
               </p>
-              {heroImageError && (
-                <div className="absolute bottom-4 right-4">
-                  <span className="inline-flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-sm px-3 py-1 text-xs text-white/80">
-                    <CameraOff className="w-3.5 h-3.5" />
+              {heroImageError ? (
+                <div className="absolute bottom-4 inset-e-4">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-black/50 px-3 py-1 text-xs text-white/80 backdrop-blur-sm">
+                    <CameraOff className="size-3.5" />
                     تصویر در دسترس نیست
                   </span>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
 
-          {/* Gradient overlay */}
           <div className="absolute inset-0 bg-linear-to-t from-background via-background/20 to-transparent" />
 
-          {/* Back button */}
           <Link
             href="/coaches"
-            className="absolute top-4 right-4 z-10 flex items-center justify-center w-10 h-10 rounded-full bg-background/80 backdrop-blur-md border border-border/50 text-foreground shadow-sm hover:bg-background transition-colors"
+            className="absolute top-4 inset-e-4 z-10 flex size-10 items-center justify-center rounded-full border border-border/50 bg-background/80 text-foreground shadow-sm backdrop-blur-md transition-colors hover:bg-background"
             aria-label="بازگشت به لیست مربیان"
           >
-            <ChevronRight className="w-5 h-5" />
+            <ChevronRight className="size-5" />
           </Link>
         </div>
 
-        <div className="max-w-lg sm:max-w-2xl mx-auto px-4 sm:px-6 -mt-14 relative z-10 space-y-5">
-          {/* Header card */}
-          <Card className="border-border/50 bg-card/90 backdrop-blur-md shadow-lg">
-            <CardContent className="p-4 sm:p-5 space-y-4">
+        <div className="relative z-10 mx-auto -mt-14 max-w-lg space-y-5 px-4 sm:max-w-2xl sm:px-6">
+          <Card className="border-border/50 bg-card/90 shadow-lg backdrop-blur-md">
+            <CardContent className="space-y-4 p-4 sm:p-5">
               <div className="flex items-start gap-3 sm:gap-4">
-                {/* Avatar */}
-                <div className="relative w-16 h-16 sm:w-20 sm:h-20 rounded-2xl overflow-hidden shrink-0 ring-2 ring-background shadow-md bg-muted">
+                <div className="relative size-16 shrink-0 overflow-hidden rounded-2xl bg-muted shadow-md ring-2 ring-background sm:size-20">
                   {coach.avatarUrl && !avatarImageError ? (
                     <>
-                      {avatarImageLoading && (
-                        <div className="absolute inset-0 flex items-center justify-center bg-muted animate-pulse">
-                          <User className="w-6 h-6 text-muted-foreground/30" />
+                      {avatarImageLoading ? (
+                        <div className="absolute inset-0 flex animate-pulse items-center justify-center bg-muted">
+                          <User className="size-6 text-muted-foreground/30" />
                         </div>
-                      )}
+                      ) : null}
                       <Image
                         src={coach.avatarUrl}
                         alt={coach.name}
@@ -175,7 +179,7 @@ export function CoachProfile({ coach }: Props) {
                   ) : (
                     <div
                       className={cn(
-                        "w-full h-full flex items-center justify-center text-2xl font-bold text-white",
+                        "flex size-full items-center justify-center text-2xl font-bold text-white",
                         getAvatarColor(coach.name),
                       )}
                     >
@@ -184,69 +188,101 @@ export function CoachProfile({ coach }: Props) {
                   )}
                 </div>
 
-                <div className="flex-1 min-w-0 space-y-1">
-                  <div className="flex items-center gap-1.5 flex-wrap">
-                    <h1 className="text-lg sm:text-xl font-bold text-foreground">
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <h1 className="text-lg font-bold text-foreground sm:text-xl">
                       {coach.name}
                     </h1>
-                    {coach.verified && (
-                      <span className="inline-flex items-center gap-0.5 text-primary text-xs font-medium">
-                        <BadgeCheck className="w-4 h-4" />
+                    {coach.verified ? (
+                      <span className="inline-flex items-center gap-0.5 text-xs font-medium text-primary">
+                        <BadgeCheck className="size-4" />
                         تأییدشده
                       </span>
-                    )}
+                    ) : null}
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        "h-5 text-[10px]",
+                        accepting
+                          ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                          : "border-border text-muted-foreground",
+                      )}
+                    >
+                      {accepting ? "پذیرش هنرجو" : "ظرفیت تکمیل"}
+                    </Badge>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs sm:text-sm text-muted-foreground">
+                  {headline ? (
+                    <p className="text-xs text-muted-foreground sm:text-sm">
+                      {headline}
+                    </p>
+                  ) : null}
+
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted-foreground sm:text-sm">
                     <span className="inline-flex items-center gap-1 font-medium text-foreground">
-                      <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+                      <Star className="size-3.5 fill-amber-400 text-amber-400" />
                       {coach.rating.toLocaleString("fa-IR")}
                       <span className="font-normal text-muted-foreground">
                         ({coach.reviewCount.toLocaleString("fa-IR")} نظر)
                       </span>
                     </span>
-                    {coach.city && (
+                    {coach.city ? (
                       <span className="inline-flex items-center gap-1">
-                        <MapPin className="w-3.5 h-3.5" />
+                        <MapPin className="size-3.5" />
                         {coach.city}
                       </span>
-                    )}
-                    <span className="inline-flex items-center gap-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {coach.experienceYears.toLocaleString("fa-IR")} سال تجربه
-                    </span>
+                    ) : null}
+                    {coach.experienceYears > 0 ? (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="size-3.5" />
+                        {coach.experienceYears.toLocaleString("fa-IR")} سال
+                        تجربه
+                      </span>
+                    ) : null}
+                    {instagram ? (
+                      <span
+                        className="inline-flex items-center gap-1"
+                        dir="ltr"
+                      >
+                        <Instagram className="size-3.5" />@
+                        {instagram.replace(/^@+/, "")}
+                      </span>
+                    ) : null}
                   </div>
                 </div>
               </div>
 
-              {/* Specialties */}
-              <div className="flex flex-wrap gap-1.5">
-                {coach.specialties.map((s) => (
-                  <Badge
-                    key={s}
-                    variant="secondary"
-                    className="rounded-full text-xs font-normal px-2.5 py-0.5"
-                  >
-                    {s}
-                  </Badge>
-                ))}
-              </div>
+              {coach.specialties.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {coach.specialties.map((s) => (
+                    <Badge
+                      key={s}
+                      variant="secondary"
+                      className="rounded-full px-2.5 py-0.5 text-xs font-normal"
+                    >
+                      {s}
+                    </Badge>
+                  ))}
+                </div>
+              ) : null}
             </CardContent>
           </Card>
 
-          {/* Bio */}
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-              <Sparkles className="w-4 h-4 text-primary" />
-              درباره مربی
-            </h2>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              {coach.bio}
-            </p>
-          </section>
+          {coach.bio ? (
+            <section className="space-y-2">
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
+                <Sparkles className="size-4 text-primary" />
+                درباره مربی
+              </h2>
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {coach.bio}
+              </p>
+            </section>
+          ) : null}
 
-          {/* Sample plans */}
-          {coach.samplePlans && coach.samplePlans.length > 0 && (
+          <PublicCoachAchievements coachId={coach.id} />
+
+          {coach.samplePlans && coach.samplePlans.length > 0 ? (
             <section className="space-y-2">
               <h2 className="text-sm font-semibold text-foreground">
                 نمونه برنامه‌ها
@@ -262,54 +298,59 @@ export function CoachProfile({ coach }: Props) {
                 ))}
               </div>
             </section>
-          )}
+          ) : null}
 
-          {/* Pricing */}
-          <section className="space-y-2">
-            <h2 className="text-sm font-semibold text-foreground">قیمت‌ها</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Card className="border-border/50 bg-card/70 backdrop-blur-sm">
-                <CardContent className="p-4">
-                  <p className="text-xs text-muted-foreground mb-1">
-                    برنامه تمرینی / غذایی
-                  </p>
-                  <p className="text-base font-bold text-foreground tabular-nums">
-                    {formatPrice(coach.pricePerPlan)}
-                  </p>
-                </CardContent>
-              </Card>
-              <Card className="border-border/50 bg-card/70 backdrop-blur-sm">
-                <CardContent className="p-4">
-                  <p className="text-xs text-muted-foreground mb-1">
-                    مشاوره یک‌جلسه‌ای
-                  </p>
-                  <p className="text-base font-bold text-foreground tabular-nums">
-                    {formatPrice(coach.pricePerConsultation)}
-                  </p>
-                </CardContent>
-              </Card>
-            </div>
-          </section>
+          {showPricing ? (
+            <section className="space-y-2">
+              <h2 className="text-sm font-semibold text-foreground">قیمت‌ها</h2>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                {showPlanPrice ? (
+                  <Card className="border-border/50 bg-card/70 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <p className="mb-1 text-xs text-muted-foreground">
+                        برنامه تمرینی / غذایی
+                      </p>
+                      <p className="text-base font-bold tabular-nums text-foreground">
+                        {formatPrice(coach.pricePerPlan)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : null}
+                {showConsultPrice ? (
+                  <Card className="border-border/50 bg-card/70 backdrop-blur-sm">
+                    <CardContent className="p-4">
+                      <p className="mb-1 text-xs text-muted-foreground">
+                        مشاوره یک‌جلسه‌ای
+                      </p>
+                      <p className="text-base font-bold tabular-nums text-foreground">
+                        {formatPrice(coach.pricePerConsultation)}
+                      </p>
+                    </CardContent>
+                  </Card>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
         </div>
       </div>
 
-      {/* Sticky CTA */}
       <div
         className={cn(
-          "fixed bottom-0 inset-x-0 z-40",
+          "fixed inset-x-0 bottom-0 z-40",
           "border-t border-border/60 bg-background/90 backdrop-blur-lg",
           "px-4 py-3 sm:py-4",
           "safe-area-pb",
         )}
       >
-        <div className="max-w-lg sm:max-w-2xl mx-auto flex gap-3">
+        <div className="mx-auto flex max-w-lg gap-3 sm:max-w-2xl">
           <Button
             size="lg"
-            className="flex-1 h-12 text-base font-semibold gap-2 shadow-lg shadow-primary/20"
+            className="h-12 flex-1 gap-2 text-base font-semibold shadow-lg shadow-primary/20"
+            disabled={!accepting}
             onClick={() => setSheetOpen(true)}
           >
-            <MessageSquare className="w-5 h-5" />
-            درخواست همکاری
+            <MessageSquare className="size-5" />
+            {accepting ? "درخواست همکاری" : "پذیرش غیرفعال"}
           </Button>
         </div>
       </div>

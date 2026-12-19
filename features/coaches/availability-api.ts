@@ -5,7 +5,8 @@
  * PUT /coach/availability/{id}
  * DELETE /coach/availability/{id}
  *
- * Entity: weekday 0 = شنبه … 6 = جمعه
+ * CreateAvailabilityDto.weekday: 1..7 (minimum 1) — «ترتیب روزهای هفته از عدد 1 تا 7»
+ * AvailabilityEntity example used 0..6 historically; UI normalizes both.
  */
 
 import { apiClient } from "@/lib/api/client";
@@ -13,6 +14,7 @@ import { apiClient } from "@/lib/api/client";
 export type AvailabilityItem = {
   id: string;
   coachId: string | null;
+  /** Normalized to 1..7 for display when possible */
   weekday: number;
   startTime: string;
   endTime: string;
@@ -20,6 +22,7 @@ export type AvailabilityItem = {
 };
 
 export type CreateAvailabilityInput = {
+  /** API: 1 = شنبه … 7 = جمعه */
   weekday: number;
   startTime: string;
   endTime: string;
@@ -27,8 +30,19 @@ export type CreateAvailabilityInput = {
 
 export type UpdateAvailabilityInput = Partial<CreateAvailabilityInput>;
 
-/** 0 = شنبه … 6 = جمعه (طبق AvailabilityEntity) */
+/** Create DTO / preferred API scale: 1..7 */
 export const WEEKDAY_FA: Record<number, string> = {
+  1: "شنبه",
+  2: "یکشنبه",
+  3: "دوشنبه",
+  4: "سه‌شنبه",
+  5: "چهارشنبه",
+  6: "پنجشنبه",
+  7: "جمعه",
+};
+
+/** Legacy entity 0..6 (شنبه…جمعه) */
+const WEEKDAY_FA_LEGACY: Record<number, string> = {
   0: "شنبه",
   1: "یکشنبه",
   2: "دوشنبه",
@@ -37,6 +51,19 @@ export const WEEKDAY_FA: Record<number, string> = {
   5: "پنجشنبه",
   6: "جمعه",
 };
+
+export function weekdayLabel(weekday: number): string {
+  if (WEEKDAY_FA[weekday]) return WEEKDAY_FA[weekday]!;
+  if (WEEKDAY_FA_LEGACY[weekday]) return WEEKDAY_FA_LEGACY[weekday]!;
+  return `روز ${weekday}`;
+}
+
+/** Ensure payload weekday is 1..7 for CreateAvailabilityDto */
+export function toApiWeekday(weekday: number): number {
+  if (weekday >= 1 && weekday <= 7) return weekday;
+  if (weekday >= 0 && weekday <= 6) return weekday + 1; // legacy 0..6 → 1..7
+  return Math.min(7, Math.max(1, Math.round(weekday)));
+}
 
 function asString(v: unknown): string | null {
   if (typeof v === "string" && v.trim()) return v.trim();
@@ -86,6 +113,16 @@ function extractList(data: unknown): unknown[] {
   return [];
 }
 
+function unwrapEntity(data: unknown): unknown {
+  if (!data || typeof data !== "object") return data;
+  const r = data as Record<string, unknown>;
+  if (r.availability && typeof r.availability === "object")
+    return r.availability;
+  if (r.data && typeof r.data === "object" && !Array.isArray(r.data))
+    return r.data;
+  return data;
+}
+
 /** GET /coach/availability */
 export async function fetchMyAvailability(): Promise<AvailabilityItem[]> {
   const { data } = await apiClient.get("/coach/availability");
@@ -97,14 +134,45 @@ export async function fetchMyAvailability(): Promise<AvailabilityItem[]> {
     );
 }
 
-/** POST /coach/availability */
+/**
+ * POST /coach/availability
+ * Swagger example response is often only `{ success: true }` — do not require full entity.
+ */
 export async function createAvailability(
   input: CreateAvailabilityInput,
 ): Promise<AvailabilityItem> {
-  const { data } = await apiClient.post("/coach/availability", input);
-  const mapped = mapItem(data);
-  if (!mapped) throw new Error("پاسخ ثبت بازه حضور نامعتبر است");
-  return mapped;
+  const body = {
+    weekday: toApiWeekday(input.weekday),
+    startTime: input.startTime,
+    endTime: input.endTime,
+  };
+
+  const { data } = await apiClient.post("/coach/availability", body);
+
+  const mapped = mapItem(unwrapEntity(data)) ?? mapItem(data);
+
+  if (mapped) return mapped;
+
+  // Backend accepted the write without entity body
+  const ok =
+    data == null ||
+    (typeof data === "object" &&
+      ((data as Record<string, unknown>).success === true ||
+        (data as Record<string, unknown>).success === "true" ||
+        Object.keys(data as object).length === 0));
+
+  if (ok) {
+    return {
+      id: `pending-${Date.now()}`,
+      coachId: null,
+      weekday: body.weekday,
+      startTime: body.startTime,
+      endTime: body.endTime,
+      createdAt: new Date().toISOString(),
+    };
+  }
+
+  throw new Error("پاسخ ثبت بازه حضور نامعتبر است");
 }
 
 /** PUT /coach/availability/{id} */
@@ -112,13 +180,27 @@ export async function updateAvailability(
   id: string,
   input: UpdateAvailabilityInput,
 ): Promise<AvailabilityItem> {
+  const body: Record<string, unknown> = {};
+  if (input.weekday != null) body.weekday = toApiWeekday(input.weekday);
+  if (input.startTime != null) body.startTime = input.startTime;
+  if (input.endTime != null) body.endTime = input.endTime;
+
   const { data } = await apiClient.put(
     `/coach/availability/${encodeURIComponent(id)}`,
-    input,
+    body,
   );
-  const mapped = mapItem(data);
-  if (!mapped) throw new Error("پاسخ ویرایش بازه حضور نامعتبر است");
-  return mapped;
+
+  const mapped = mapItem(unwrapEntity(data)) ?? mapItem(data);
+  if (mapped) return mapped;
+
+  return {
+    id,
+    coachId: null,
+    weekday: (body.weekday as number) ?? 1,
+    startTime: String(body.startTime ?? "09:00"),
+    endTime: String(body.endTime ?? "13:00"),
+    createdAt: null,
+  };
 }
 
 /** DELETE /coach/availability/{id} */

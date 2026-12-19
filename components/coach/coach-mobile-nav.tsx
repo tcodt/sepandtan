@@ -1,22 +1,17 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Coach mobile nav — all panel destinations reachable
+ * Bottom: dashboard · requests · [FAB] · clients · more
+ * Sheet: plans · financial · profile · home · account · settings
+ */
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  LayoutDashboard,
-  Inbox,
-  Users,
-  MoreHorizontal,
-  Plus,
-  FileText,
-  UserRound,
-  Settings,
-  LogOut,
-  X,
-  Wallet,
-} from "lucide-react";
+import { MoreHorizontal, LogOut, X } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 import type { UserProfile } from "@/lib/types/plan";
 import { LogoutDialog } from "@/components/common/logout-dialog";
@@ -28,66 +23,46 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  COACH_CENTER_ACTION,
+  COACH_MOBILE_LEFT_TABS,
+  COACH_MOBILE_RIGHT_TABS,
+  COACH_SECONDARY_NAV,
+  isCoachBuilderRoute,
+  isCoachNavActive,
+  type CoachNavItem,
+} from "@/features/coach/nav-config";
 
-/* ------------------------------ config ------------------------------ */
+type NavItem = CoachNavItem;
 
-const HIDDEN_ROUTES = ["/coach/plans/new"];
-
-const mobileLeftTabs = [
-  { href: "/coach", label: "داشبورد", icon: LayoutDashboard },
-  { href: "/coach/requests", label: "درخواست‌ها", icon: Inbox },
-] as const;
-
-const mobileRightTabs = [
-  { href: "/coach/clients", label: "هنرجویان", icon: Users },
-] as const;
-
-const secondaryNavItems = [
-  { href: "/", label: "خانه", icon: LayoutDashboard },
-  { href: "/coach/plans", label: "برنامه‌ها", icon: FileText },
-  { href: "/coach/financial", label: "مالی", icon: Wallet },
-  { href: "/account", label: "حساب کاربری", icon: UserRound },
-  { href: "/settings", label: "تنظیمات", icon: Settings },
-] as const;
-
-const CENTER_ACTION = {
-  href: "/coach/plans/new",
-  label: "برنامه جدید",
-  icon: Plus,
-} as const;
-
-const EXACT_MATCH_ROUTES = new Set<string>(["/", "/coach"]);
-
-function isNavActive(pathname: string, href: string) {
-  const normalized = (pathname || "/").replace(/\/+$/, "") || "/";
-  const base = href.replace(/\/+$/, "");
-  if (EXACT_MATCH_ROUTES.has(href)) return normalized === base;
-  return normalized === base || normalized.startsWith(`${base}/`);
+function avatarSrc(user: UserProfile): string | null {
+  const u = user as UserProfile & {
+    avatar?: string | null;
+    avatarUrl?: string | null;
+  };
+  return u.avatarUrl || u.avatar || null;
 }
-
-type NavItem = { href: string; label: string; icon: React.ElementType };
-
-/* ------------------------------ main ------------------------------ */
 
 export function CoachMobileNav({ user }: { user: UserProfile }) {
   const pathname = usePathname();
   const [isVisible, setIsVisible] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
   const lastScrollY = useRef(0);
-  const hidden = HIDDEN_ROUTES.some((r) => pathname.startsWith(r));
+  const hidden = isCoachBuilderRoute(pathname);
 
   const initials =
     user.name
-      ?.split(" ")
+      ?.split(/\s+/)
+      .filter(Boolean)
       .map((n) => n[0])
       .slice(0, 2)
       .join("") ?? "م";
 
-  const isSecondaryActive = secondaryNavItems.some((i) =>
-    isNavActive(pathname, i.href),
-  );
+  const photo = avatarSrc(user);
 
-  /* ---- scroll visibility ---- */
+  const isSecondaryActive = COACH_SECONDARY_NAV.some((i) =>
+    isCoachNavActive(pathname, i.href),
+  );
 
   const evaluate = useCallback(() => {
     if (typeof window === "undefined") return;
@@ -129,7 +104,6 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
     };
   }, [evaluate]);
 
-  // Re-evaluate when content size changes (list loads, filter applies).
   useEffect(() => {
     if (typeof window === "undefined") return;
     if (typeof ResizeObserver === "undefined") return;
@@ -140,7 +114,6 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
     return () => ro.disconnect();
   }, [evaluate]);
 
-  // Reset state on route change.
   useEffect(() => {
     setMoreOpen(false);
     setIsVisible(true);
@@ -149,7 +122,6 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
     return () => cancelAnimationFrame(id);
   }, [pathname, evaluate]);
 
-  // Lock body scroll while sheet is open.
   useEffect(() => {
     if (!moreOpen) return;
     const prev = document.body.style.overflow;
@@ -159,7 +131,6 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
     };
   }, [moreOpen]);
 
-  // Escape closes the sheet.
   useEffect(() => {
     if (!moreOpen) return;
     const onKey = (e: KeyboardEvent) => {
@@ -171,7 +142,7 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
 
   if (hidden) return null;
 
-  const CenterIcon = CENTER_ACTION.icon;
+  const CenterIcon = COACH_CENTER_ACTION.icon;
 
   return (
     <TooltipProvider delayDuration={150}>
@@ -185,45 +156,46 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
         )}
       >
         <div className="relative h-16 rounded-full border border-border bg-popover/80 shadow-lg backdrop-blur-md">
-          {/* Center CTA */}
           <Tooltip>
             <TooltipTrigger asChild>
               <Link
-                href={CENTER_ACTION.href}
-                aria-label={CENTER_ACTION.label}
+                href={COACH_CENTER_ACTION.href}
+                aria-label={COACH_CENTER_ACTION.label}
                 className={cn(
                   "absolute -top-6 left-1/2 z-20 -translate-x-1/2",
                   "flex size-14 items-center justify-center rounded-full",
                   "bg-primary text-primary-foreground shadow-lg",
                   "ring-4 ring-background/60 transition-transform hover:scale-105 active:scale-95",
-                  isNavActive(pathname, CENTER_ACTION.href) &&
+                  isCoachNavActive(pathname, COACH_CENTER_ACTION.href) &&
                     "ring-primary/40",
                   "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background",
                 )}
               >
                 <CenterIcon size={26} />
-                <span className="sr-only">{CENTER_ACTION.label}</span>
+                <span className="sr-only">{COACH_CENTER_ACTION.label}</span>
               </Link>
             </TooltipTrigger>
-            <TooltipContent side="top">{CENTER_ACTION.label}</TooltipContent>
+            <TooltipContent side="top">
+              {COACH_CENTER_ACTION.label}
+            </TooltipContent>
           </Tooltip>
 
           <div className="grid h-full grid-cols-5">
-            {mobileLeftTabs.map((item) => (
+            {COACH_MOBILE_LEFT_TABS.map((item) => (
               <MobileTab
                 key={item.href}
                 item={item}
-                active={isNavActive(pathname, item.href)}
+                active={isCoachNavActive(pathname, item.href)}
               />
             ))}
 
             <div aria-hidden className="pointer-events-none" />
 
-            {mobileRightTabs.map((item) => (
+            {COACH_MOBILE_RIGHT_TABS.map((item) => (
               <MobileTab
                 key={item.href}
                 item={item}
-                active={isNavActive(pathname, item.href)}
+                active={isCoachNavActive(pathname, item.href)}
               />
             ))}
 
@@ -250,14 +222,14 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
                         isSecondaryActive && "scale-110",
                       )}
                     />
-                    {isSecondaryActive && (
+                    {isSecondaryActive ? (
                       <span className="absolute -right-1 -top-1 size-1.5 rounded-full bg-primary" />
-                    )}
+                    ) : null}
                   </span>
                   <span className="sr-only">بیشتر</span>
-                  {isSecondaryActive && (
+                  {isSecondaryActive ? (
                     <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-primary" />
-                  )}
+                  ) : null}
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top">بیشتر</TooltipContent>
@@ -266,20 +238,18 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
         </div>
       </div>
 
-      {/* More Sheet */}
-      {moreOpen && (
+      {moreOpen ? (
         <MoreSheet
           user={user}
+          photo={photo}
           initials={initials}
           pathname={pathname}
           onClose={() => setMoreOpen(false)}
         />
-      )}
+      ) : null}
     </TooltipProvider>
   );
 }
-
-/* ------------------------------ subcomponents ------------------------------ */
 
 function MobileTab({ item, active }: { item: NavItem; active: boolean }) {
   const Icon = item.icon;
@@ -305,9 +275,9 @@ function MobileTab({ item, active }: { item: NavItem; active: boolean }) {
             )}
           />
           <span className="sr-only">{item.label}</span>
-          {active && (
+          {active ? (
             <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-primary" />
-          )}
+          ) : null}
         </Link>
       </TooltipTrigger>
       <TooltipContent side="top">{item.label}</TooltipContent>
@@ -317,11 +287,13 @@ function MobileTab({ item, active }: { item: NavItem; active: boolean }) {
 
 function MoreSheet({
   user,
+  photo,
   initials,
   pathname,
   onClose,
 }: {
   user: UserProfile;
+  photo: string | null;
   initials: string;
   pathname: string;
   onClose: () => void;
@@ -347,9 +319,7 @@ function MoreSheet({
         <div className="flex items-center justify-between gap-3 px-5 pb-3 pt-3">
           <div className="flex min-w-0 items-center gap-3">
             <Avatar className="size-10 shrink-0 border border-border">
-              {user.avatarUrl ? (
-                <AvatarImage src={user.avatarUrl} alt={user.name} />
-              ) : null}
+              {photo ? <AvatarImage src={photo} alt={user.name} /> : null}
               <AvatarFallback className="bg-primary/10 text-xs text-primary">
                 {initials}
               </AvatarFallback>
@@ -371,28 +341,76 @@ function MoreSheet({
 
         <Separator className="bg-border" />
 
-        <nav className="space-y-1 p-3">
-          {secondaryNavItems.map((item) => {
-            const Icon = item.icon;
-            const active = isNavActive(pathname, item.href);
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                onClick={onClose}
-                aria-current={active ? "page" : undefined}
-                className={cn(
-                  "flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm transition-colors",
-                  active
-                    ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/30 dark:bg-primary/15 dark:ring-primary/20"
-                    : "text-foreground hover:bg-accent",
-                )}
-              >
-                <Icon className="size-4.5 shrink-0" />
-                <span className="truncate">{item.label}</span>
-              </Link>
-            );
-          })}
+        <nav className="max-h-[min(60vh,28rem)] space-y-1 overflow-y-auto p-3">
+          <p className="px-3.5 pb-1 pt-0.5 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            پنل مربی
+          </p>
+          {COACH_SECONDARY_NAV.filter((i) => i.href.startsWith("/coach")).map(
+            (item) => {
+              const Icon = item.icon;
+              const active = isCoachNavActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onClose}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm transition-colors",
+                    active
+                      ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/30 dark:bg-primary/15 dark:ring-primary/20"
+                      : "text-foreground hover:bg-accent",
+                  )}
+                >
+                  <span
+                    className={cn(
+                      "flex size-9 shrink-0 items-center justify-center rounded-lg",
+                      active ? "bg-primary/15 text-primary" : "bg-muted/60",
+                    )}
+                  >
+                    <Icon className="size-4.5" />
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate">{item.label}</span>
+                    {item.description ? (
+                      <span className="block truncate text-[11px] text-muted-foreground">
+                        {item.description}
+                      </span>
+                    ) : null}
+                  </span>
+                </Link>
+              );
+            },
+          )}
+
+          <Separator className="my-2 bg-border" />
+
+          <p className="px-3.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground/80">
+            حساب
+          </p>
+          {COACH_SECONDARY_NAV.filter((i) => !i.href.startsWith("/coach")).map(
+            (item) => {
+              const Icon = item.icon;
+              const active = isCoachNavActive(pathname, item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  onClick={onClose}
+                  aria-current={active ? "page" : undefined}
+                  className={cn(
+                    "flex items-center gap-3 rounded-xl px-3.5 py-3 text-sm transition-colors",
+                    active
+                      ? "bg-primary/10 font-medium text-primary ring-1 ring-inset ring-primary/30 dark:bg-primary/15 dark:ring-primary/20"
+                      : "text-foreground hover:bg-accent",
+                  )}
+                >
+                  <Icon className="size-4.5 shrink-0" />
+                  <span className="truncate">{item.label}</span>
+                </Link>
+              );
+            },
+          )}
 
           <LogoutDialog>
             <button

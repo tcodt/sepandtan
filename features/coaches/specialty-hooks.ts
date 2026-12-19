@@ -15,6 +15,7 @@ export const specialtyKeys = {
   my: () => [...coachKeys.all, "specialty", "my"] as const,
   selector: (q: string) =>
     [...coachKeys.all, "specialty", "selector", q] as const,
+  catalog: () => [...coachKeys.all, "specialty", "catalog"] as const,
 };
 
 export function useMySpecialties(enabled = true) {
@@ -23,6 +24,16 @@ export function useMySpecialties(enabled = true) {
     queryFn: fetchMySpecialties,
     enabled,
     staleTime: 20_000,
+  });
+}
+
+/** Always-available specialty list for the picker (empty title = all). */
+export function useSpecialtyCatalog(enabled = true) {
+  return useQuery({
+    queryKey: specialtyKeys.catalog(),
+    queryFn: () => searchSpecialtySelector(undefined),
+    enabled,
+    staleTime: 60_000,
   });
 }
 

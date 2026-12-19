@@ -11,13 +11,18 @@ import {
   Plus,
 } from "lucide-react";
 
-/** Desktop sidebar — primary work areas */
-export const COACH_PRIMARY_NAV: {
+export type CoachNavItem = {
   href: string;
   label: string;
   icon: LucideIcon;
   description?: string;
-}[] = [
+};
+
+/**
+ * Desktop primary — full coach work surface
+ * Order matches daily workflow.
+ */
+export const COACH_PRIMARY_NAV: CoachNavItem[] = [
   {
     href: "/coach",
     label: "داشبورد",
@@ -46,39 +51,64 @@ export const COACH_PRIMARY_NAV: {
     href: "/coach/financial",
     label: "مالی",
     icon: Wallet,
-    description: "کیف پول و درآمد",
+    description: "کیف پول و برداشت",
+  },
+  {
+    href: "/coach/profile",
+    label: "پروفایل مربی",
+    icon: UserRound,
+    description: "تخصص، مدرک، حضور، نظرات",
   },
 ];
 
-export const COACH_MOBILE_LEFT_TABS = [
+/** Mobile bottom bar — left of center FAB */
+export const COACH_MOBILE_LEFT_TABS: CoachNavItem[] = [
   { href: "/coach", label: "داشبورد", icon: LayoutDashboard },
   { href: "/coach/requests", label: "درخواست‌ها", icon: Inbox },
-] as const;
+];
 
-export const COACH_MOBILE_RIGHT_TABS = [
+/** Mobile bottom bar — right of center FAB (before «بیشتر») */
+export const COACH_MOBILE_RIGHT_TABS: CoachNavItem[] = [
   { href: "/coach/clients", label: "هنرجویان", icon: Users },
-] as const;
+];
 
-export const COACH_SECONDARY_NAV: {
-  href: string;
-  label: string;
-  icon: LucideIcon;
-}[] = [
+/**
+ * Mobile «بیشتر» sheet + items not on the bottom bar
+ * Plans / financial / profile live here so every option is reachable.
+ */
+export const COACH_SECONDARY_NAV: CoachNavItem[] = [
+  {
+    href: "/coach/plans",
+    label: "برنامه‌ها",
+    icon: FileText,
+    description: "قالب تمرین و تغذیه",
+  },
+  {
+    href: "/coach/financial",
+    label: "مالی",
+    icon: Wallet,
+    description: "کیف پول و برداشت",
+  },
+  {
+    href: "/coach/profile",
+    label: "پروفایل مربی",
+    icon: UserRound,
+    description: "تخصص، مدرک، حضور",
+  },
   { href: "/", label: "خانه", icon: Home },
-  { href: "/coach/plans", label: "برنامه‌ها", icon: FileText },
-  { href: "/coach/financial", label: "مالی", icon: Wallet },
-  { href: "/coach/profile", label: "پروفایل مربی", icon: UserRound },
   { href: "/account", label: "حساب کاربری", icon: UserRound },
   { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
-export const COACH_DESKTOP_FOOTER_NAV = COACH_SECONDARY_NAV.filter(
-  (i) =>
-    i.href === "/" ||
-    i.href === "/account" ||
-    i.href === "/settings" ||
-    i.href === "/coach/profile",
-);
+/**
+ * Desktop sidebar footer — account shortcuts only
+ * (profile is already in primary)
+ */
+export const COACH_DESKTOP_FOOTER_NAV: CoachNavItem[] = [
+  { href: "/", label: "خانه", icon: Home },
+  { href: "/account", label: "حساب کاربری", icon: UserRound },
+  { href: "/settings", label: "تنظیمات", icon: Settings },
+];
 
 export const COACH_CENTER_ACTION = {
   href: "/coach/plans/new",

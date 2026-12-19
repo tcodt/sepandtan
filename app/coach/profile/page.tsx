@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * D1 — Coach professional profile
+ * D1. Coach professional profile
  * GET /coach/my · PUT /coach/update/{coachId}
- * No fake data.
+ * Swagger: UpdateCoachDto (experienceYears is string)
+ * Rules: no fake data · no "--" separators · useWatch · AlertDialog only in children
  */
 
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import Link from "next/link";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
@@ -33,6 +34,7 @@ import {
 } from "@/features/coaches/hooks";
 import { CoachSpecialtiesEditor } from "@/components/coach/coach-specialties-editor";
 import { CoachCertificationsEditor } from "@/components/coach/coach-certifications-editor";
+import { CoachAchievementsEditor } from "@/components/coach/coach-achievements-editor";
 import { CoachAvailabilityEditor } from "@/components/coach/coach-availability-editor";
 import { CoachReviewsPanel } from "@/components/coach/coach-reviews-panel";
 import { cn } from "@/lib/utils";
@@ -56,6 +58,31 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
+
+/** Parse swagger experienceYears (number | numeric string | ISO date) → years count */
+function parseExperienceYears(raw: unknown): number | undefined {
+  if (typeof raw === "number" && Number.isFinite(raw)) {
+    return Math.max(0, Math.min(60, Math.floor(raw)));
+  }
+  if (typeof raw === "string" && raw.trim()) {
+    const t = Date.parse(raw);
+    if (!Number.isNaN(t)) {
+      const y = new Date().getFullYear() - new Date(t).getFullYear();
+      return Math.max(0, Math.min(60, y));
+    }
+    const n = Number(raw.replace(/[^\d.-]/g, ""));
+    if (Number.isFinite(n)) return Math.max(0, Math.min(60, Math.floor(n)));
+  }
+  return undefined;
+}
+
+/** Swagger UpdateCoachDto.experienceYears is string. send ISO start year */
+// function experienceYearsToApi(years: number | undefined): string | undefined {
+//   if (typeof years !== "number" || Number.isNaN(years)) return undefined;
+//   const y = Math.max(0, Math.min(60, Math.floor(years)));
+//   const start = Math.max(1970, new Date().getFullYear() - y);
+//   return `${start}-01-01T00:00:00.000Z`;
+// }
 
 export default function CoachProfilePage() {
   const profileQ = useMyCoachProfile(true);
@@ -86,39 +113,49 @@ export default function CoachProfilePage() {
     const p = profileQ.data;
     if (!p) return;
     const raw = p.raw ?? {};
-    const exp =
-      typeof raw.experienceYears === "number" ? raw.experienceYears : undefined;
     form.reset({
       title: p.title,
       slug: p.slug && p.slug !== p.id ? p.slug : "",
       headline: p.headline ?? "",
       bio: p.bio ?? "",
       instagram: p.instagram ?? "",
-      maxClients: p.maxClients || 20,
-      experienceYears: exp,
+      maxClients: p.maxClients > 0 ? p.maxClients : 20,
+      experienceYears: parseExperienceYears(raw.experienceYears),
       isAcceptingClients: p.isAcceptingClients,
     });
   }, [profileQ.data, form]);
 
+  const ratingHint = useMemo(() => {
+    const r = profileQ.data?.raw?.coachRating;
+    if (!r || typeof r !== "object") return null;
+    const avg = (r as Record<string, unknown>).avgCoachRating;
+    const total = (r as Record<string, unknown>).totalReviews;
+    if (typeof avg !== "number") return null;
+    const reviews =
+      typeof total === "number" ? total.toLocaleString("fa-IR") : null;
+    return reviews
+      ? `میانگین امتیاز ${avg.toLocaleString("fa-IR")} از ${reviews} نظر`
+      : `میانگین امتیاز ${avg.toLocaleString("fa-IR")}`;
+  }, [profileQ.data]);
+
   const onSubmit = form.handleSubmit(async (values) => {
     if (!coachId) return;
+
+    const instagram = values.instagram?.trim().replace(/^@+/, "") || undefined;
+
     await updateMut.mutateAsync({
       title: values.title,
       slug: values.slug?.trim() || undefined,
       headline: values.headline?.trim() || undefined,
       bio: values.bio?.trim() || undefined,
-      instagram: values.instagram?.trim() || undefined,
+      instagram,
       maxClients:
         typeof values.maxClients === "number" &&
         !Number.isNaN(values.maxClients)
           ? values.maxClients
           : undefined,
       isAcceptingClients: values.isAcceptingClients,
-      experienceYears:
-        typeof values.experienceYears === "number" &&
-        !Number.isNaN(values.experienceYears)
-          ? values.experienceYears
-          : undefined,
+      experienceYears: values.experienceYears,
     });
   });
 
@@ -234,8 +271,13 @@ export default function CoachProfilePage() {
             پروفایل حرفه‌ای
           </h1>
           <p className="text-xs text-muted-foreground sm:text-sm">
-            عنوان، معرفی و ظرفیت پذیرش — همگام با سرور
+            عنوان، معرفی و ظرفیت پذیرش
           </p>
+          {ratingHint ? (
+            <p className="pt-1 text-[11px] text-muted-foreground">
+              {ratingHint}
+            </p>
+          ) : null}
         </div>
       </header>
 
@@ -317,6 +359,7 @@ export default function CoachProfilePage() {
                 <Input
                   id="maxClients"
                   type="number"
+                  inputMode="numeric"
                   className="h-11 rounded-xl"
                   {...form.register("maxClients", { valueAsNumber: true })}
                 />
@@ -326,9 +369,15 @@ export default function CoachProfilePage() {
                 <Input
                   id="experienceYears"
                   type="number"
+                  inputMode="numeric"
+                  min={0}
+                  max={60}
                   className="h-11 rounded-xl"
                   {...form.register("experienceYears", { valueAsNumber: true })}
                 />
+                <p className="text-[11px] text-muted-foreground">
+                  برای نمایش در پروفایل عمومی، سال شروع مربیگری محاسبه می‌شود
+                </p>
               </div>
             </div>
 
@@ -337,7 +386,7 @@ export default function CoachProfilePage() {
               <input
                 type="checkbox"
                 className="size-4 accent-primary"
-                checked={accepting}
+                checked={Boolean(accepting)}
                 onChange={(e) =>
                   form.setValue("isAcceptingClients", e.target.checked, {
                     shouldDirty: true,
@@ -365,6 +414,8 @@ export default function CoachProfilePage() {
       <CoachSpecialtiesEditor />
 
       <CoachCertificationsEditor />
+
+      <CoachAchievementsEditor />
 
       <CoachAvailabilityEditor />
 

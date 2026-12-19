@@ -1,12 +1,12 @@
 "use client";
 
 /**
- * D3 — Coach certifications (CRUD real swagger)
- * Rule: NEVER window.confirm — AlertDialog only
+ * D3 — Coach certifications
+ * Shadcn Select · ImageUploadField · AlertDialog
  */
 
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
@@ -25,6 +25,13 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -34,6 +41,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
 import {
   useCreateCertification,
   useDeleteCertification,
@@ -43,7 +51,6 @@ import type {
   CertificationItem,
   CertificationType,
 } from "@/features/coaches/certification-api";
-import { cn } from "@/lib/utils";
 
 const TYPE_FA: Record<CertificationType, string> = {
   ACADEMIC: "دانشگاهی",
@@ -177,25 +184,25 @@ export function CoachCertificationsEditor() {
             >
               <div className="space-y-1.5">
                 <Label>نوع مدرک</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {(Object.keys(TYPE_FA) as CertificationType[]).map((t) => (
-                    <button
-                      key={t}
-                      type="button"
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                        typeValue === t
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border text-muted-foreground",
-                      )}
-                      onClick={() =>
-                        form.setValue("type", t, { shouldDirty: true })
-                      }
-                    >
-                      {TYPE_FA[t]}
-                    </button>
-                  ))}
-                </div>
+                <Select
+                  value={typeValue}
+                  onValueChange={(v) =>
+                    form.setValue("type", v as CertificationType, {
+                      shouldDirty: true,
+                    })
+                  }
+                >
+                  <SelectTrigger className="h-11 w-full rounded-xl">
+                    <SelectValue placeholder="نوع مدرک" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(TYPE_FA) as CertificationType[]).map((t) => (
+                      <SelectItem key={t} value={t}>
+                        {TYPE_FA[t]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </div>
 
               <div className="space-y-1.5">
@@ -237,14 +244,19 @@ export function CoachCertificationsEditor() {
                     {...form.register("issuer")}
                   />
                 </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="cert-doc">آدرس تصویر / فایل مدرک</Label>
-                  <Input
-                    id="cert-doc"
-                    className="h-11 rounded-xl"
-                    dir="ltr"
-                    placeholder="https://…"
-                    {...form.register("documentUrl")}
+                <div className="sm:col-span-2">
+                  <Controller
+                    control={form.control}
+                    name="documentUrl"
+                    render={({ field }) => (
+                      <ImageUploadField
+                        label="تصویر / فایل مدرک"
+                        value={field.value || null}
+                        onChange={(url) => field.onChange(url ?? "")}
+                        useCase="ATTACHMENT"
+                        alt={form.getValues("title") || "مدرک"}
+                      />
+                    )}
                   />
                 </div>
               </div>
@@ -371,8 +383,7 @@ export function CoachCertificationsEditor() {
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl">انصراف</AlertDialogCancel>
             <AlertDialogAction
-              variant="destructive"
-              className="rounded-xl"
+              className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteMut.isPending}
               onClick={(e) => {
                 e.preventDefault();

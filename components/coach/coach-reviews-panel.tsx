@@ -2,7 +2,8 @@
 
 /**
  * D5 — Coach reviews list + reply
- * Rule: NEVER window.confirm — AlertDialog only (not needed for reply)
+ * Uses GET /coach/review with catalog fallback (see review-api)
+ * Rules: no em-dash · useWatch · no window.confirm
  */
 
 import { useMemo, useState } from "react";
@@ -20,6 +21,7 @@ import {
   useMyCoachReviews,
   useReplyToCoachReview,
 } from "@/features/coaches/review-hooks";
+import { useMyCoachProfile } from "@/features/coaches/hooks";
 import type {
   CoachReviewItem,
   CoachReviewStatusFilter,
@@ -40,11 +42,11 @@ const replySchema = z.object({
 type ReplyValues = z.infer<typeof replySchema>;
 
 function formatDate(iso: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "بدون تاریخ";
   try {
     return new Date(iso).toLocaleDateString("fa-IR");
   } catch {
-    return "—";
+    return "بدون تاریخ";
   }
 }
 
@@ -96,7 +98,7 @@ function ReviewCard({
   return (
     <li className="space-y-2 rounded-xl border border-border/60 bg-card px-3 py-3">
       <div className="flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-muted">
             <UserRound className="size-4 text-muted-foreground" />
           </span>
@@ -193,13 +195,22 @@ function ReviewCard({
 }
 
 export function CoachReviewsPanel() {
+  const profileQ = useMyCoachProfile(true);
+  const coachId = profileQ.data?.id ?? null;
+
   const [status, setStatus] = useState<CoachReviewStatusFilter>("ALL");
-  const listQ = useMyCoachReviews({ status, page: 1 });
+  const listQ = useMyCoachReviews({
+    status,
+    page: 1,
+    coachId,
+    // wait for profile so catalog fallback has coachId on 404
+    enabled: !profileQ.isLoading,
+  });
   const replyMut = useReplyToCoachReview();
 
   const items = useMemo(() => listQ.data?.items ?? [], [listQ.data?.items]);
 
-  if (listQ.isLoading) {
+  if (profileQ.isLoading || listQ.isLoading) {
     return <Skeleton className="h-48 w-full rounded-2xl" />;
   }
 
@@ -256,7 +267,7 @@ export function CoachReviewsPanel() {
 
         {items.length === 0 ? (
           <p className="py-6 text-center text-xs text-muted-foreground">
-            نظری در این فیلتر نیست
+            هنوز نظری ثبت نشده است
           </p>
         ) : (
           <ul className="space-y-3">

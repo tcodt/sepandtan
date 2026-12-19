@@ -1,21 +1,28 @@
 "use client";
 
 /**
- * D4 — Coach availability CRUD
- * Rule: NEVER window.confirm — AlertDialog only
+ * D4 — Coach availability
+ * weekday API: 1..7 (CreateAvailabilityDto.minimum = 1)
+ * Shadcn Select + TimePicker · AlertDialog · no em-dash
  */
 
 import { useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { CalendarClock, Loader2, Plus, Trash2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -26,6 +33,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { TimePicker } from "@/components/shared/time-picker";
 import {
   useCreateAvailability,
   useDeleteAvailability,
@@ -33,15 +41,15 @@ import {
 } from "@/features/coaches/availability-hooks";
 import {
   WEEKDAY_FA,
+  weekdayLabel,
   type AvailabilityItem,
 } from "@/features/coaches/availability-api";
-import { cn } from "@/lib/utils";
 
 const timeRe = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 const schema = z
   .object({
-    weekday: z.number().int().min(0).max(6),
+    weekday: z.number().int().min(1, "روز هفته لازم است").max(7),
     startTime: z.string().regex(timeRe, "فرمت ساعت: HH:MM"),
     endTime: z.string().regex(timeRe, "فرمت ساعت: HH:MM"),
   })
@@ -51,6 +59,11 @@ const schema = z
   });
 
 type FormValues = z.infer<typeof schema>;
+
+const WEEKDAY_OPTIONS = ([1, 2, 3, 4, 5, 6, 7] as const).map((d) => ({
+  value: d,
+  label: WEEKDAY_FA[d]!,
+}));
 
 export function CoachAvailabilityEditor() {
   const listQ = useMyAvailability(true);
@@ -65,7 +78,7 @@ export function CoachAvailabilityEditor() {
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
-      weekday: 0,
+      weekday: 1,
       startTime: "09:00",
       endTime: "13:00",
     },
@@ -154,36 +167,46 @@ export function CoachAvailabilityEditor() {
             >
               <div className="space-y-1.5">
                 <Label>روز هفته</Label>
-                <div className="flex flex-wrap gap-1.5">
-                  {([0, 1, 2, 3, 4, 5, 6] as const).map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      className={cn(
-                        "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                        weekday === d
-                          ? "border-primary bg-primary/10 text-primary"
-                          : "border-border text-muted-foreground",
-                      )}
-                      onClick={() =>
-                        form.setValue("weekday", d, { shouldDirty: true })
-                      }
-                    >
-                      {WEEKDAY_FA[d]}
-                    </button>
-                  ))}
-                </div>
+                <Select
+                  value={String(weekday)}
+                  onValueChange={(v) =>
+                    form.setValue("weekday", Number(v), {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                >
+                  <SelectTrigger className="h-11 w-full rounded-xl">
+                    <SelectValue placeholder="انتخاب روز" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {WEEKDAY_OPTIONS.map((d) => (
+                      <SelectItem key={d.value} value={String(d.value)}>
+                        {d.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {form.formState.errors.weekday ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.weekday.message}
+                  </p>
+                ) : null}
               </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="av-start">از ساعت</Label>
-                  <Input
-                    id="av-start"
-                    type="time"
-                    className="h-11 rounded-xl"
-                    dir="ltr"
-                    {...form.register("startTime")}
+                  <Label>از ساعت</Label>
+                  <Controller
+                    control={form.control}
+                    name="startTime"
+                    render={({ field }) => (
+                      <TimePicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        aria-label="ساعت شروع"
+                      />
+                    )}
                   />
                   {form.formState.errors.startTime ? (
                     <p className="text-xs text-destructive">
@@ -192,13 +215,17 @@ export function CoachAvailabilityEditor() {
                   ) : null}
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="av-end">تا ساعت</Label>
-                  <Input
-                    id="av-end"
-                    type="time"
-                    className="h-11 rounded-xl"
-                    dir="ltr"
-                    {...form.register("endTime")}
+                  <Label>تا ساعت</Label>
+                  <Controller
+                    control={form.control}
+                    name="endTime"
+                    render={({ field }) => (
+                      <TimePicker
+                        value={field.value}
+                        onChange={field.onChange}
+                        aria-label="ساعت پایان"
+                      />
+                    )}
                   />
                   {form.formState.errors.endTime ? (
                     <p className="text-xs text-destructive">
@@ -234,13 +261,10 @@ export function CoachAvailabilityEditor() {
                 >
                   <div className="min-w-0">
                     <p className="text-sm font-medium">
-                      {WEEKDAY_FA[row.weekday] ?? `روز ${row.weekday}`}
+                      {weekdayLabel(row.weekday)}
                     </p>
-                    <p
-                      className="text-[11px] tabular-nums text-muted-foreground"
-                      dir="ltr"
-                    >
-                      {row.startTime} – {row.endTime}
+                    <p className="text-[11px] tabular-nums text-muted-foreground">
+                      {row.startTime} تا {row.endTime}
                     </p>
                   </div>
                   <Button
@@ -271,15 +295,14 @@ export function CoachAvailabilityEditor() {
             <AlertDialogTitle>حذف بازه حضور؟</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingDelete
-                ? `${WEEKDAY_FA[pendingDelete.weekday] ?? ""} · ${pendingDelete.startTime} تا ${pendingDelete.endTime} حذف می‌شود.`
+                ? `${weekdayLabel(pendingDelete.weekday)} · از ${pendingDelete.startTime} تا ${pendingDelete.endTime} حذف می‌شود.`
                 : null}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl">انصراف</AlertDialogCancel>
             <AlertDialogAction
-              variant="destructive"
-              className="rounded-xl"
+              className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteMut.isPending}
               onClick={(e) => {
                 e.preventDefault();
