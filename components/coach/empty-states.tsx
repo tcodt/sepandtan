@@ -1,78 +1,169 @@
 "use client";
 
+/**
+ * G2 — Unified coach empty states
+ * Production Persian copy · no em-dash · no fake marketing
+ */
+
 import Link from "next/link";
-import { Inbox, Users, FileText, LayoutDashboard, Plus } from "lucide-react";
+import {
+  Inbox,
+  Users,
+  FileText,
+  LayoutDashboard,
+  Plus,
+  UserRound,
+  Wallet,
+  MessageSquareQuote,
+  Trophy,
+  CalendarClock,
+} from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 
+export type CoachEmptyType =
+  | "requests"
+  | "clients"
+  | "plans"
+  | "dashboard"
+  | "profile"
+  | "financial"
+  | "reviews"
+  | "achievements"
+  | "availability"
+  | "certifications";
+
 type Props = {
-  type: "requests" | "clients" | "plans" | "dashboard";
+  type: CoachEmptyType;
+  className?: string;
 };
 
-const config = {
+const config: Record<
+  CoachEmptyType,
+  {
+    icon: typeof Inbox;
+    title: string;
+    description: string;
+    primary: { label: string; href: string } | null;
+    secondary: { label: string; href: string } | null;
+  }
+> = {
   requests: {
     icon: Inbox,
     title: "هنوز درخواستی نیست",
-    description:
-      "وقتی کاربران درخواست همکاری بفرستند، اینجا ظاهر می‌شود. می‌توانی از پروفایل عمومی‌ات لینک دعوت بفرستی.",
+    description: "وقتی هنرجو درخواست همکاری بفرستد، اینجا نمایش داده می‌شود.",
     primary: { label: "رفتن به داشبورد", href: "/coach" },
-    secondary: null as { label: string; href: string } | null,
+    secondary: null,
   },
   clients: {
     icon: Users,
-    title: "هنرجویی نداری",
-    description:
-      "با پذیرش درخواست‌های همکاری، هنرجویان اینجا لیست می‌شوند و می‌توانی برنامه اختصاص بدهی.",
+    title: "هنرجویی ثبت نشده",
+    description: "با پذیرش درخواست همکاری، هنرجویان اینجا فهرست می‌شوند.",
     primary: { label: "مشاهده درخواست‌ها", href: "/coach/requests" },
     secondary: { label: "داشبورد", href: "/coach" },
   },
   plans: {
     icon: FileText,
-    title: "هنوز برنامه‌ای نساختی",
+    title: "هنوز برنامه‌ای نساخته‌اید",
     description:
-      "اولین برنامه تمرینی هفتگی‌ات را بساز، منتشر کن و به هنرجویان اختصاص بده.",
+      "برنامه تمرینی یا غذایی بسازید، منتشر کنید و روی برنامه کاربر اسنپ‌شات بگذارید.",
     primary: { label: "ساخت برنامه جدید", href: "/coach/plans/new" },
     secondary: { label: "هنرجویان", href: "/coach/clients" },
   },
   dashboard: {
     icon: LayoutDashboard,
-    title: "به پنل مربی خوش آمدی",
+    title: "پنل مربی آماده است",
     description:
-      "از اینجا درخواست‌ها را مدیریت کن، برنامه بساز و به هنرجویان اختصاص بده. برای شروع یکی از کارهای زیر را انجام بده.",
-    primary: { label: "ساخت اولین برنامه", href: "/coach/plans/new" },
-    secondary: { label: "مشاهده درخواست‌ها", href: "/coach/requests" },
+      "درخواست‌ها را مدیریت کنید، قالب برنامه بسازید و هنرجویان را پیگیری کنید.",
+    primary: { label: "ساخت برنامه", href: "/coach/plans/new" },
+    secondary: { label: "درخواست‌ها", href: "/coach/requests" },
   },
-} as const;
+  profile: {
+    icon: UserRound,
+    title: "پروفایل مربی فعال نیست",
+    description:
+      "پس از تأیید درخواست مربیگری، پروفایل حرفه‌ای اینجا قابل ویرایش است.",
+    primary: { label: "درخواست مربیگری", href: "/role/coach-apply?from=coach" },
+    secondary: { label: "داشبورد", href: "/coach" },
+  },
+  financial: {
+    icon: Wallet,
+    title: "هنوز تراکنشی نیست",
+    description:
+      "پس از پرداخت هنرجویان، موجودی و تراکنش‌ها اینجا نمایش داده می‌شود.",
+    primary: { label: "داشبورد", href: "/coach" },
+    secondary: null,
+  },
+  reviews: {
+    icon: MessageSquareQuote,
+    title: "هنوز نظری ثبت نشده",
+    description: "نظرات تأییدشدهٔ هنرجویان پس از ثبت اینجا دیده می‌شود.",
+    primary: null,
+    secondary: null,
+  },
+  achievements: {
+    icon: Trophy,
+    title: "دستاوردی ثبت نشده",
+    description: "مدال، جام یا عنوان رسمی خود را اضافه کنید.",
+    primary: null,
+    secondary: null,
+  },
+  availability: {
+    icon: CalendarClock,
+    title: "بازه حضوری تعریف نشده",
+    description: "روز و ساعت حضور برای نمایش به هنرجو را ثبت کنید.",
+    primary: null,
+    secondary: null,
+  },
+  certifications: {
+    icon: FileText,
+    title: "مدرکی ثبت نشده",
+    description: "گواهی‌ها و مدارک حرفه‌ای را بارگذاری کنید.",
+    primary: null,
+    secondary: null,
+  },
+};
 
-export function CoachEmptyState({ type }: Props) {
+export function CoachEmptyState({ type, className }: Props) {
   const c = config[type];
   const Icon = c.icon;
 
   return (
-    <Card className="border-dashed border-white/15 bg-card/60">
-      <CardContent className="flex flex-col items-center justify-center py-14 px-6 text-center">
-        <div className="w-16 h-16 rounded-2xl bg-primary/10 flex items-center justify-center mb-5 ring-1 ring-primary/20">
-          <Icon className="w-8 h-8 text-primary" />
+    <Card
+      className={`border-dashed border-border/70 bg-card/60 ${className ?? ""}`}
+    >
+      <CardContent className="flex flex-col items-center justify-center px-6 py-14 text-center">
+        <div className="mb-5 flex size-16 items-center justify-center rounded-2xl bg-primary/10 ring-1 ring-primary/20">
+          <Icon className="size-8 text-primary" aria-hidden />
         </div>
-        <h3 className="text-lg font-semibold mb-2">{c.title}</h3>
-        <p className="text-sm text-muted-foreground max-w-md leading-relaxed mb-7">
+        <h3 className="mb-2 text-lg font-semibold">{c.title}</h3>
+        <p className="mb-7 max-w-md text-sm leading-relaxed text-muted-foreground">
           {c.description}
         </p>
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          <Button asChild className="gap-2 h-10 px-5">
-            <Link href={c.primary.href}>
-              {type === "plans" || type === "dashboard" ? (
-                <Plus className="w-4 h-4" />
-              ) : null}
-              {c.primary.label}
-            </Link>
-          </Button>
-          {c.secondary && (
-            <Button asChild variant="outline" className="h-10 px-5">
-              <Link href={c.secondary.href}>{c.secondary.label}</Link>
-            </Button>
-          )}
-        </div>
+        {(c.primary || c.secondary) && (
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            {c.primary ? (
+              <Button asChild className="h-10 gap-2 rounded-xl px-5">
+                <Link href={c.primary.href}>
+                  {(type === "plans" || type === "dashboard") && (
+                    <Plus className="size-4" />
+                  )}
+                  {c.primary.label}
+                </Link>
+              </Button>
+            ) : null}
+            {c.secondary ? (
+              <Button
+                asChild
+                variant="outline"
+                className="h-10 rounded-xl px-5"
+              >
+                <Link href={c.secondary.href}>{c.secondary.label}</Link>
+              </Button>
+            ) : null}
+          </div>
+        )}
       </CardContent>
     </Card>
   );

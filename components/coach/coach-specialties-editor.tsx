@@ -2,7 +2,8 @@
 "use client";
 
 /**
- * D2 — Coach specialties editor (PATCH /coach/specialty?ids=)
+ * D2 — Coach specialties
+ * Catalog loads on mount (admin-created specialties visible without typing)
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -15,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   useMySpecialties,
+  useSpecialtyCatalog,
   useSpecialtySelector,
   useUpdateMySpecialties,
 } from "@/features/coaches/specialty-hooks";
@@ -23,6 +25,7 @@ import { cn } from "@/lib/utils";
 
 export function CoachSpecialtiesEditor() {
   const myQ = useMySpecialties(true);
+  const catalogQ = useSpecialtyCatalog(true);
   const saveMut = useUpdateMySpecialties();
 
   const [selected, setSelected] = useState<SpecialtyItem[]>([]);
@@ -50,10 +53,18 @@ export function CoachSpecialtiesEditor() {
     return a !== b;
   }, [myQ.data, selected]);
 
+  const pool = useMemo(() => {
+    const source =
+      query.trim().length >= 1 ? (searchQ.data ?? []) : (catalogQ.data ?? []);
+    return source.filter((s) => !selectedIds.has(s.id));
+  }, [query, searchQ.data, catalogQ.data, selectedIds]);
+
+  const listLoading =
+    query.trim().length >= 1 ? searchQ.isLoading : catalogQ.isLoading;
+
   const add = (item: SpecialtyItem) => {
     if (selectedIds.has(item.id)) return;
     setSelected((prev) => [...prev, item]);
-    setQuery("");
   };
 
   const remove = (id: string) => {
@@ -86,8 +97,6 @@ export function CoachSpecialtiesEditor() {
     );
   }
 
-  const results = (searchQ.data ?? []).filter((s) => !selectedIds.has(s.id));
-
   return (
     <Card className="border-border/70">
       <CardContent className="space-y-4 p-4 sm:p-5">
@@ -103,9 +112,9 @@ export function CoachSpecialtiesEditor() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-1.5 min-h-10">
+        <div className="flex min-h-10 flex-wrap gap-1.5">
           {selected.length === 0 ? (
-            <p className="text-xs text-muted-foreground py-1">
+            <p className="py-1 text-xs text-muted-foreground">
               هنوز تخصصی انتخاب نشده است
             </p>
           ) : (
@@ -139,34 +148,46 @@ export function CoachSpecialtiesEditor() {
           />
         </div>
 
-        {query.trim() ? (
-          <ul className="max-h-44 space-y-1 overflow-y-auto rounded-xl border border-border/60 p-1.5">
-            {searchQ.isLoading ? (
-              <li className="flex justify-center py-6">
-                <Loader2 className="size-4 animate-spin text-muted-foreground" />
+        <ul className="max-h-48 space-y-1 overflow-y-auto rounded-xl border border-border/60 p-1.5">
+          {listLoading ? (
+            <li className="flex justify-center py-6">
+              <Loader2 className="size-4 animate-spin text-muted-foreground" />
+            </li>
+          ) : pool.length === 0 ? (
+            <li className="py-6 text-center text-xs text-muted-foreground">
+              {catalogQ.isError
+                ? "دریافت فهرست تخصص‌ها ناموفق بود"
+                : "تخصصی برای انتخاب موجود نیست"}
+            </li>
+          ) : (
+            pool.slice(0, 30).map((s) => (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  className={cn(
+                    "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-start text-sm",
+                    "hover:bg-accent",
+                  )}
+                  onClick={() => add(s)}
+                >
+                  <span className="truncate">{s.title}</span>
+                  <Plus className="size-3.5 shrink-0 text-primary" />
+                </button>
               </li>
-            ) : results.length === 0 ? (
-              <li className="py-6 text-center text-xs text-muted-foreground">
-                موردی پیدا نشد
-              </li>
-            ) : (
-              results.slice(0, 20).map((s) => (
-                <li key={s.id}>
-                  <button
-                    type="button"
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-start text-sm",
-                      "hover:bg-accent",
-                    )}
-                    onClick={() => add(s)}
-                  >
-                    <span className="truncate">{s.title}</span>
-                    <Plus className="size-3.5 shrink-0 text-primary" />
-                  </button>
-                </li>
-              ))
-            )}
-          </ul>
+            ))
+          )}
+        </ul>
+
+        {catalogQ.isError ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="w-full rounded-xl"
+            onClick={() => void catalogQ.refetch()}
+          >
+            تلاش دوباره برای فهرست تخصص‌ها
+          </Button>
         ) : null}
 
         <Button

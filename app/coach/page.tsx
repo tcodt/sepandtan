@@ -24,10 +24,12 @@ import { useCoachPlanRequests } from "@/features/coach/plan-requests/hooks/use-c
 import { fetchMyCoachProfile } from "@/features/coaches/api";
 import { cn } from "@/lib/utils";
 import { fetchCoachTemplatePlanStats } from "@/features/coach/template-stats";
+import { coachKeys } from "@/features/coaches/hooks";
+import { coachDomainKeys } from "@/features/coach/query-keys";
 
 export default function CoachDashboardPage() {
   const profileQ = useQuery({
-    queryKey: ["coach", "my-profile"],
+    queryKey: coachKeys.my(),
     queryFn: fetchMyCoachProfile,
     staleTime: 30_000,
     retry: 1,
@@ -55,7 +57,7 @@ export default function CoachDashboardPage() {
   });
 
   const templatesQ = useQuery({
-    queryKey: ["coach", "template-plan-stats"],
+    queryKey: coachDomainKeys.templatePlans.stats(),
     queryFn: fetchCoachTemplatePlanStats,
     staleTime: 30_000,
     enabled: Boolean(profileQ.data),

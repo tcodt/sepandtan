@@ -2,7 +2,8 @@
  * Coach specialties — swagger only.
  * GET  /coach/specialty/my
  * GET  /coach/specialty/selector?title=
- * PATCH /coach/specialty?ids=
+ * GET  /coach/specialty?page&limit
+ * PATCH /coach/specialty?ids=  (query only, no JSON body)
  */
 
 import { apiClient } from "@/lib/api/client";
@@ -47,27 +48,85 @@ export async function fetchMySpecialties(): Promise<SpecialtyItem[]> {
     .filter((x): x is SpecialtyItem => x !== null);
 }
 
-/** GET /coach/specialty/selector */
+/**
+ * Specialty picker catalog.
+ * 1) GET /coach/specialty/selector
+ * 2) Fallback GET /coach/specialty?limit=50
+ */
 export async function searchSpecialtySelector(
   title?: string,
 ): Promise<SpecialtyItem[]> {
+  const q = title?.trim();
   const { data } = await apiClient.get("/coach/specialty/selector", {
-    params: title?.trim() ? { title: title.trim() } : undefined,
+    params: q ? { title: q } : undefined,
   });
-  return extractList(data)
+  let list = extractList(data)
     .map(mapSpecialty)
     .filter((x): x is SpecialtyItem => x !== null);
+
+  if (list.length === 0 && !q) {
+    const { data: page } = await apiClient.get("/coach/specialty", {
+      params: { page: 1, limit: 50, order: "asc" },
+    });
+    list = extractList(page)
+      .map(mapSpecialty)
+      .filter((x): x is SpecialtyItem => x !== null);
+  }
+
+  if (q && list.length === 0) {
+    const { data: page } = await apiClient.get("/coach/specialty", {
+      params: { page: 1, limit: 50, title: q, order: "asc" },
+    });
+    list = extractList(page)
+      .map(mapSpecialty)
+      .filter((x): x is SpecialtyItem => x !== null);
+  }
+
+  return list;
 }
 
 /**
  * PATCH /coach/specialty?ids=
- * Replaces coach specialty set with the given ids (full replace semantics on server).
+ *
+ * Swagger: ids only in **query** — no request body.
+ * Sending `null` as body makes axios send the literal JSON `null`, which
+ * triggers parse errors ("Unexpected token 'n', \"null\" is not valid JSON").
  */
 export async function updateMySpecialtyIds(ids: string[]): Promise<void> {
-  await apiClient.patch("/coach/specialty", null, {
-    params: { ids },
-    paramsSerializer: {
-      indexes: null, // ids=a&ids=b (Nest-friendly)
-    },
+  const unique = Array.from(
+    new Set(ids.map((id) => id.trim()).filter(Boolean)),
+  );
+
+  const qs = unique.map((id) => `ids=${encodeURIComponent(id)}`).join("&");
+
+  const url = qs ? `/coach/specialty?${qs}` : "/coach/specialty";
+
+  // No body. Drop default Content-Type so we do not send application/json null.
+  await apiClient.request({
+    method: "PATCH",
+    url,
+    data: undefined,
+    transformRequest: [
+      (data, headers) => {
+        if (headers) {
+          delete headers["Content-Type"];
+          delete headers["content-type"];
+        }
+        return data;
+      },
+    ],
+    transformResponse: [
+      (raw) => {
+        if (raw == null || raw === "" || raw === "null") {
+          return { success: true };
+        }
+        if (typeof raw !== "string") return raw;
+        try {
+          return JSON.parse(raw) as unknown;
+        } catch {
+          return { success: true, raw };
+        }
+      },
+    ],
   });
 }

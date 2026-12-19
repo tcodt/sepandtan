@@ -1,10 +1,15 @@
 "use client";
 
+/**
+ * Coach desktop shell — primary nav includes all panel destinations
+ */
+
 import Link from "next/link";
 import Image from "next/image";
 import { usePathname } from "next/navigation";
 import { useState, type ComponentType } from "react";
 import { LogOut, PanelRightClose, PanelRightOpen } from "lucide-react";
+
 import { cn } from "@/lib/utils";
 import type { UserProfile } from "@/lib/types/plan";
 import { LogoutDialog } from "@/components/common/logout-dialog";
@@ -60,7 +65,6 @@ export function CoachShell({ user, children }: Props) {
 
   return (
     <TooltipProvider delayDuration={200}>
-      {/* ================= Sidebar — Desktop ================= */}
       <aside
         aria-label="ناوبری اصلی پنل مربی"
         className={cn(
@@ -72,7 +76,6 @@ export function CoachShell({ user, children }: Props) {
           collapsed ? "w-19" : "w-64",
         )}
       >
-        {/* Brand */}
         <div className="relative overflow-hidden border-b border-border/80">
           <div
             className="pointer-events-none absolute inset-x-0 top-0 h-1 bg-linear-to-l from-primary via-emerald-500 to-orange-400"
@@ -111,7 +114,6 @@ export function CoachShell({ user, children }: Props) {
           </div>
         </div>
 
-        {/* Primary nav */}
         <nav
           className={cn(
             "min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2.5",
@@ -140,7 +142,6 @@ export function CoachShell({ user, children }: Props) {
           ))}
         </nav>
 
-        {/* Footer */}
         <div className="space-y-0.5 border-t border-border/80 p-2.5">
           <Link
             href="/account"
@@ -203,7 +204,6 @@ export function CoachShell({ user, children }: Props) {
           </LogoutDialog>
         </div>
 
-        {/* Collapse toggle */}
         <button
           type="button"
           onClick={() => setCollapsed((c) => !c)}
@@ -226,7 +226,6 @@ export function CoachShell({ user, children }: Props) {
         </button>
       </aside>
 
-      {/* ================= Main ================= */}
       <main
         className={cn(
           "flex min-h-dvh min-w-0 flex-1 flex-col bg-muted/40 dark:bg-muted/30",
