@@ -1,21 +1,22 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Coach plan requests — SepandTan design (aligned with /coach/clients)
+ */
+
 import { useEffect, useMemo, useState, type ComponentType } from "react";
 import Link from "next/link";
 import {
+  CheckCircle2,
   ChevronLeft,
-  ChevronRight,
-  ClipboardList,
   Clock,
   Inbox,
   Loader2,
-  RefreshCw,
-  CheckCircle2,
-  XCircle,
-  Wallet,
   PackageCheck,
-  AlertCircle,
+  RefreshCw,
+  Wallet,
+  XCircle,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +24,15 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
+import {
+  Dialog,
+  DialogContent,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import {
   useAcceptCoachPlanRequest,
   useCoachPlanRequests,
@@ -34,19 +44,6 @@ import type {
   PlanRequestStatus,
 } from "@/features/coach/plan-requests/types";
 import { cn } from "@/lib/utils";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
 
 const STATUS_CHIPS: { id: PlanRequestStatus | "ALL"; label: string }[] = [
   { id: "ALL", label: "همه" },
@@ -80,14 +77,14 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "ثبت نشده";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(iso));
   } catch {
-    return "—";
+    return "ثبت نشده";
   }
 }
 
@@ -103,10 +100,6 @@ function initialsOf(name: string | null | undefined) {
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Stat card                                                                  */
-/* -------------------------------------------------------------------------- */
-
 function StatCard({
   icon: Icon,
   label,
@@ -121,41 +114,28 @@ function StatCard({
   iconClass: string;
 }) {
   return (
-    <Card className="overflow-hidden border-border/70">
-      <CardContent className="relative p-3.5 sm:p-4">
-        <div
-          className={cn(
-            "pointer-events-none absolute inset-0 bg-linear-to-br opacity-80",
-            gradient,
-          )}
-          aria-hidden
-        />
-        <div className="relative flex items-center gap-3">
-          <span
-            className={cn(
-              "flex size-10 shrink-0 items-center justify-center rounded-xl bg-background/70 shadow-inner",
-              iconClass,
-            )}
-          >
-            <Icon className="size-5" aria-hidden />
-          </span>
-          <div className="min-w-0">
-            <p className="text-[11px] text-muted-foreground">{label}</p>
-            <p className="text-xl font-bold tabular-nums tracking-tight sm:text-2xl">
-              {value.toLocaleString("fa-IR")}
-            </p>
-          </div>
+    <div
+      className={cn(
+        "relative overflow-hidden rounded-2xl border border-border/70 bg-linear-to-br p-3.5 sm:p-4",
+        gradient,
+      )}
+    >
+      <div className="flex items-center gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-background/70 shadow-sm backdrop-blur-sm">
+          <Icon className={cn("size-5", iconClass)} aria-hidden />
+        </span>
+        <div className="min-w-0">
+          <p className="text-[11px] text-muted-foreground">{label}</p>
+          <p className="text-xl font-bold tabular-nums tracking-tight sm:text-2xl">
+            {value.toLocaleString("fa-IR")}
+          </p>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* Request card                                                               */
-/* -------------------------------------------------------------------------- */
-
-function RequestCard({
+function RequestRow({
   item,
   busy,
   onAccept,
@@ -171,16 +151,16 @@ function RequestCard({
   const avatar = item.client?.avatar ?? null;
 
   return (
-    <article
+    <Card
       className={cn(
-        "group overflow-hidden rounded-2xl border border-border/70 bg-card transition-all",
-        "hover:border-primary/30 hover:shadow-md hover:shadow-primary/5",
+        "group overflow-hidden border-border/70 transition-all",
+        "hover:border-primary/35 hover:shadow-md hover:shadow-primary/5",
       )}
     >
-      <div className="h-1 bg-linear-to-l from-primary/80 via-emerald-500/60 to-transparent opacity-70 transition-opacity group-hover:opacity-100" />
-      <div className="space-y-3 p-4">
+      <div className="h-1 bg-linear-to-l from-primary/80 via-emerald-500/70 to-transparent opacity-80 transition-opacity group-hover:opacity-100" />
+      <CardContent className="space-y-3 p-4">
         <div className="flex items-start gap-3">
-          <Avatar className="size-11 border border-border/60 shadow-sm">
+          <Avatar className="size-12 border border-border/60 shadow-sm">
             {avatar ? <AvatarImage src={avatar} alt={name} /> : null}
             <AvatarFallback className="bg-primary/10 text-sm font-semibold text-primary">
               {initialsOf(name)}
@@ -192,7 +172,7 @@ function RequestCard({
               <Badge
                 variant="outline"
                 className={cn(
-                  "h-5 text-[10px] font-medium",
+                  "rounded-full border text-[10px] font-medium",
                   STATUS_STYLE[item.status] ?? STATUS_STYLE.PENDING,
                 )}
               >
@@ -202,28 +182,15 @@ function RequestCard({
                 {formatDate(item.createdAt)}
               </span>
             </div>
-            <h2 className="truncate text-sm font-bold sm:text-base">{name}</h2>
+            <p className="truncate text-sm font-bold sm:text-base">{name}</p>
             {item.note ? (
-              <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+              <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
                 {item.note}
               </p>
             ) : (
               <p className="text-xs text-muted-foreground/70">بدون یادداشت</p>
             )}
           </div>
-
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-9 shrink-0 rounded-xl"
-            asChild
-          >
-            <Link href={`/coach/requests/${item.id}`}>
-              جزئیات
-              <ChevronLeft className="ms-1 size-3.5 opacity-60" aria-hidden />
-            </Link>
-          </Button>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
@@ -240,7 +207,7 @@ function RequestCard({
           {item.payableUntil && item.status === "ACCEPTED" ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2.5 py-0.5 text-[11px] text-amber-800 dark:text-amber-300">
               <Clock className="size-3" aria-hidden />
-              مهلت پرداخت: {formatDate(item.payableUntil)}
+              مهلت: {formatDate(item.payableUntil)}
             </span>
           ) : null}
           {item.images?.length ? (
@@ -250,43 +217,56 @@ function RequestCard({
           ) : null}
         </div>
 
-        {isPending ? (
-          <div className="flex flex-wrap gap-2 pt-0.5">
-            <Button
-              type="button"
-              size="sm"
-              className="h-9 flex-1 rounded-xl sm:flex-none"
-              disabled={busy}
-              onClick={onAccept}
-            >
-              {busy ? (
-                <Loader2 className="me-1.5 size-3.5 animate-spin" aria-hidden />
-              ) : (
-                <CheckCircle2 className="me-1.5 size-3.5" aria-hidden />
-              )}
-              پذیرش
-            </Button>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="h-9 flex-1 rounded-xl text-destructive hover:text-destructive sm:flex-none"
-              disabled={busy}
-              onClick={onReject}
-            >
-              <XCircle className="me-1.5 size-3.5" aria-hidden />
-              رد
-            </Button>
-          </div>
-        ) : null}
-      </div>
-    </article>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 rounded-xl"
+            asChild
+          >
+            <Link href={`/coach/requests/${item.id}`}>
+              جزئیات
+              <ChevronLeft className="ms-1 size-3.5 opacity-60" aria-hidden />
+            </Link>
+          </Button>
+          {isPending ? (
+            <>
+              <Button
+                type="button"
+                size="sm"
+                className="h-9 flex-1 rounded-xl sm:flex-none"
+                disabled={busy}
+                onClick={onAccept}
+              >
+                {busy ? (
+                  <Loader2
+                    className="me-1.5 size-3.5 animate-spin"
+                    aria-hidden
+                  />
+                ) : (
+                  <CheckCircle2 className="me-1.5 size-3.5" aria-hidden />
+                )}
+                پذیرش
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="h-9 flex-1 rounded-xl text-destructive hover:text-destructive sm:flex-none"
+                disabled={busy}
+                onClick={onReject}
+              >
+                <XCircle className="me-1.5 size-3.5" aria-hidden />
+                رد
+              </Button>
+            </>
+          ) : null}
+        </div>
+      </CardContent>
+    </Card>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
 
 export default function CoachPlanRequestsPage() {
   const [page, setPage] = useState(1);
@@ -315,7 +295,6 @@ export default function CoachPlanRequestsPage() {
   const total = pagination?.total ?? items.length;
   const busy = acceptMut.isPending || rejectMut.isPending;
 
-  /** Counts from current page — lightweight UX signal (not global totals). */
   const pageStats = useMemo(() => {
     let pending = 0;
     let paid = 0;
@@ -340,7 +319,7 @@ export default function CoachPlanRequestsPage() {
 
   return (
     <div dir="rtl" className="mx-auto w-full max-w-4xl space-y-5 sm:space-y-6">
-      {/* Hero */}
+      {/* Hero — same language as clients */}
       <header className="relative overflow-hidden rounded-3xl border border-border/70 bg-card">
         <div
           className="pointer-events-none absolute inset-0 opacity-90"
@@ -354,15 +333,15 @@ export default function CoachPlanRequestsPage() {
         <div className="relative flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-6">
           <div className="flex items-start gap-3">
             <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-primary/15 text-primary shadow-inner">
-              <ClipboardList className="size-6" aria-hidden />
+              <Inbox className="size-6" aria-hidden />
             </span>
             <div className="min-w-0 space-y-1">
               <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
                 درخواست‌های برنامه
               </h1>
               <p className="max-w-md text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                درخواست‌های هنرجویان را بررسی کن، بپذیر یا رد کن. بعد از پذیرش،
-                هنرجو مهلت پرداخت دارد و پس از پرداخت می‌توانی برنامه بسازی.
+                درخواست‌های هنرجویان را بررسی کنید، بپذیرید یا رد کنید. پس از
+                پرداخت می‌توانید برنامه بسازید.
               </p>
             </div>
           </div>
@@ -373,7 +352,7 @@ export default function CoachPlanRequestsPage() {
             className="size-10 shrink-0 self-start rounded-xl sm:self-center"
             onClick={() => void listQ.refetch()}
             disabled={listQ.isFetching}
-            aria-label="بروزرسانی"
+            aria-label="به‌روزرسانی"
           >
             <RefreshCw
               className={cn("size-4", listQ.isFetching && "animate-spin")}
@@ -382,7 +361,6 @@ export default function CoachPlanRequestsPage() {
         </div>
       </header>
 
-      {/* Stats (page-level signals) */}
       {!listQ.isLoading && !listQ.isError ? (
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
           <StatCard
@@ -416,9 +394,8 @@ export default function CoachPlanRequestsPage() {
         </div>
       ) : null}
 
-      {/* Filters */}
       <div
-        className="flex flex-wrap gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
+        className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
         role="tablist"
         aria-label="فیلتر وضعیت"
       >
@@ -444,7 +421,6 @@ export default function CoachPlanRequestsPage() {
         })}
       </div>
 
-      {/* Body */}
       {listQ.isLoading ? (
         <div className="space-y-3" aria-busy="true">
           {Array.from({ length: 4 }).map((_, i) => (
@@ -454,14 +430,13 @@ export default function CoachPlanRequestsPage() {
       ) : listQ.isError ? (
         <Card className="border-destructive/25 bg-destructive/5">
           <CardContent className="flex flex-col items-center gap-3 py-14 text-center">
-            <AlertCircle className="size-8 text-destructive/70" aria-hidden />
             <p className="text-sm font-semibold text-destructive">
               دریافت درخواست‌ها ممکن نشد
             </p>
             <p className="max-w-sm text-xs text-muted-foreground">
               {listQ.error instanceof Error
                 ? listQ.error.message
-                : "لطفاً دوباره تلاش کن."}
+                : "لطفاً دوباره تلاش کنید."}
             </p>
             <Button
               type="button"
@@ -482,8 +457,7 @@ export default function CoachPlanRequestsPage() {
             </span>
             <p className="text-sm font-semibold">درخواستی نیست</p>
             <p className="max-w-xs text-xs leading-relaxed text-muted-foreground">
-              با این فیلتر موردی پیدا نشد. فیلتر دیگری را امتحان کن یا کمی بعد
-              دوباره چک کن.
+              با این فیلتر موردی پیدا نشد. فیلتر دیگری را امتحان کنید.
             </p>
           </CardContent>
         </Card>
@@ -491,7 +465,7 @@ export default function CoachPlanRequestsPage() {
         <ul className="space-y-3">
           {items.map((item) => (
             <li key={item.id}>
-              <RequestCard
+              <RequestRow
                 item={item}
                 busy={busy}
                 onAccept={() => acceptMut.mutate(item.id)}
@@ -505,55 +479,48 @@ export default function CoachPlanRequestsPage() {
         </ul>
       )}
 
-      {/* Pagination */}
       {!listQ.isLoading && !listQ.isError && totalPages > 1 ? (
         <div className="flex items-center justify-center gap-3 pt-1">
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="size-9 rounded-xl"
+            size="sm"
+            className="h-9 rounded-xl"
             disabled={page <= 1}
             onClick={() => setPage((p) => Math.max(1, p - 1))}
-            aria-label="صفحه قبل"
           >
-            <ChevronRight className="size-4" />
+            قبلی
           </Button>
           <span className="text-sm tabular-nums text-muted-foreground">
-            {page.toLocaleString("fa-IR")} /{" "}
+            {page.toLocaleString("fa-IR")} از{" "}
             {totalPages.toLocaleString("fa-IR")}
           </span>
           <Button
             type="button"
             variant="outline"
-            size="icon"
-            className="size-9 rounded-xl"
+            size="sm"
+            className="h-9 rounded-xl"
             disabled={page >= totalPages}
             onClick={() => setPage((p) => p + 1)}
-            aria-label="صفحه بعد"
           >
-            <ChevronLeft className="size-4" />
+            بعدی
           </Button>
         </div>
       ) : null}
 
-      {/* Reject dialog */}
       <Dialog
         open={Boolean(rejectTarget)}
         onOpenChange={(o) => {
-          if (!o && !rejectMut.isPending) {
-            setRejectTarget(null);
-            setRejectReason("");
-          }
+          if (!o) setRejectTarget(null);
         }}
       >
         <DialogContent className="gap-0 p-0 sm:max-w-md" dir="rtl">
-          <DialogHeader className="space-y-1 border-b border-border/60 px-5 py-4 text-right">
+          <DialogHeader className="border-b border-border/60 px-5 py-4 text-right">
             <DialogTitle className="text-base">رد درخواست</DialogTitle>
           </DialogHeader>
           <div className="space-y-3 px-5 py-4">
             <p className="text-xs leading-relaxed text-muted-foreground">
-              دلیل رد برای هنرجو نمایش داده می‌شود. واضح و محترمانه بنویس.
+              دلیل رد برای هنرجو نمایش داده می‌شود.
             </p>
             <div className="space-y-1.5">
               <Label htmlFor="reject-reason">دلیل</Label>
@@ -562,8 +529,8 @@ export default function CoachPlanRequestsPage() {
                 rows={3}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="مثلاً ظرفیت تکمیل است…"
                 className="resize-none rounded-xl"
+                placeholder="دلیل را بنویسید…"
               />
             </div>
           </div>
@@ -571,19 +538,16 @@ export default function CoachPlanRequestsPage() {
             <Button
               type="button"
               variant="outline"
-              className="h-10 flex-1 rounded-xl sm:flex-none"
+              className="h-10 rounded-xl"
               disabled={rejectMut.isPending}
-              onClick={() => {
-                setRejectTarget(null);
-                setRejectReason("");
-              }}
+              onClick={() => setRejectTarget(null)}
             >
               انصراف
             </Button>
             <Button
               type="button"
               variant="destructive"
-              className="h-10 flex-1 rounded-xl sm:flex-none"
+              className="h-10 rounded-xl"
               disabled={rejectMut.isPending || !rejectReason.trim()}
               onClick={() => void submitReject()}
             >

@@ -1,12 +1,14 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
 /**
- * Real-API plan structure editor (Phase C3).
- * Workout: Phase → Day → Exercise (catalog)
- * Diet: Phase → Day → Meal → Food item (catalog)
+ * Phase C3 — Plan structure editor (swagger APIs only)
+ * Workout: Phase → Day → Exercise
+ * Diet: Phase → Day → Meal → Food
+ * Rules: Shadcn Select · AlertDialog · production Persian copy · no em-dash
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
   ChevronUp,
@@ -16,6 +18,7 @@ import {
   Dumbbell,
   Utensils,
   Search,
+  Info,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -24,6 +27,23 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   extractDietPhases,
   extractWorkoutPhases,
@@ -69,6 +89,179 @@ const MEAL_TYPES: { id: MealType; label: string }[] = [
   { id: "SNACK", label: "میان‌وعده" },
 ];
 
+/** Inclusive week occupancy from existing phases (swagger: startWeek..endWeek). */
+function occupiedWeeks(
+  phases: { startWeek: number; endWeek: number }[],
+): Set<number> {
+  const set = new Set<number>();
+  for (const ph of phases) {
+    const s = Math.max(1, Math.floor(ph.startWeek || 1));
+    const e = Math.max(s, Math.floor(ph.endWeek || s));
+    for (let w = s; w <= e; w++) set.add(w);
+  }
+  return set;
+}
+
+/**
+ * Next free contiguous span after all occupied weeks.
+ * Backend rejects any overlap with existing phases.
+ */
+function nextFreeWeekRange(
+  phases: { startWeek: number; endWeek: number }[],
+  span = 2,
+): { startWeek: number; endWeek: number } {
+  const taken = occupiedWeeks(phases);
+  let start = 1;
+  while (taken.has(start)) start += 1;
+  // find contiguous free block of `span` weeks if possible
+  let end = start;
+  let need = Math.max(1, span) - 1;
+  while (need > 0) {
+    const candidate = end + 1;
+    if (taken.has(candidate)) {
+      // restart after the blocked week
+      start = candidate + 1;
+      while (taken.has(start)) start += 1;
+      end = start;
+      need = Math.max(1, span) - 1;
+      continue;
+    }
+    end = candidate;
+    need -= 1;
+  }
+  return { startWeek: start, endWeek: end };
+}
+
+function phasesWeekKey(
+  phases: { startWeek: number; endWeek: number; id?: string }[],
+): string {
+  return phases
+    .map((p) => `${p.id ?? ""}:${p.startWeek}-${p.endWeek}`)
+    .join("|");
+}
+
+function rangesOverlap(
+  aStart: number,
+  aEnd: number,
+  bStart: number,
+  bEnd: number,
+): boolean {
+  return aStart <= bEnd && bStart <= aEnd;
+}
+
+function findOverlappingPhaseTitle(
+  phases: { title: string; startWeek: number; endWeek: number }[],
+  startWeek: number,
+  endWeek: number,
+): string | null {
+  const s = Math.min(startWeek, endWeek);
+  const e = Math.max(startWeek, endWeek);
+  for (const ph of phases) {
+    if (rangesOverlap(s, e, ph.startWeek, ph.endWeek)) return ph.title;
+  }
+  return null;
+}
+
+function formatOccupiedSummary(
+  phases: { title: string; startWeek: number; endWeek: number }[],
+): string {
+  if (phases.length === 0) return "";
+  return phases
+    .map(
+      (ph) =>
+        `«${ph.title}»: هفته ${ph.startWeek.toLocaleString("fa-IR")} تا ${ph.endWeek.toLocaleString("fa-IR")}`,
+    )
+    .join(" · ");
+}
+
+type ConfirmState = null | {
+  title: string;
+  description: string;
+  onConfirm: () => void;
+  pending?: boolean;
+};
+
+function ConfirmDeleteDialog({
+  state,
+  onOpenChange,
+}: {
+  state: ConfirmState;
+  onOpenChange: (open: boolean) => void;
+}) {
+  return (
+    <AlertDialog open={Boolean(state)} onOpenChange={onOpenChange}>
+      <AlertDialogContent dir="rtl" className="rounded-2xl sm:max-w-md">
+        <AlertDialogHeader className="text-right">
+          <AlertDialogTitle>{state?.title ?? "حذف"}</AlertDialogTitle>
+          <AlertDialogDescription className="text-right leading-relaxed">
+            {state?.description}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter className="flex-row-reverse gap-2 sm:justify-start">
+          <AlertDialogCancel className="rounded-xl">انصراف</AlertDialogCancel>
+          <AlertDialogAction
+            className="rounded-xl bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            disabled={state?.pending}
+            onClick={(e) => {
+              e.preventDefault();
+              state?.onConfirm();
+            }}
+          >
+            {state?.pending ? (
+              <Loader2 className="me-2 size-4 animate-spin" />
+            ) : null}
+            حذف
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
+function GuideBanner({ title, steps }: { title: string; steps: string[] }) {
+  return (
+    <div className="flex gap-2.5 rounded-2xl border border-primary/20 bg-primary/5 px-3.5 py-3 text-xs leading-relaxed text-muted-foreground">
+      <Info className="mt-0.5 size-4 shrink-0 text-primary" aria-hidden />
+      <div>
+        <p className="font-medium text-foreground">{title}</p>
+        <ol className="mt-1 list-decimal space-y-0.5 ps-4">
+          {steps.map((s) => (
+            <li key={s}>{s}</li>
+          ))}
+        </ol>
+      </div>
+    </div>
+  );
+}
+
+function WeekdaySelect({
+  value,
+  onChange,
+  used,
+}: {
+  value: number;
+  onChange: (v: number) => void;
+  used: Set<number>;
+}) {
+  return (
+    <Select value={String(value)} onValueChange={(v) => onChange(Number(v))}>
+      <SelectTrigger className="h-10 w-full rounded-xl sm:w-36">
+        <SelectValue placeholder="روز هفته" />
+      </SelectTrigger>
+      <SelectContent dir="rtl">
+        {Object.entries(WEEKDAY_FA).map(([k, label]) => {
+          const n = Number(k);
+          return (
+            <SelectItem key={k} value={k} disabled={used.has(n) && n !== value}>
+              {label}
+            </SelectItem>
+          );
+        })}
+      </SelectContent>
+    </Select>
+  );
+}
+
 export function PlanStructureEditor({ planId, kind }: Props) {
   const detailQ = usePlanDetail(planId, kind);
   const raw = detailQ.data?.raw ?? null;
@@ -84,7 +277,7 @@ export function PlanStructureEditor({ planId, kind }: Props) {
 
   if (detailQ.isLoading) {
     return (
-      <div className="space-y-3">
+      <div className="space-y-3" aria-busy="true">
         <Skeleton className="h-24 w-full rounded-2xl" />
         <Skeleton className="h-24 w-full rounded-2xl" />
       </div>
@@ -94,18 +287,18 @@ export function PlanStructureEditor({ planId, kind }: Props) {
   if (detailQ.isError) {
     return (
       <Card className="border-destructive/25 bg-destructive/5">
-        <CardContent className="py-8 text-center text-sm text-destructive">
-          بارگذاری ساختار برنامه ناموفق بود
-          <div className="mt-3">
-            <Button
-              size="sm"
-              variant="outline"
-              className="rounded-xl"
-              onClick={() => void detailQ.refetch()}
-            >
-              تلاش دوباره
-            </Button>
-          </div>
+        <CardContent className="flex flex-col items-center gap-3 py-10 text-center">
+          <p className="text-sm font-semibold text-destructive">
+            بارگذاری ساختار برنامه ممکن نشد
+          </p>
+          <Button
+            size="sm"
+            variant="outline"
+            className="rounded-xl"
+            onClick={() => void detailQ.refetch()}
+          >
+            تلاش دوباره
+          </Button>
         </CardContent>
       </Card>
     );
@@ -118,9 +311,7 @@ export function PlanStructureEditor({ planId, kind }: Props) {
   );
 }
 
-/* ================================================================== */
-/* Workout                                                            */
-/* ================================================================== */
+/* ============================== Workout ============================== */
 
 function WorkoutStructure({
   planId,
@@ -131,25 +322,53 @@ function WorkoutStructure({
 }) {
   const createPhase = useCreateWorkoutPhase(planId);
   const deletePhase = useDeleteWorkoutPhase(planId);
+  const weekKey = phasesWeekKey(phases);
+  const suggested = useMemo(
+    () => nextFreeWeekRange(phases, 2),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weekKey],
+  );
   const [title, setTitle] = useState("");
   const [startWeek, setStartWeek] = useState(1);
   const [endWeek, setEndWeek] = useState(2);
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [openPhaseId, setOpenPhaseId] = useState<string | null>(
     phases[0]?.id ?? null,
   );
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+
+  // Always lock form to next free range whenever occupied phases change
+  useEffect(() => {
+    setStartWeek(suggested.startWeek);
+    setEndWeek(suggested.endWeek);
+    setRangeError(null);
+  }, [suggested.startWeek, suggested.endWeek]);
 
   const onAddPhase = () => {
     if (!title.trim()) return;
+    const s = Math.min(startWeek, endWeek);
+    const e = Math.max(startWeek, endWeek);
+    const conflict = findOverlappingPhaseTitle(phases, s, e);
+    if (conflict) {
+      setRangeError(
+        `بازه هفته با فاز «${conflict}» تداخل دارد. هفته‌های آزاد از ${suggested.startWeek.toLocaleString("fa-IR")} شروع می‌شود.`,
+      );
+      setStartWeek(suggested.startWeek);
+      setEndWeek(suggested.endWeek);
+      return;
+    }
+    setRangeError(null);
     createPhase.mutate(
       {
         title: title.trim(),
-        startWeek,
-        endWeek: Math.max(endWeek, startWeek),
-        order: startWeek,
+        startWeek: s,
+        endWeek: e,
+        order: s,
       },
       {
         onSuccess: () => {
           setTitle("");
+          setRangeError(null);
         },
       },
     );
@@ -157,45 +376,58 @@ function WorkoutStructure({
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-primary/10 text-primary">
-          <Dumbbell className="size-4" />
-        </span>
-        <div>
-          <h2 className="text-sm font-semibold">فازها و روزهای تمرین</h2>
-          <p className="text-[11px] text-muted-foreground">
-            قرارداد سرور: فاز → روز هفته → حرکت از کاتالوگ
-          </p>
-        </div>
-      </div>
+      <GuideBanner
+        title="ساخت برنامه تمرینی"
+        steps={[
+          "فاز زمانی را مشخص کنید، مثل هفته‌های پایه یا پیشرفته",
+          "روزهای تمرین را برای همان فاز اضافه کنید",
+          "حرکت‌های هر روز را از فهرست تمرین‌ها انتخاب کنید",
+        ]}
+      />
 
       <Card className="border-border/70">
         <CardContent className="space-y-3 p-4">
           <p className="text-xs font-medium text-muted-foreground">فاز جدید</p>
-          <div className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem_auto]">
+          <div className="grid gap-2 sm:grid-cols-[1fr_5.5rem_5.5rem_auto]">
             <Input
               className="h-10 rounded-xl"
-              placeholder="عنوان فاز (مثلاً پایه)"
+              placeholder="عنوان فاز"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
-            <Input
-              type="number"
-              className="h-10 rounded-xl"
-              placeholder="از هفته"
-              value={startWeek}
-              onChange={(e) => setStartWeek(Number(e.target.value) || 1)}
-            />
-            <Input
-              type="number"
-              className="h-10 rounded-xl"
-              placeholder="تا هفته"
-              value={endWeek}
-              onChange={(e) => setEndWeek(Number(e.target.value) || 1)}
-            />
+            <div className="space-y-1">
+              <Label className="text-[10px] text-muted-foreground">
+                از هفته
+              </Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-10 rounded-xl"
+                value={startWeek}
+                onChange={(e) => {
+                  setStartWeek(Number(e.target.value) || 1);
+                  setRangeError(null);
+                }}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label className="text-[10px] text-muted-foreground">
+                تا هفته
+              </Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-10 rounded-xl"
+                value={endWeek}
+                onChange={(e) => {
+                  setEndWeek(Number(e.target.value) || 1);
+                  setRangeError(null);
+                }}
+              />
+            </div>
             <Button
               type="button"
-              className="h-10 rounded-xl"
+              className="h-10 rounded-xl sm:self-end"
               disabled={createPhase.isPending || !title.trim()}
               onClick={onAddPhase}
             >
@@ -207,13 +439,34 @@ function WorkoutStructure({
               <span className="ms-1">فاز</span>
             </Button>
           </div>
+          {rangeError ? (
+            <p className="text-xs text-destructive">{rangeError}</p>
+          ) : (
+            <div className="space-y-1 text-[11px] text-muted-foreground">
+              <p>
+                بازه آزاد: هفته {suggested.startWeek.toLocaleString("fa-IR")} تا{" "}
+                {suggested.endWeek.toLocaleString("fa-IR")}
+              </p>
+              {phases.length > 0 ? (
+                <p className="leading-relaxed">
+                  اشغال‌شده: {formatOccupiedSummary(phases)}
+                </p>
+              ) : null}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {phases.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border/80 px-4 py-10 text-center text-xs text-muted-foreground">
-          هنوز فازی نیست. یک فاز بساز، بعد روزهای هفته را اضافه کن.
-        </p>
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+            <Dumbbell className="size-8 text-muted-foreground/50" />
+            <p className="text-sm font-semibold">هنوز فازی ثبت نشده</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              با افزودن فاز می‌توانید روزها و حرکت‌ها را کامل کنید.
+            </p>
+          </CardContent>
+        </Card>
       ) : (
         <ul className="space-y-3">
           {phases.map((ph) => {
@@ -221,6 +474,7 @@ function WorkoutStructure({
             return (
               <li key={ph.id}>
                 <Card className="overflow-hidden border-border/70">
+                  <div className="h-1 bg-linear-to-l from-primary/70 via-emerald-500/50 to-transparent" />
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 p-4 text-start"
@@ -233,7 +487,7 @@ function WorkoutStructure({
                         {ph.title}
                       </p>
                       <p className="text-[11px] text-muted-foreground">
-                        هفته {ph.startWeek.toLocaleString("fa-IR")}–
+                        هفته {ph.startWeek.toLocaleString("fa-IR")} تا{" "}
                         {ph.endWeek.toLocaleString("fa-IR")} ·{" "}
                         {ph.days.length.toLocaleString("fa-IR")} روز
                       </p>
@@ -253,7 +507,19 @@ function WorkoutStructure({
                           variant="outline"
                           className="h-8 rounded-xl text-destructive hover:text-destructive"
                           disabled={deletePhase.isPending}
-                          onClick={() => deletePhase.mutate(ph.id)}
+                          onClick={() =>
+                            setConfirm({
+                              title: "حذف فاز",
+                              description:
+                                "این فاز و تمام روزها و حرکت‌های داخل آن حذف می‌شوند.",
+                              onConfirm: () => {
+                                deletePhase.mutate(ph.id, {
+                                  onSettled: () => setConfirm(null),
+                                });
+                              },
+                              pending: deletePhase.isPending,
+                            })
+                          }
                         >
                           <Trash2 className="me-1 size-3.5" />
                           حذف فاز
@@ -268,6 +534,13 @@ function WorkoutStructure({
           })}
         </ul>
       )}
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }
@@ -281,6 +554,7 @@ function PhaseDays({ planId, phase }: { planId: string; phase: WorkoutPhase }) {
   const [openDayId, setOpenDayId] = useState<string | null>(
     phase.days[0]?.id ?? null,
   );
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
 
   const usedWeekdays = new Set(
     phase.days.map((d) => d.weekday).filter((w): w is number => w != null),
@@ -297,18 +571,12 @@ function PhaseDays({ planId, phase }: { planId: string; phase: WorkoutPhase }) {
 
   return (
     <div className="space-y-3">
-      <div className="grid gap-2 sm:grid-cols-[8rem_1fr_auto]">
-        <select
-          className="h-10 rounded-xl border border-input bg-background px-2 text-sm"
+      <div className="grid gap-2 sm:grid-cols-[9rem_1fr_auto]">
+        <WeekdaySelect
           value={weekday}
-          onChange={(e) => setWeekday(Number(e.target.value))}
-        >
-          {Object.entries(WEEKDAY_FA).map(([k, label]) => (
-            <option key={k} value={k} disabled={usedWeekdays.has(Number(k))}>
-              {label}
-            </option>
-          ))}
-        </select>
+          onChange={setWeekday}
+          used={usedWeekdays}
+        />
         <Input
           className="h-10 rounded-xl"
           placeholder="عنوان روز (اختیاری)"
@@ -331,8 +599,8 @@ function PhaseDays({ planId, phase }: { planId: string; phase: WorkoutPhase }) {
       </div>
 
       {phase.days.length === 0 ? (
-        <p className="text-center text-xs text-muted-foreground py-4">
-          روزی ثبت نشده
+        <p className="py-4 text-center text-xs text-muted-foreground">
+          روزی برای این فاز ثبت نشده است.
         </p>
       ) : (
         <ul className="space-y-2">
@@ -382,7 +650,18 @@ function PhaseDays({ planId, phase }: { planId: string; phase: WorkoutPhase }) {
                     variant="ghost"
                     className="size-8 text-destructive"
                     disabled={deleteDay.isPending}
-                    onClick={() => deleteDay.mutate(day.id)}
+                    onClick={() =>
+                      setConfirm({
+                        title: "حذف روز",
+                        description: "این روز و حرکت‌های آن حذف می‌شوند.",
+                        onConfirm: () => {
+                          deleteDay.mutate(day.id, {
+                            onSettled: () => setConfirm(null),
+                          });
+                        },
+                        pending: deleteDay.isPending,
+                      })
+                    }
                   >
                     <Trash2 className="size-3.5" />
                   </Button>
@@ -401,6 +680,13 @@ function PhaseDays({ planId, phase }: { planId: string; phase: WorkoutPhase }) {
           })}
         </ul>
       )}
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }
@@ -425,9 +711,10 @@ function DayExercises({
   const [query, setQuery] = useState("");
   const [sets, setSets] = useState(3);
   const [reps, setReps] = useState("10");
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
   const searchQ = useCatalogExerciseSearch(query, query.trim().length >= 1);
 
-  const onPick = (exerciseId: string, title: string) => {
+  const onPick = (exerciseId: string) => {
     addEx.mutate(
       {
         dayId,
@@ -438,11 +725,8 @@ function DayExercises({
           reps: reps.trim() || "10",
         },
       },
-      {
-        onSuccess: () => setQuery(""),
-      },
+      { onSuccess: () => setQuery("") },
     );
-    void title;
   };
 
   return (
@@ -470,7 +754,18 @@ function DayExercises({
               variant="ghost"
               className="size-8 text-destructive"
               disabled={delEx.isPending}
-              onClick={() => delEx.mutate(ex.id)}
+              onClick={() =>
+                setConfirm({
+                  title: "حذف حرکت",
+                  description: "این حرکت از روز حذف می‌شود.",
+                  onConfirm: () => {
+                    delEx.mutate(ex.id, {
+                      onSettled: () => setConfirm(null),
+                    });
+                  },
+                  pending: delEx.isPending,
+                })
+              }
             >
               <Trash2 className="size-3.5" />
             </Button>
@@ -479,76 +774,80 @@ function DayExercises({
       </ul>
 
       <div className="space-y-2 rounded-xl border border-border/60 bg-background p-3">
-        <p className="text-xs font-medium text-muted-foreground">
-          افزودن از کاتالوگ حرکات
+        <p className="text-[11px] font-medium text-muted-foreground">
+          افزودن حرکت
         </p>
-        <div className="grid grid-cols-2 gap-2">
-          <div className="space-y-1">
-            <Label className="text-[11px]">ست</Label>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-[1fr_4.5rem_4.5rem]">
+          <div className="relative col-span-2 sm:col-span-1">
+            <Search className="pointer-events-none absolute inset-s-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              type="number"
-              className="h-9 rounded-xl"
-              value={sets}
-              onChange={(e) => setSets(Number(e.target.value) || 1)}
+              className="h-10 rounded-xl ps-8"
+              placeholder="نام حرکت را بنویسید"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
             />
           </div>
-          <div className="space-y-1">
-            <Label className="text-[11px]">تکرار</Label>
-            <Input
-              className="h-9 rounded-xl"
-              value={reps}
-              onChange={(e) => setReps(e.target.value)}
-              placeholder="8-12"
-            />
-          </div>
-        </div>
-        <div className="relative">
-          <Search className="pointer-events-none absolute inset-e-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
-            className="h-10 rounded-xl pe-10"
-            placeholder="جستجوی حرکت…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            type="number"
+            inputMode="numeric"
+            className="h-10 rounded-xl"
+            placeholder="ست"
+            value={sets}
+            onChange={(e) => setSets(Number(e.target.value) || 1)}
+          />
+          <Input
+            className="h-10 rounded-xl"
+            placeholder="تکرار"
+            value={reps}
+            onChange={(e) => setReps(e.target.value)}
           />
         </div>
-        {query.trim() ? (
-          <ul className="max-h-40 space-y-1 overflow-y-auto">
+        {query.trim().length >= 1 ? (
+          <div className="max-h-40 overflow-y-auto rounded-lg border border-border/50">
             {searchQ.isLoading ? (
-              <li className="py-3 text-center text-xs text-muted-foreground">
-                <Loader2 className="mx-auto size-4 animate-spin" />
-              </li>
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                در حال جستجو
+              </p>
             ) : (searchQ.data ?? []).length === 0 ? (
-              <li className="py-3 text-center text-xs text-muted-foreground">
-                نتیجه‌ای نیست
-              </li>
+              <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                حرکتی با این عبارت پیدا نشد
+              </p>
             ) : (
-              (searchQ.data ?? []).slice(0, 12).map((ex) => (
-                <li key={ex.id}>
-                  <button
-                    type="button"
-                    disabled={addEx.isPending}
-                    className={cn(
-                      "flex w-full items-center justify-between rounded-lg px-2.5 py-2 text-start text-sm",
-                      "hover:bg-accent",
-                    )}
-                    onClick={() => onPick(ex.id, ex.title)}
-                  >
-                    <span className="truncate">{ex.title}</span>
-                    <Plus className="size-3.5 shrink-0 text-primary" />
-                  </button>
-                </li>
-              ))
+              <ul>
+                {(searchQ.data ?? []).slice(0, 12).map((item) => (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      className={cn(
+                        "flex w-full items-center justify-between gap-2 px-3 py-2 text-start text-sm",
+                        "hover:bg-muted/60",
+                        addEx.isPending && "opacity-60",
+                      )}
+                      disabled={addEx.isPending}
+                      onClick={() => onPick(item.id)}
+                    >
+                      <span className="truncate font-medium">{item.title}</span>
+                      <Plus className="size-3.5 shrink-0 text-primary" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
             )}
-          </ul>
+          </div>
         ) : null}
       </div>
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }
 
-/* ================================================================== */
-/* Diet                                                               */
-/* ================================================================== */
+/* ============================== Diet ============================== */
 
 function DietStructure({
   planId,
@@ -559,30 +858,71 @@ function DietStructure({
 }) {
   const createPhase = useCreateDietPhase(planId);
   const deletePhase = useDeleteDietPhase(planId);
+  const weekKey = phasesWeekKey(phases);
+  const suggested = useMemo(
+    () => nextFreeWeekRange(phases, 2),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [weekKey],
+  );
   const [title, setTitle] = useState("");
   const [startWeek, setStartWeek] = useState(1);
   const [endWeek, setEndWeek] = useState(2);
+  const [rangeError, setRangeError] = useState<string | null>(null);
   const [openPhaseId, setOpenPhaseId] = useState<string | null>(
     phases[0]?.id ?? null,
   );
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+
+  useEffect(() => {
+    setStartWeek(suggested.startWeek);
+    setEndWeek(suggested.endWeek);
+    setRangeError(null);
+  }, [suggested.startWeek, suggested.endWeek]);
+
+  const onAddPhase = () => {
+    if (!title.trim()) return;
+    const s = Math.min(startWeek, endWeek);
+    const e = Math.max(startWeek, endWeek);
+    const conflict = findOverlappingPhaseTitle(phases, s, e);
+    if (conflict) {
+      setRangeError(
+        `بازه هفته با فاز «${conflict}» تداخل دارد. هفته‌های آزاد از ${suggested.startWeek.toLocaleString("fa-IR")} شروع می‌شود.`,
+      );
+      setStartWeek(suggested.startWeek);
+      setEndWeek(suggested.endWeek);
+      return;
+    }
+    setRangeError(null);
+    createPhase.mutate(
+      {
+        title: title.trim(),
+        startWeek: s,
+        endWeek: e,
+      },
+      {
+        onSuccess: () => {
+          setTitle("");
+          setRangeError(null);
+        },
+      },
+    );
+  };
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2">
-        <span className="flex size-8 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-600 dark:text-emerald-400">
-          <Utensils className="size-4" />
-        </span>
-        <div>
-          <h2 className="text-sm font-semibold">فازها و وعده‌های غذایی</h2>
-          <p className="text-[11px] text-muted-foreground">
-            قرارداد سرور: فاز → روز → وعده → ماده از کاتالوگ
-          </p>
-        </div>
-      </div>
+      <GuideBanner
+        title="ساخت برنامه تغذیه"
+        steps={[
+          "فاز تغذیه را با بازه هفته مشخص کنید",
+          "روزهای هفته را به فاز اضافه کنید",
+          "برای هر روز وعده‌ها و مواد غذایی را انتخاب کنید",
+        ]}
+      />
 
       <Card className="border-border/70">
         <CardContent className="space-y-3 p-4">
-          <div className="grid gap-2 sm:grid-cols-[1fr_5rem_5rem_auto]">
+          <p className="text-xs font-medium text-muted-foreground">فاز جدید</p>
+          <div className="grid gap-2 sm:grid-cols-[1fr_5.5rem_5.5rem_auto]">
             <Input
               className="h-10 rounded-xl"
               placeholder="عنوان فاز"
@@ -591,30 +931,31 @@ function DietStructure({
             />
             <Input
               type="number"
+              inputMode="numeric"
               className="h-10 rounded-xl"
               value={startWeek}
-              onChange={(e) => setStartWeek(Number(e.target.value) || 1)}
+              onChange={(e) => {
+                setStartWeek(Number(e.target.value) || 1);
+                setRangeError(null);
+              }}
+              aria-label="از هفته"
             />
             <Input
               type="number"
+              inputMode="numeric"
               className="h-10 rounded-xl"
               value={endWeek}
-              onChange={(e) => setEndWeek(Number(e.target.value) || 1)}
+              onChange={(e) => {
+                setEndWeek(Number(e.target.value) || 1);
+                setRangeError(null);
+              }}
+              aria-label="تا هفته"
             />
             <Button
               type="button"
               className="h-10 rounded-xl"
               disabled={createPhase.isPending || !title.trim()}
-              onClick={() =>
-                createPhase.mutate(
-                  {
-                    title: title.trim(),
-                    startWeek,
-                    endWeek: Math.max(endWeek, startWeek),
-                  },
-                  { onSuccess: () => setTitle("") },
-                )
-              }
+              onClick={onAddPhase}
             >
               {createPhase.isPending ? (
                 <Loader2 className="size-4 animate-spin" />
@@ -623,20 +964,42 @@ function DietStructure({
               )}
             </Button>
           </div>
+          {rangeError ? (
+            <p className="text-xs text-destructive">{rangeError}</p>
+          ) : (
+            <div className="space-y-1 text-[11px] text-muted-foreground">
+              <p>
+                بازه آزاد: هفته {suggested.startWeek.toLocaleString("fa-IR")} تا{" "}
+                {suggested.endWeek.toLocaleString("fa-IR")}
+              </p>
+              {phases.length > 0 ? (
+                <p className="leading-relaxed">
+                  اشغال‌شده: {formatOccupiedSummary(phases)}
+                </p>
+              ) : null}
+            </div>
+          )}
         </CardContent>
       </Card>
 
       {phases.length === 0 ? (
-        <p className="rounded-2xl border border-dashed border-border/80 px-4 py-10 text-center text-xs text-muted-foreground">
-          فازی نیست — اول یک فاز بساز.
-        </p>
+        <Card className="border-dashed">
+          <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
+            <Utensils className="size-8 text-muted-foreground/50" />
+            <p className="text-sm font-semibold">هنوز فازی ثبت نشده</p>
+            <p className="max-w-xs text-xs text-muted-foreground">
+              با افزودن فاز می‌توانید روزها و وعده‌ها را تنظیم کنید.
+            </p>
+          </CardContent>
+        </Card>
       ) : (
         <ul className="space-y-3">
           {phases.map((ph) => {
             const open = openPhaseId === ph.id;
             return (
               <li key={ph.id}>
-                <Card className="border-border/70">
+                <Card className="overflow-hidden border-border/70">
+                  <div className="h-1 bg-linear-to-l from-emerald-500/70 via-primary/40 to-transparent" />
                   <button
                     type="button"
                     className="flex w-full items-center gap-2 p-4 text-start"
@@ -647,7 +1010,7 @@ function DietStructure({
                     <div className="min-w-0 flex-1">
                       <p className="text-sm font-semibold">{ph.title}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        هفته {ph.startWeek.toLocaleString("fa-IR")}–
+                        هفته {ph.startWeek.toLocaleString("fa-IR")} تا{" "}
                         {ph.endWeek.toLocaleString("fa-IR")}
                       </p>
                     </div>
@@ -663,9 +1026,21 @@ function DietStructure({
                         <Button
                           size="sm"
                           variant="outline"
-                          className="h-8 rounded-xl text-destructive"
+                          className="h-8 rounded-xl text-destructive hover:text-destructive"
                           disabled={deletePhase.isPending}
-                          onClick={() => deletePhase.mutate(ph.id)}
+                          onClick={() =>
+                            setConfirm({
+                              title: "حذف فاز",
+                              description:
+                                "این فاز و تمام روزها و وعده‌های آن حذف می‌شوند.",
+                              onConfirm: () => {
+                                deletePhase.mutate(ph.id, {
+                                  onSettled: () => setConfirm(null),
+                                });
+                              },
+                              pending: deletePhase.isPending,
+                            })
+                          }
                         >
                           <Trash2 className="me-1 size-3.5" />
                           حذف فاز
@@ -680,6 +1055,13 @@ function DietStructure({
           })}
         </ul>
       )}
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }
@@ -697,6 +1079,7 @@ function DietPhaseDays({
   const [openDayId, setOpenDayId] = useState<string | null>(
     phase.days[0]?.id ?? null,
   );
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
   const used = new Set(
     phase.days.map((d) => d.weekday).filter((w): w is number => w != null),
   );
@@ -704,17 +1087,7 @@ function DietPhaseDays({
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <select
-          className="h-10 rounded-xl border border-input bg-background px-2 text-sm"
-          value={weekday}
-          onChange={(e) => setWeekday(Number(e.target.value))}
-        >
-          {Object.entries(WEEKDAY_FA).map(([k, label]) => (
-            <option key={k} value={k} disabled={used.has(Number(k))}>
-              {label}
-            </option>
-          ))}
-        </select>
+        <WeekdaySelect value={weekday} onChange={setWeekday} used={used} />
         <Button
           type="button"
           className="h-10 rounded-xl"
@@ -736,50 +1109,78 @@ function DietPhaseDays({
         </Button>
       </div>
 
-      <ul className="space-y-2">
-        {phase.days.map((day) => {
-          const open = openDayId === day.id;
-          return (
-            <li
-              key={day.id}
-              className="rounded-xl border border-border/60 bg-muted/20"
-            >
-              <div className="flex items-center gap-2 px-3 py-2.5">
-                <button
-                  type="button"
-                  className="min-w-0 flex-1 text-start"
-                  onClick={() =>
-                    setOpenDayId((id) => (id === day.id ? null : day.id))
-                  }
-                >
-                  <p className="text-sm font-medium">
-                    {day.title ||
-                      (day.weekday != null ? WEEKDAY_FA[day.weekday] : "روز")}
-                  </p>
-                  <p className="text-[11px] text-muted-foreground">
-                    {day.meals.length.toLocaleString("fa-IR")} وعده
-                  </p>
-                </button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-8 text-destructive"
-                  disabled={deleteDay.isPending}
-                  onClick={() => deleteDay.mutate(day.id)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              {open ? (
-                <div className="border-t border-border/50 p-3">
-                  <DayMeals planId={planId} dayId={day.id} meals={day.meals} />
+      {phase.days.length === 0 ? (
+        <p className="py-4 text-center text-xs text-muted-foreground">
+          روزی برای این فاز ثبت نشده است.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {phase.days.map((day) => {
+            const open = openDayId === day.id;
+            return (
+              <li
+                key={day.id}
+                className="rounded-xl border border-border/60 bg-muted/20"
+              >
+                <div className="flex items-center gap-2 px-3 py-2.5">
+                  <button
+                    type="button"
+                    className="min-w-0 flex-1 text-start"
+                    onClick={() =>
+                      setOpenDayId((id) => (id === day.id ? null : day.id))
+                    }
+                  >
+                    <p className="text-sm font-medium">
+                      {day.title ||
+                        (day.weekday != null ? WEEKDAY_FA[day.weekday] : "روز")}
+                    </p>
+                    <p className="text-[11px] text-muted-foreground">
+                      {day.meals.length.toLocaleString("fa-IR")} وعده
+                    </p>
+                  </button>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 text-destructive"
+                    disabled={deleteDay.isPending}
+                    onClick={() =>
+                      setConfirm({
+                        title: "حذف روز",
+                        description: "این روز و وعده‌های آن حذف می‌شوند.",
+                        onConfirm: () => {
+                          deleteDay.mutate(day.id, {
+                            onSettled: () => setConfirm(null),
+                          });
+                        },
+                        pending: deleteDay.isPending,
+                      })
+                    }
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
                 </div>
-              ) : null}
-            </li>
-          );
-        })}
-      </ul>
+                {open ? (
+                  <div className="border-t border-border/50 p-3">
+                    <DayMeals
+                      planId={planId}
+                      dayId={day.id}
+                      meals={day.meals}
+                    />
+                  </div>
+                ) : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }
@@ -795,39 +1196,39 @@ function DayMeals({
     id: string;
     type: string;
     order: number;
-    items: { id: string; foodName: string | null; quantityGrams: number }[];
+    items: {
+      id: string;
+      foodName: string | null;
+      quantityGrams: number;
+    }[];
   }[];
 }) {
   const addMeal = useAddDietMeal(planId);
   const delMeal = useDeleteDietMeal(planId);
-  const addItem = useAddDietMealItem(planId);
-  const delItem = useDeleteDietMealItem(planId);
   const [mealType, setMealType] = useState<MealType>("BREAKFAST");
-  const [foodQuery, setFoodQuery] = useState("");
-  const [grams, setGrams] = useState(100);
-  const [targetMealId, setTargetMealId] = useState<string | null>(
-    meals[0]?.id ?? null,
-  );
-  const foodQ = useCatalogFoodSearch(foodQuery, foodQuery.trim().length >= 1);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
 
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <select
-          className="h-9 rounded-xl border border-input bg-background px-2 text-sm"
+        <Select
           value={mealType}
-          onChange={(e) => setMealType(e.target.value as MealType)}
+          onValueChange={(v) => setMealType(v as MealType)}
         >
-          {MEAL_TYPES.map((m) => (
-            <option key={m.id} value={m.id}>
-              {m.label}
-            </option>
-          ))}
-        </select>
+          <SelectTrigger className="h-10 w-36 rounded-xl">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent dir="rtl">
+            {MEAL_TYPES.map((m) => (
+              <SelectItem key={m.id} value={m.id}>
+                {m.label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           type="button"
-          size="sm"
-          className="h-9 rounded-xl"
+          className="h-10 rounded-xl"
           disabled={addMeal.isPending}
           onClick={() =>
             addMeal.mutate({
@@ -840,124 +1241,202 @@ function DayMeals({
             })
           }
         >
-          <Plus className="me-1 size-3.5" />
-          وعده
+          {addMeal.isPending ? (
+            <Loader2 className="size-4 animate-spin" />
+          ) : (
+            <Plus className="size-4" />
+          )}
+          <span className="ms-1">وعده</span>
         </Button>
       </div>
 
-      <ul className="space-y-2">
-        {meals.map((meal) => {
-          const label =
-            MEAL_TYPES.find((m) => m.id === meal.type)?.label ?? meal.type;
-          const active = targetMealId === meal.id;
-          return (
-            <li
-              key={meal.id}
-              className={cn(
-                "rounded-lg border border-border/50 bg-card p-2.5",
-                active && "ring-1 ring-primary/30",
-              )}
-            >
-              <div className="mb-2 flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  className="text-sm font-medium"
-                  onClick={() => setTargetMealId(meal.id)}
-                >
-                  {label}
-                  <Badge variant="secondary" className="ms-2 text-[10px]">
-                    {meal.items.length.toLocaleString("fa-IR")} آیتم
-                  </Badge>
-                </button>
-                <Button
-                  type="button"
-                  size="icon"
-                  variant="ghost"
-                  className="size-7 text-destructive"
-                  disabled={delMeal.isPending}
-                  onClick={() => delMeal.mutate(meal.id)}
-                >
-                  <Trash2 className="size-3.5" />
-                </Button>
-              </div>
-              <ul className="space-y-1">
-                {meal.items.map((it) => (
-                  <li
-                    key={it.id}
-                    className="flex items-center justify-between text-xs text-muted-foreground"
+      {meals.length === 0 ? (
+        <p className="py-3 text-center text-xs text-muted-foreground">
+          هنوز وعده‌ای اضافه نشده است.
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {meals.map((meal) => {
+            const typeLabel =
+              MEAL_TYPES.find((m) => m.id === meal.type)?.label ?? meal.type;
+            return (
+              <li
+                key={meal.id}
+                className="rounded-lg border border-border/50 bg-card p-2.5"
+              >
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Badge
+                    variant="secondary"
+                    className="rounded-full text-[10px]"
                   >
-                    <span>
-                      {it.foodName || "غذا"} ·{" "}
-                      {it.quantityGrams.toLocaleString("fa-IR")} گرم
-                    </span>
+                    {typeLabel}
+                  </Badge>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-7 text-destructive"
+                    disabled={delMeal.isPending}
+                    onClick={() =>
+                      setConfirm({
+                        title: "حذف وعده",
+                        description: "این وعده و مواد غذایی آن حذف می‌شوند.",
+                        onConfirm: () => {
+                          delMeal.mutate(meal.id, {
+                            onSettled: () => setConfirm(null),
+                          });
+                        },
+                        pending: delMeal.isPending,
+                      })
+                    }
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                </div>
+                <MealItems
+                  planId={planId}
+                  mealId={meal.id}
+                  items={meal.items}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      )}
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function MealItems({
+  planId,
+  mealId,
+  items,
+}: {
+  planId: string;
+  mealId: string;
+  items: { id: string; foodName: string | null; quantityGrams: number }[];
+}) {
+  const addItem = useAddDietMealItem(planId);
+  const delItem = useDeleteDietMealItem(planId);
+  const [query, setQuery] = useState("");
+  const [grams, setGrams] = useState(100);
+  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const searchQ = useCatalogFoodSearch(query, query.trim().length >= 1);
+
+  return (
+    <div className="space-y-2">
+      <ul className="space-y-1">
+        {items.map((it) => (
+          <li
+            key={it.id}
+            className="flex items-center justify-between gap-2 text-sm"
+          >
+            <span className="min-w-0 truncate">
+              {it.foodName || "غذا"}{" "}
+              <span className="text-[11px] text-muted-foreground">
+                ({it.quantityGrams.toLocaleString("fa-IR")} گرم)
+              </span>
+            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              className="size-7 text-destructive"
+              disabled={delItem.isPending}
+              onClick={() =>
+                setConfirm({
+                  title: "حذف غذا",
+                  description: "این مورد از وعده حذف می‌شود.",
+                  onConfirm: () => {
+                    delItem.mutate(it.id, {
+                      onSettled: () => setConfirm(null),
+                    });
+                  },
+                  pending: delItem.isPending,
+                })
+              }
+            >
+              <Trash2 className="size-3" />
+            </Button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="space-y-2 rounded-lg border border-dashed border-border/60 p-2">
+        <div className="grid grid-cols-[1fr_5rem] gap-2">
+          <div className="relative">
+            <Search className="pointer-events-none absolute inset-s-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              className="h-9 rounded-xl ps-8 text-sm"
+              placeholder="نام غذا را بنویسید"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </div>
+          <Input
+            type="number"
+            inputMode="numeric"
+            className="h-9 rounded-xl"
+            placeholder="گرم"
+            value={grams}
+            onChange={(e) => setGrams(Number(e.target.value) || 1)}
+          />
+        </div>
+        {query.trim().length >= 1 ? (
+          <div className="max-h-32 overflow-y-auto">
+            {searchQ.isLoading ? (
+              <p className="py-2 text-center text-[11px] text-muted-foreground">
+                در حال جستجو
+              </p>
+            ) : (searchQ.data ?? []).length === 0 ? (
+              <p className="py-2 text-center text-[11px] text-muted-foreground">
+                غذایی با این عبارت پیدا نشد
+              </p>
+            ) : (
+              <ul>
+                {(searchQ.data ?? []).slice(0, 10).map((f) => (
+                  <li key={f.id}>
                     <button
                       type="button"
-                      className="text-destructive"
-                      disabled={delItem.isPending}
-                      onClick={() => delItem.mutate(it.id)}
+                      className="flex w-full items-center justify-between px-2 py-1.5 text-start text-sm hover:bg-muted/50"
+                      disabled={addItem.isPending}
+                      onClick={() =>
+                        addItem.mutate(
+                          {
+                            mealId,
+                            input: {
+                              foodId: f.id,
+                              quantityGrams: grams,
+                            },
+                          },
+                          { onSuccess: () => setQuery("") },
+                        )
+                      }
                     >
-                      حذف
+                      <span className="truncate">{f.name}</span>
+                      <Plus className="size-3.5 text-primary" />
                     </button>
                   </li>
                 ))}
               </ul>
-            </li>
-          );
-        })}
-      </ul>
-
-      {targetMealId ? (
-        <div className="space-y-2 rounded-xl border border-border/60 p-3">
-          <p className="text-xs text-muted-foreground">
-            افزودن ماده به وعده انتخاب‌شده
-          </p>
-          <div className="flex gap-2">
-            <Input
-              type="number"
-              className="h-9 w-24 rounded-xl"
-              value={grams}
-              onChange={(e) => setGrams(Number(e.target.value) || 1)}
-            />
-            <div className="relative min-w-0 flex-1">
-              <Search className="pointer-events-none absolute inset-e-3 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                className="h-9 rounded-xl pe-9"
-                placeholder="جستجوی غذا…"
-                value={foodQuery}
-                onChange={(e) => setFoodQuery(e.target.value)}
-              />
-            </div>
+            )}
           </div>
-          {foodQuery.trim() ? (
-            <ul className="max-h-32 space-y-1 overflow-y-auto">
-              {(foodQ.data ?? []).slice(0, 10).map((f) => (
-                <li key={f.id}>
-                  <button
-                    type="button"
-                    className="flex w-full items-center justify-between rounded-lg px-2 py-1.5 text-sm hover:bg-accent"
-                    disabled={addItem.isPending}
-                    onClick={() =>
-                      addItem.mutate(
-                        {
-                          mealId: targetMealId,
-                          input: {
-                            foodId: f.id,
-                            quantityGrams: grams,
-                          },
-                        },
-                        { onSuccess: () => setFoodQuery("") },
-                      )
-                    }
-                  >
-                    <span>{f.name}</span>
-                    <Plus className="size-3.5 text-primary" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </div>
-      ) : null}
+        ) : null}
+      </div>
+
+      <ConfirmDeleteDialog
+        state={confirm}
+        onOpenChange={(o) => {
+          if (!o) setConfirm(null);
+        }}
+      />
     </div>
   );
 }

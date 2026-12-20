@@ -1,5 +1,9 @@
 "use client";
 
+/**
+ * Request detail — SepandTan design (hero + cards like clients)
+ */
+
 import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
@@ -7,16 +11,16 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  FilePlus2,
   ImageIcon,
   Loader2,
   RefreshCw,
-  User,
-  XCircle,
   Ruler,
   Scale,
   Target,
+  User,
+  XCircle,
   AlertTriangle,
-  FilePlus2,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -43,10 +47,6 @@ import { useCreateDraftFromRequest } from "@/features/user-plan/hooks";
 import { getErrorMessage } from "@/lib/api/client";
 import { cn } from "@/lib/utils";
 
-/* -------------------------------------------------------------------------- */
-/* Constants                                                                  */
-/* -------------------------------------------------------------------------- */
-
 const STATUS_STYLE: Record<string, string> = {
   PENDING:
     "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
@@ -69,14 +69,14 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "ثبت نشده";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       dateStyle: "medium",
       timeStyle: "short",
     }).format(new Date(iso));
   } catch {
-    return "—";
+    return "ثبت نشده";
   }
 }
 
@@ -108,14 +108,10 @@ function ProfileRow({
         {Icon ? <Icon className="size-3.5 opacity-70" aria-hidden /> : null}
         {label}
       </span>
-      <span className="text-left font-medium leading-relaxed">{value}</span>
+      <span className="text-start font-medium leading-relaxed">{value}</span>
     </div>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Create plan CTA                                                            */
-/* -------------------------------------------------------------------------- */
 
 function CreatePlanFromRequestButton({ requestId }: { requestId: string }) {
   const router = useRouter();
@@ -138,7 +134,7 @@ function CreatePlanFromRequestButton({ requestId }: { requestId: string }) {
   return (
     <Button
       type="button"
-      className="h-11 flex-1 rounded-xl"
+      className="h-11 w-full rounded-xl sm:flex-1"
       disabled={createDraft.isPending}
       onClick={() => void onClick()}
     >
@@ -151,10 +147,6 @@ function CreatePlanFromRequestButton({ requestId }: { requestId: string }) {
     </Button>
   );
 }
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
 
 export default function CoachPlanRequestDetailPage() {
   const params = useParams();
@@ -193,18 +185,17 @@ export default function CoachPlanRequestDetailPage() {
 
   return (
     <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
-      {/* Top bar */}
       <div className="flex items-center justify-between gap-2">
         <Button
           type="button"
           variant="ghost"
           size="sm"
-          className="gap-1.5 rounded-xl text-muted-foreground"
+          className="-ms-2 h-9 gap-1.5 rounded-xl text-muted-foreground"
           asChild
         >
           <Link href="/coach/requests">
             <ArrowRight className="size-4" aria-hidden />
-            بازگشت به درخواست‌ها
+            درخواست‌ها
           </Link>
         </Button>
         <Button
@@ -214,7 +205,7 @@ export default function CoachPlanRequestDetailPage() {
           className="size-9 rounded-xl"
           disabled={detailQ.isFetching || !id}
           onClick={() => void detailQ.refetch()}
-          aria-label="بروزرسانی"
+          aria-label="به‌روزرسانی"
         >
           <RefreshCw
             className={cn("size-4", detailQ.isFetching && "animate-spin")}
@@ -236,7 +227,7 @@ export default function CoachPlanRequestDetailPage() {
               درخواست پیدا نشد
             </p>
             <p className="max-w-sm text-xs text-muted-foreground">
-              ممکن است حذف شده باشد یا دسترسی نداشته باشی.
+              ممکن است حذف شده باشد یا دسترسی نداشته باشید.
             </p>
             <Button
               type="button"
@@ -277,7 +268,7 @@ export default function CoachPlanRequestDetailPage() {
                     <Badge
                       variant="outline"
                       className={cn(
-                        "h-5 text-[10px] font-medium",
+                        "rounded-full border text-[10px] font-medium",
                         STATUS_STYLE[item.status] ?? STATUS_STYLE.PENDING,
                       )}
                     >
@@ -314,21 +305,19 @@ export default function CoachPlanRequestDetailPage() {
             </div>
           </header>
 
-          {/* Note */}
           {item.note ? (
             <Card className="border-border/70">
               <CardContent className="space-y-2 p-4 sm:p-5">
                 <p className="text-xs font-medium text-muted-foreground">
                   یادداشت هنرجو
                 </p>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                <p className="whitespace-pre-wrap text-sm leading-relaxed">
                   {item.note}
                 </p>
               </CardContent>
             </Card>
           ) : null}
 
-          {/* Profile grid */}
           <Card className="border-border/70">
             <CardContent className="p-4 sm:p-5">
               <div className="mb-3 flex items-center gap-2 text-sm font-semibold">
@@ -374,7 +363,6 @@ export default function CoachPlanRequestDetailPage() {
             </CardContent>
           </Card>
 
-          {/* Images */}
           {item.images.length > 0 ? (
             <Card className="border-border/70">
               <CardContent className="space-y-3 p-4 sm:p-5">
@@ -406,7 +394,6 @@ export default function CoachPlanRequestDetailPage() {
             </Card>
           ) : null}
 
-          {/* Rejection reason */}
           {item.rejectionReason ? (
             <Card className="border-rose-500/20 bg-rose-500/5">
               <CardContent className="space-y-1.5 p-4 sm:p-5">
@@ -420,7 +407,6 @@ export default function CoachPlanRequestDetailPage() {
             </Card>
           ) : null}
 
-          {/* Actions */}
           <div className="flex flex-col gap-2 sm:flex-row">
             {isPending ? (
               <>
@@ -456,7 +442,6 @@ export default function CoachPlanRequestDetailPage() {
         </>
       )}
 
-      {/* Reject dialog */}
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent className="gap-0 p-0 sm:max-w-md" dir="rtl">
           <DialogHeader className="border-b border-border/60 px-5 py-4 text-right">
@@ -474,7 +459,7 @@ export default function CoachPlanRequestDetailPage() {
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
                 className="resize-none rounded-xl"
-                placeholder="دلیل را بنویس…"
+                placeholder="دلیل را بنویسید…"
               />
             </div>
           </div>
