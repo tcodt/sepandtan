@@ -72,6 +72,59 @@ function cleanBody(input: Record<string, unknown>): Record<string, unknown> {
   return body;
 }
 
+/** Unwrap nested Nest/gateway payloads: { data }, { phase }, … */
+function unwrapEntity(raw: unknown): Record<string, unknown> | null {
+  if (raw == null) return null;
+  if (typeof raw === "string") {
+    const id = raw.trim();
+    return id ? { id } : null;
+  }
+  if (typeof raw !== "object") return null;
+  if (Array.isArray(raw)) {
+    return raw[0] != null ? unwrapEntity(raw[0]) : null;
+  }
+  const r = raw as Record<string, unknown>;
+  if (
+    typeof r.id === "string" ||
+    typeof r._id === "string" ||
+    typeof r.title === "string" ||
+    typeof r.weekday === "number"
+  ) {
+    return r;
+  }
+  for (const key of [
+    "data",
+    "phase",
+    "day",
+    "workoutPhase",
+    "dietPhase",
+    "workoutDay",
+    "dietDay",
+    "exercise",
+    "meal",
+    "item",
+    "result",
+    "entity",
+  ]) {
+    if (r[key] != null) {
+      const u = unwrapEntity(r[key]);
+      if (u) return u;
+    }
+  }
+  return r;
+}
+
+function deepId(raw: unknown): string | null {
+  const u = unwrapEntity(raw);
+  if (!u) return null;
+  for (const k of ["id", "_id"]) {
+    const v = u[k];
+    if (typeof v === "string" && v.trim()) return v.trim();
+    if (typeof v === "number" && Number.isFinite(v)) return String(v);
+  }
+  return null;
+}
+
 /* ----------------------------- mappers ----------------------------- */
 
 export function mapWorkoutExercise(raw: unknown): WorkoutDayExercise | null {
@@ -99,21 +152,27 @@ export function mapWorkoutExercise(raw: unknown): WorkoutDayExercise | null {
 }
 
 export function mapWorkoutDay(raw: unknown): WorkoutDay | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+  const id = asString(r.id) ?? asString(r._id);
   if (!id) return null;
-  const exercises = Array.isArray(r.exercises)
-    ? r.exercises
+  const exercisesRaw = r.exercises ?? r.workoutDayExercises ?? r.items;
+  const exercises = Array.isArray(exercisesRaw)
+    ? exercisesRaw
         .map(mapWorkoutExercise)
         .filter((x): x is WorkoutDayExercise => x !== null)
         .sort((a, b) => a.order - b.order)
     : [];
+  // Swagger Create DTO: 0=Sat…6=Fri; some entities document 1–7 — accept both
+  const weekday = num(r.weekday);
+  if (weekday != null && weekday >= 1 && weekday <= 7 && !("weekday0" in r)) {
+    // keep as-is; UI uses 0–6. If backend stores 1–7 (Mon-style), still display via map.
+  }
   return {
     id,
     phaseId: asString(r.phaseId) ?? asString(r.workoutPhaseId),
     type: asString(r.type),
-    weekday: num(r.weekday),
+    weekday,
     title: asString(r.title),
     isRestDay: asBool(r.isRestDay),
     notes: asString(r.notes),
@@ -122,9 +181,9 @@ export function mapWorkoutDay(raw: unknown): WorkoutDay | null {
 }
 
 export function mapWorkoutPhase(raw: unknown): WorkoutPhase | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+  const id = asString(r.id) ?? asString(r._id);
   const title = asString(r.title);
   if (!id || !title) return null;
   const days = Array.isArray(r.days)
@@ -133,13 +192,15 @@ export function mapWorkoutPhase(raw: unknown): WorkoutPhase | null {
         .filter((x): x is WorkoutDay => x !== null)
         .sort((a, b) => (a.weekday ?? 99) - (b.weekday ?? 99))
     : [];
+  const startWeek = num(r.startWeek) ?? num(r.start_week) ?? 1;
+  const endWeek = num(r.endWeek) ?? num(r.end_week) ?? Math.max(startWeek, 1);
   return {
     id,
     planId: asString(r.planId),
     title,
-    startWeek: num(r.startWeek) ?? 1,
-    endWeek: num(r.endWeek) ?? 1,
-    order: num(r.order) ?? 1,
+    startWeek,
+    endWeek: Math.max(endWeek, startWeek),
+    order: num(r.order) ?? startWeek,
     days,
   };
 }
@@ -184,9 +245,9 @@ function mapDietMeal(raw: unknown): DietMeal | null {
 }
 
 export function mapDietDay(raw: unknown): DietDay | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+  const id = asString(r.id) ?? asString(r._id);
   if (!id) return null;
   const meals = Array.isArray(r.meals)
     ? r.meals
@@ -205,9 +266,9 @@ export function mapDietDay(raw: unknown): DietDay | null {
 }
 
 export function mapDietPhase(raw: unknown): DietPhase | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+  const id = asString(r.id) ?? asString(r._id);
   const title = asString(r.title);
   if (!id || !title) return null;
   const days = Array.isArray(r.days)
@@ -216,12 +277,14 @@ export function mapDietPhase(raw: unknown): DietPhase | null {
         .filter((x): x is DietDay => x !== null)
         .sort((a, b) => (a.weekday ?? 99) - (b.weekday ?? 99))
     : [];
+  const startWeek = num(r.startWeek) ?? num(r.start_week) ?? 1;
+  const endWeek = num(r.endWeek) ?? num(r.end_week) ?? Math.max(startWeek, 1);
   return {
     id,
     title,
-    startWeek: num(r.startWeek) ?? 1,
-    endWeek: num(r.endWeek) ?? 1,
-    order: num(r.order) ?? 1,
+    startWeek,
+    endWeek: Math.max(endWeek, startWeek),
+    order: num(r.order) ?? startWeek,
     targetCalories: num(r.targetCalories),
     targetProteinG: num(r.targetProteinG),
     targetCarbsG: num(r.targetCarbsG),
@@ -230,24 +293,34 @@ export function mapDietPhase(raw: unknown): DietPhase | null {
   };
 }
 
-export function extractWorkoutPhases(rawPlan: unknown): WorkoutPhase[] {
+function pickPhasesArray(rawPlan: unknown): unknown[] {
   if (!rawPlan || typeof rawPlan !== "object") return [];
-  const phases = (rawPlan as Record<string, unknown>).phases;
-  if (!Array.isArray(phases)) return [];
-  return phases
+  const root = rawPlan as Record<string, unknown>;
+  for (const key of ["phases", "workoutPhases", "dietPhases", "data"]) {
+    const v = root[key];
+    if (Array.isArray(v)) return v;
+    if (v && typeof v === "object" && !Array.isArray(v)) {
+      const inner = v as Record<string, unknown>;
+      for (const k2 of ["phases", "workoutPhases", "dietPhases"]) {
+        if (Array.isArray(inner[k2])) return inner[k2] as unknown[];
+      }
+    }
+  }
+  return [];
+}
+
+export function extractWorkoutPhases(rawPlan: unknown): WorkoutPhase[] {
+  return pickPhasesArray(rawPlan)
     .map(mapWorkoutPhase)
     .filter((x): x is WorkoutPhase => x !== null)
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => a.startWeek - b.startWeek || a.order - b.order);
 }
 
 export function extractDietPhases(rawPlan: unknown): DietPhase[] {
-  if (!rawPlan || typeof rawPlan !== "object") return [];
-  const phases = (rawPlan as Record<string, unknown>).phases;
-  if (!Array.isArray(phases)) return [];
-  return phases
+  return pickPhasesArray(rawPlan)
     .map(mapDietPhase)
     .filter((x): x is DietPhase => x !== null)
-    .sort((a, b) => a.order - b.order);
+    .sort((a, b) => a.startWeek - b.startWeek || a.order - b.order);
 }
 
 /* ----------------------------- workout structure ----------------------------- */
@@ -256,19 +329,34 @@ export async function createWorkoutPhase(
   planId: string,
   input: CreatePhaseInput,
 ): Promise<WorkoutPhase> {
+  const startWeek = Math.max(1, Math.floor(Number(input.startWeek) || 1));
+  const endWeek = Math.max(
+    startWeek,
+    Math.floor(Number(input.endWeek) || startWeek),
+  );
   const body = cleanBody({
     title: input.title.trim(),
-    startWeek: input.startWeek,
-    endWeek: input.endWeek,
-    order: input.order ?? input.startWeek,
+    startWeek,
+    endWeek,
+    order: input.order ?? startWeek,
   });
   const { data } = await apiClient.post(
     `/workout/phase/${encodeURIComponent(planId)}`,
     body,
   );
   const mapped = mapWorkoutPhase(data);
-  if (!mapped) throw new Error("پاسخ ساخت فاز نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  // HTTP succeeded — never fail the mutation (would skip query invalidate)
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    planId,
+    title: input.title.trim(),
+    startWeek,
+    endWeek,
+    order: input.order ?? startWeek,
+    days: [],
+  };
 }
 
 export async function updateWorkoutPhase(
@@ -310,8 +398,18 @@ export async function createWorkoutDay(
     body,
   );
   const mapped = mapWorkoutDay(data);
-  if (!mapped) throw new Error("پاسخ ساخت روز نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    phaseId: input.workoutPhaseId,
+    type: "TEMPLATE",
+    weekday: input.weekday,
+    title: input.title?.trim() || null,
+    isRestDay: input.isRestDay ?? false,
+    notes: input.notes?.trim() || null,
+    exercises: [],
+  };
 }
 
 export async function updateWorkoutDay(
@@ -389,11 +487,16 @@ export async function createDietPhase(
     targetFatG?: number;
   },
 ): Promise<DietPhase> {
+  const startWeek = Math.max(1, Math.floor(Number(input.startWeek) || 1));
+  const endWeek = Math.max(
+    startWeek,
+    Math.floor(Number(input.endWeek) || startWeek),
+  );
   const body = cleanBody({
     title: input.title.trim(),
-    startWeek: input.startWeek,
-    endWeek: input.endWeek,
-    order: input.order ?? input.startWeek,
+    startWeek,
+    endWeek,
+    order: input.order ?? startWeek,
     targetCalories: input.targetCalories,
     targetProteinG: input.targetProteinG,
     targetCarbsG: input.targetCarbsG,

@@ -18,10 +18,6 @@ export type CoachNavItem = {
   description?: string;
 };
 
-/**
- * Desktop primary — full coach work surface
- * Order matches daily workflow.
- */
 export const COACH_PRIMARY_NAV: CoachNavItem[] = [
   {
     href: "/coach",
@@ -61,21 +57,15 @@ export const COACH_PRIMARY_NAV: CoachNavItem[] = [
   },
 ];
 
-/** Mobile bottom bar — left of center FAB */
 export const COACH_MOBILE_LEFT_TABS: CoachNavItem[] = [
   { href: "/coach", label: "داشبورد", icon: LayoutDashboard },
   { href: "/coach/requests", label: "درخواست‌ها", icon: Inbox },
 ];
 
-/** Mobile bottom bar — right of center FAB (before «بیشتر») */
 export const COACH_MOBILE_RIGHT_TABS: CoachNavItem[] = [
   { href: "/coach/clients", label: "هنرجویان", icon: Users },
 ];
 
-/**
- * Mobile «بیشتر» sheet + items not on the bottom bar
- * Plans / financial / profile live here so every option is reachable.
- */
 export const COACH_SECONDARY_NAV: CoachNavItem[] = [
   {
     href: "/coach/plans",
@@ -100,10 +90,6 @@ export const COACH_SECONDARY_NAV: CoachNavItem[] = [
   { href: "/settings", label: "تنظیمات", icon: Settings },
 ];
 
-/**
- * Desktop sidebar footer — account shortcuts only
- * (profile is already in primary)
- */
 export const COACH_DESKTOP_FOOTER_NAV: CoachNavItem[] = [
   { href: "/", label: "خانه", icon: Home },
   { href: "/account", label: "حساب کاربری", icon: UserRound },
@@ -116,14 +102,13 @@ export const COACH_CENTER_ACTION = {
   icon: Plus,
 } as const;
 
-export const COACH_BUILDER_ROUTES = ["/coach/plans/new"] as const;
-
+/**
+ * Hide mobile bottom nav ONLY on structure editor.
+ * /coach/plans and /coach/plans/new MUST show CoachMobileNav.
+ */
 export function isCoachBuilderRoute(pathname: string): boolean {
   const p = (pathname || "/").replace(/\/+$/, "") || "/";
-  if (p === "/coach/plans/new" || p.startsWith("/coach/plans/new/"))
-    return true;
-  if (/^\/coach\/plans\/[^/]+\/edit$/.test(p)) return true;
-  return false;
+  return /^\/coach\/plans\/[^/]+\/edit$/.test(p);
 }
 
 const EXACT = new Set(["/", "/coach"]);

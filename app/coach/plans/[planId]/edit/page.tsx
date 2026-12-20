@@ -1,19 +1,27 @@
 "use client";
 
 /**
- * Phase C — plan edit via real swagger APIs only (no lib/api/db).
+ * Phase C — plan edit (swagger only)
+ * Flow: /coach/plans/new → create → /coach/plans/[planId]/edit?kind=
  * Meta: PUT /workout|diet/plan/{id}
  * Publish: PATCH .../publish
- * Structure: PlanStructureEditor (phase/day/exercise|meal)
+ * Structure: PlanStructureEditor
  */
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowRight, Loader2, Save, Send, AlertTriangle } from "lucide-react";
+import {
+  ArrowRight,
+  Loader2,
+  Save,
+  Send,
+  AlertTriangle,
+  Layers,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -23,6 +31,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PriceInput } from "@/components/ui/price-input";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
 import { PlanStructureEditor } from "@/components/coach/plan-structure-editor";
 import {
   fetchMyTemplatePlanById,
@@ -40,12 +50,7 @@ const schema = z.object({
   price: z.number().min(0, "قیمت نامعتبر"),
   discountPrice: z.number().min(0).optional(),
   durationWeeks: z.number().min(1).max(52).optional(),
-  coverUrl: z
-    .string()
-    .trim()
-    .refine((v) => v === "" || /^https?:\/\//i.test(v), {
-      message: "آدرس تصویر معتبر نیست",
-    }),
+  coverUrl: z.string().trim().min(1, "کاور الزامی است"),
   note: z.string().trim().max(1000).optional(),
 });
 
@@ -74,17 +79,11 @@ export default function EditPlanPage() {
       title: "",
       description: "",
       price: 0,
-      discountPrice: undefined,
+      discountPrice: 0,
       durationWeeks: 4,
       coverUrl: "",
       note: "",
     },
-  });
-
-  const coverUrl = useWatch({
-    control: form.control,
-    name: "coverUrl",
-    defaultValue: "",
   });
 
   useEffect(() => {
@@ -101,7 +100,7 @@ export default function EditPlanPage() {
           title: plan.title,
           description: plan.description ?? "",
           price: plan.price,
-          discountPrice: plan.discountPrice ?? undefined,
+          discountPrice: plan.discountPrice ?? 0,
           durationWeeks: plan.durationWeeks ?? 4,
           coverUrl: plan.coverImage[0] ?? "",
           note: typeof plan.raw.note === "string" ? plan.raw.note : "",
@@ -135,6 +134,7 @@ export default function EditPlanPage() {
         price: values.price,
         discountPrice:
           typeof values.discountPrice === "number" &&
+          values.discountPrice > 0 &&
           !Number.isNaN(values.discountPrice)
             ? values.discountPrice
             : undefined,
@@ -175,7 +175,10 @@ export default function EditPlanPage() {
 
   if (loading) {
     return (
-      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
+      <div
+        dir="rtl"
+        className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4 sm:px-0"
+      >
         <Skeleton className="h-10 w-40 rounded-xl" />
         <Skeleton className="h-48 w-full rounded-2xl" />
         <Skeleton className="h-40 w-full rounded-2xl" />
@@ -185,7 +188,10 @@ export default function EditPlanPage() {
 
   if (loadError) {
     return (
-      <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-4">
+      <div
+        dir="rtl"
+        className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4 sm:px-0"
+      >
         <Button
           asChild
           variant="ghost"
@@ -218,13 +224,16 @@ export default function EditPlanPage() {
   }
 
   return (
-    <div dir="rtl" className="mx-auto w-full max-w-3xl space-y-5 sm:space-y-6">
+    <div
+      dir="rtl"
+      className="mx-auto w-full max-w-3xl space-y-5 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Button
           asChild
           variant="ghost"
           size="sm"
-          className="gap-1.5 rounded-xl"
+          className="-ms-2 gap-1.5 rounded-xl"
         >
           <Link href="/coach/plans">
             <ArrowRight className="size-4" />
@@ -232,13 +241,13 @@ export default function EditPlanPage() {
           </Link>
         </Button>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="outline" className="text-[10px]">
+          <Badge variant="outline" className="rounded-full text-[10px]">
             {kindLabel}
           </Badge>
           <Badge
             variant="outline"
             className={cn(
-              "text-[10px]",
+              "rounded-full text-[10px]",
               published
                 ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
                 : "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
@@ -254,7 +263,7 @@ export default function EditPlanPage() {
           ویرایش برنامه
         </h1>
         <p className="text-xs text-muted-foreground sm:text-sm">
-          مشخصات و ساختار فاز/روز از API واقعی سرور
+          مشخصات پایه را ذخیره کنید، سپس فاز و روزها را در بخش ساختار بسازید.
         </p>
       </header>
 
@@ -287,54 +296,68 @@ export default function EditPlanPage() {
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label>قیمت (تومان)</Label>
-                <Input
-                  type="number"
-                  className="h-11 rounded-xl"
-                  {...form.register("price", { valueAsNumber: true })}
+                <Controller
+                  control={form.control}
+                  name="price"
+                  render={({ field }) => (
+                    <PriceInput
+                      value={field.value ?? 0}
+                      onChange={(n) => field.onChange(n)}
+                    />
+                  )}
                 />
+                {form.formState.errors.price ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.price.message}
+                  </p>
+                ) : null}
               </div>
               <div className="space-y-1.5">
                 <Label>قیمت با تخفیف</Label>
-                <Input
-                  type="number"
-                  className="h-11 rounded-xl"
-                  {...form.register("discountPrice", { valueAsNumber: true })}
+                <Controller
+                  control={form.control}
+                  name="discountPrice"
+                  render={({ field }) => (
+                    <PriceInput
+                      value={field.value ?? 0}
+                      onChange={(n) => field.onChange(n)}
+                      placeholder="اختیاری"
+                    />
+                  )}
                 />
               </div>
-              <div className="space-y-1.5">
+              <div className="space-y-1.5 sm:col-span-2 sm:max-w-xs">
                 <Label>مدت (هفته)</Label>
                 <Input
                   type="number"
+                  inputMode="numeric"
                   className="h-11 rounded-xl"
                   {...form.register("durationWeeks", { valueAsNumber: true })}
                 />
               </div>
             </div>
 
-            <div className="space-y-1.5">
-              <Label>آدرس تصویر کاور</Label>
-              <Input
-                className="h-11 rounded-xl font-mono text-xs"
-                dir="ltr"
-                placeholder="https://…"
-                {...form.register("coverUrl")}
-              />
-              {form.formState.errors.coverUrl ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.coverUrl.message}
-                </p>
-              ) : null}
-              {coverUrl?.trim() ? (
-                <div className="overflow-hidden rounded-xl border border-border/60">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={coverUrl}
-                    alt=""
-                    className="h-32 w-full object-cover"
-                  />
-                </div>
-              ) : null}
-            </div>
+            <Controller
+              control={form.control}
+              name="coverUrl"
+              render={({ field }) => (
+                <ImageUploadField
+                  label="کاور برنامه"
+                  value={field.value || null}
+                  onChange={(url) => {
+                    field.onChange(url ?? "");
+                    if (url) form.clearErrors("coverUrl");
+                  }}
+                  useCase="THUMBNAIL"
+                  alt={form.getValues("title") || "کاور"}
+                />
+              )}
+            />
+            {form.formState.errors.coverUrl ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.coverUrl.message}
+              </p>
+            ) : null}
 
             <div className="space-y-1.5">
               <Label>یادداشت داخلی</Label>
@@ -377,7 +400,20 @@ export default function EditPlanPage() {
         </CardContent>
       </Card>
 
-      <PlanStructureEditor planId={planId} kind={kind} />
+      <section className="space-y-3">
+        <div className="flex items-center gap-2">
+          <span className="flex size-9 items-center justify-center rounded-xl bg-primary/12 text-primary">
+            <Layers className="size-4" />
+          </span>
+          <div>
+            <h2 className="text-sm font-semibold">ساختار برنامه</h2>
+            <p className="text-[11px] text-muted-foreground">
+              {kind === "workout" ? "فاز، روز و حرکت" : "فاز، روز، وعده و غذا"}
+            </p>
+          </div>
+        </div>
+        <PlanStructureEditor planId={planId} kind={kind} />
+      </section>
     </div>
   );
 }

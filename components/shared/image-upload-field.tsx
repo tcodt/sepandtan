@@ -1,11 +1,12 @@
 "use client";
 
 /**
- * Shared image/document upload → POST /media/upload (multipart)
- * Never use plain URL input alone for media fields.
+ * Shared media upload → POST /media/upload (multipart)
+ * Swagger: files are served from Parspack CDN (not API host).
+ * Fix: drop default application/json so browser sets multipart boundary.
  */
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Camera, Loader2, Trash2, ImageIcon } from "lucide-react";
 import { toast } from "sonner";
 
@@ -15,6 +16,12 @@ import { cn } from "@/lib/utils";
 
 const MAX_SIZE_MB = 10;
 const ACCEPTED = "image/jpeg,image/png,image/webp,image/gif,application/pdf";
+
+/** Swagger MediaController: display files via Parspack CDN */
+const MEDIA_CDN_BASE =
+  (typeof process !== "undefined" &&
+    process.env.NEXT_PUBLIC_MEDIA_CDN_BASE?.replace(/\/$/, "")) ||
+  "https://c333224.parspack.net";
 
 type MediaUseCase =
   | "AVATAR"
@@ -30,7 +37,6 @@ type MediaUseCase =
 type Props = {
   value?: string | null;
   onChange: (url: string | null) => void;
-  /** Swagger MediaUseCase */
   useCase?: MediaUseCase;
   alt?: string;
   disabled?: boolean;
@@ -39,47 +45,100 @@ type Props = {
   hint?: string;
 };
 
+export function resolveMediaUrl(pathOrUrl: string): string {
+  const u = pathOrUrl.trim();
+  if (!u) return "";
+  if (
+    /^https?:\/\//i.test(u) ||
+    u.startsWith("blob:") ||
+    u.startsWith("data:")
+  ) {
+    return u;
+  }
+  if (u.startsWith("//")) return `https:${u}`;
+  const path = u.startsWith("/") ? u : `/${u}`;
+  return `${MEDIA_CDN_BASE}${path}`;
+}
+
 function pickUrlFromResponse(data: unknown): string | null {
   if (!data) return null;
   if (typeof data === "string" && data.trim()) return data.trim();
   if (typeof data !== "object") return null;
   const r = data as Record<string, unknown>;
-  for (const key of ["url", "path", "src", "fileUrl", "mediaUrl", "location"]) {
+
+  for (const key of [
+    "url",
+    "path",
+    "src",
+    "fileUrl",
+    "mediaUrl",
+    "location",
+    "publicUrl",
+    "secureUrl",
+    "key",
+    "fileName",
+    "filename",
+  ]) {
     const v = r[key];
     if (typeof v === "string" && v.trim()) return v.trim();
   }
-  if (r.data && typeof r.data === "object") {
-    return pickUrlFromResponse(r.data);
+
+  if (r.data != null) return pickUrlFromResponse(r.data);
+  if (r.media != null) {
+    if (Array.isArray(r.media) && r.media[0])
+      return pickUrlFromResponse(r.media[0]);
+    return pickUrlFromResponse(r.media);
   }
-  if (Array.isArray(r.media) && r.media[0]) {
-    return pickUrlFromResponse(r.media[0]);
+  if (Array.isArray(r.files) && r.files[0])
+    return pickUrlFromResponse(r.files[0]);
+  if (Array.isArray(r) && (r as unknown[])[0]) {
+    return pickUrlFromResponse((r as unknown[])[0]);
   }
   return null;
 }
 
+/**
+ * Upload multipart. Do NOT send application/json (apiClient default).
+ * useCase defaults to THUMBNAIL for plan covers (swagger MediaUseCase).
+ */
 export async function uploadMediaFile(
   file: File,
   opts?: { useCase?: MediaUseCase; alt?: string },
 ): Promise<string> {
   const form = new FormData();
   form.append("file", file);
-  form.append("useCase", opts?.useCase ?? "ATTACHMENT");
+  form.append("useCase", opts?.useCase ?? "THUMBNAIL");
   if (opts?.alt) form.append("alt", opts.alt);
 
   const { data } = await apiClient.post("/media/upload", form, {
-    // Drop default application/json so browser sets multipart boundary
-    headers: { "Content-Type": undefined as unknown as string },
+    transformRequest: [
+      (body, headers) => {
+        if (
+          body instanceof FormData &&
+          headers &&
+          typeof headers === "object"
+        ) {
+          const h = headers as Record<string, unknown>;
+          delete h["Content-Type"];
+          delete h["content-type"];
+        }
+        return body;
+      },
+    ],
   });
 
-  const url = pickUrlFromResponse(data);
-  if (!url) throw new Error("آدرس فایل از پاسخ سرور دریافت نشد");
-  return url;
+  const raw = pickUrlFromResponse(data);
+  if (!raw) {
+    throw new Error("آدرس فایل از پاسخ سرور دریافت نشد");
+  }
+  // Store absolute CDN URL so coverImage[] is valid for CreateWorkoutPlanDto
+  return resolveMediaUrl(raw);
 }
 
 export function ImageUploadField({
   value,
   onChange,
-  useCase = "ATTACHMENT",
+  useCase = "THUMBNAIL",
   alt,
   disabled,
   className,
@@ -88,6 +147,13 @@ export function ImageUploadField({
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [loading, setLoading] = useState(false);
+  const [localPreview, setLocalPreview] = useState<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (localPreview?.startsWith("blob:")) URL.revokeObjectURL(localPreview);
+    };
+  }, [localPreview]);
 
   const handleFile = async (file: File | undefined) => {
     if (!file) return;
@@ -103,23 +169,35 @@ export function ImageUploadField({
       return;
     }
 
+    if (localPreview?.startsWith("blob:")) URL.revokeObjectURL(localPreview);
+    const blobUrl = file.type.startsWith("image/")
+      ? URL.createObjectURL(file)
+      : null;
+    setLocalPreview(blobUrl);
+
     setLoading(true);
     try {
       const url = await uploadMediaFile(file, { useCase, alt });
       onChange(url);
       toast.success("فایل بارگذاری شد");
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      setLocalPreview(null);
     } catch (e) {
       toast.error(getErrorMessage(e, "بارگذاری ناموفق بود"));
+      // keep blob preview so user still sees selection on failure? clear to avoid stale
+      if (blobUrl) URL.revokeObjectURL(blobUrl);
+      setLocalPreview(null);
     } finally {
       setLoading(false);
       if (inputRef.current) inputRef.current.value = "";
     }
   };
 
+  const displaySrc = localPreview || (value ? resolveMediaUrl(value) : null);
   const isImage =
-    value &&
-    !value.toLowerCase().endsWith(".pdf") &&
-    !value.includes("application/pdf");
+    Boolean(displaySrc) &&
+    !String(displaySrc).toLowerCase().endsWith(".pdf") &&
+    !String(displaySrc).includes("application/pdf");
 
   return (
     <div className={cn("space-y-2", className)}>
@@ -139,16 +217,19 @@ export function ImageUploadField({
           )}
           aria-label="آپلود فایل"
         >
-          {value && isImage ? (
+          {displaySrc && isImage ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={value} alt="" className="size-full object-cover" />
-          ) : value ? (
+            <img src={displaySrc} alt="" className="size-full object-cover" />
+          ) : displaySrc ? (
             <ImageIcon className="size-7 text-muted-foreground" />
-          ) : loading ? (
-            <Loader2 className="size-6 animate-spin text-primary" />
           ) : (
             <Camera className="size-6 text-muted-foreground" />
           )}
+          {loading ? (
+            <span className="absolute inset-0 flex items-center justify-center bg-background/55">
+              <Loader2 className="size-5 animate-spin text-primary" />
+            </span>
+          ) : null}
         </button>
 
         <div className="min-w-0 flex-1 space-y-2">
@@ -175,7 +256,13 @@ export function ImageUploadField({
                 variant="ghost"
                 className="rounded-xl text-destructive hover:text-destructive"
                 disabled={disabled || loading}
-                onClick={() => onChange(null)}
+                onClick={() => {
+                  if (localPreview?.startsWith("blob:")) {
+                    URL.revokeObjectURL(localPreview);
+                  }
+                  setLocalPreview(null);
+                  onChange(null);
+                }}
               >
                 <Trash2 className="me-1.5 size-3.5" />
                 حذف

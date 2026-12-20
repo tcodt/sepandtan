@@ -1,8 +1,18 @@
 "use client";
 
+/**
+ * Compact request card for dashboard — same language as /coach/requests
+ */
+
 import { useState } from "react";
 import Link from "next/link";
-import { Check, Clock, Loader2, MessageSquare, X } from "lucide-react";
+import {
+  CheckCircle2,
+  ChevronLeft,
+  Clock,
+  Loader2,
+  XCircle,
+} from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -27,31 +37,40 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   PENDING: {
     label: "در انتظار",
     className:
-      "bg-amber-500/10 text-amber-700 border-amber-500/20 dark:text-amber-300",
+      "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   },
   ACCEPTED: {
     label: "پذیرفته‌شده",
-    className: "bg-sky-500/10 text-sky-700 border-sky-500/20 dark:text-sky-300",
+    className: "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
   },
   PAID: {
     label: "پرداخت‌شده",
     className:
-      "bg-violet-500/10 text-violet-700 border-violet-500/20 dark:text-violet-300",
+      "border-violet-500/30 bg-violet-500/10 text-violet-800 dark:text-violet-300",
   },
   DELIVERED: {
     label: "تحویل‌شده",
     className:
-      "bg-emerald-500/10 text-emerald-700 border-emerald-500/20 dark:text-emerald-300",
+      "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
   },
   REJECTED: {
     label: "رد شده",
-    className: "bg-destructive/10 text-destructive border-destructive/20",
+    className: "border-destructive/20 bg-destructive/10 text-destructive",
   },
   CANCELLED: {
     label: "لغو شده",
-    className: "bg-muted text-muted-foreground border-border",
+    className: "border-border bg-muted text-muted-foreground",
   },
 };
+
+function formatDate(iso: string | null | undefined) {
+  if (!iso) return "ثبت نشده";
+  try {
+    return new Date(iso).toLocaleDateString("fa-IR");
+  } catch {
+    return "ثبت نشده";
+  }
+}
 
 type Props = {
   request: CoachPlanRequest;
@@ -65,9 +84,10 @@ export function RequestCard({ request, onChanged }: Props) {
   const [reason, setReason] = useState("");
 
   const status = String(request.status || "PENDING").toUpperCase();
-  const meta = STATUS_META[status] ?? STATUS_META.PENDING;
+  const meta = STATUS_META[status] ?? STATUS_META.PENDING!;
   const isPending = status === "PENDING";
   const busy = acceptMut.isPending || rejectMut.isPending;
+  const name = request.clientName || "هنرجو";
 
   const handleAccept = async () => {
     await acceptMut.mutateAsync(request.id);
@@ -85,35 +105,32 @@ export function RequestCard({ request, onChanged }: Props) {
 
   return (
     <>
-      <Card className="border-border/60 bg-card/80">
-        <CardContent className="space-y-3 p-4">
+      <Card className="overflow-hidden border-border/70">
+        <div className="h-1 bg-linear-to-l from-primary/70 via-emerald-500/50 to-transparent" />
+        <CardContent className="space-y-3 p-3.5 sm:p-4">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium">
-                {request.clientName || "هنرجو"}
-              </p>
+              <p className="truncate text-sm font-semibold">{name}</p>
               <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
-                <Clock className="h-3 w-3" aria-hidden />
-                {request.createdAt
-                  ? new Date(request.createdAt).toLocaleDateString("fa-IR")
-                  : "—"}
+                <Clock className="size-3" />
+                {formatDate(request.createdAt)}
               </p>
             </div>
             <Badge
               variant="outline"
-              className={cn("shrink-0 text-[10px]", meta.className)}
+              className={cn(
+                "h-5 shrink-0 rounded-full text-[10px]",
+                meta.className,
+              )}
             >
               {meta.label}
             </Badge>
           </div>
 
           {request.note ? (
-            <div className="flex gap-2 rounded-lg bg-muted/50 p-3 text-xs leading-relaxed text-foreground/90">
-              <MessageSquare className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-              <span className="whitespace-pre-wrap wrap-break-word">
-                {request.note}
-              </span>
-            </div>
+            <p className="line-clamp-2 text-xs leading-relaxed text-muted-foreground">
+              {request.note}
+            </p>
           ) : null}
 
           {request.rejectionReason ? (
@@ -122,33 +139,41 @@ export function RequestCard({ request, onChanged }: Props) {
             </p>
           ) : null}
 
-          <div className="flex flex-wrap gap-2 pt-1">
-            <Button size="sm" variant="outline" className="h-9" asChild>
-              <Link href={`/coach/requests/${request.id}`}>جزئیات</Link>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-9 rounded-xl"
+              asChild
+            >
+              <Link href={`/coach/requests/${request.id}`}>
+                جزئیات
+                <ChevronLeft className="ms-1 size-3.5 opacity-60" />
+              </Link>
             </Button>
             {isPending ? (
               <>
                 <Button
                   size="sm"
-                  className="h-9 flex-1"
+                  className="h-9 flex-1 rounded-xl sm:flex-none"
                   onClick={() => void handleAccept()}
                   disabled={busy}
                 >
                   {acceptMut.isPending ? (
-                    <Loader2 className="me-1 h-4 w-4 animate-spin" />
+                    <Loader2 className="me-1 size-3.5 animate-spin" />
                   ) : (
-                    <Check className="me-1 h-4 w-4" />
+                    <CheckCircle2 className="me-1 size-3.5" />
                   )}
                   پذیرش
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
-                  className="h-9 flex-1 text-destructive"
+                  className="h-9 flex-1 rounded-xl text-destructive hover:text-destructive sm:flex-none"
                   onClick={() => setRejectOpen(true)}
                   disabled={busy}
                 >
-                  <X className="me-1 h-4 w-4" />
+                  <XCircle className="me-1 size-3.5" />
                   رد
                 </Button>
               </>
@@ -170,8 +195,8 @@ export function RequestCard({ request, onChanged }: Props) {
                 rows={3}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
-                className="resize-none"
-                placeholder="دلیل را برای شاگرد بنویسید…"
+                className="resize-none rounded-xl"
+                placeholder="دلیل را برای هنرجو بنویسید…"
               />
             </div>
           </div>
@@ -179,7 +204,7 @@ export function RequestCard({ request, onChanged }: Props) {
             <Button
               type="button"
               variant="outline"
-              className="h-10"
+              className="h-10 rounded-xl"
               disabled={rejectMut.isPending}
               onClick={() => setRejectOpen(false)}
             >
@@ -188,12 +213,12 @@ export function RequestCard({ request, onChanged }: Props) {
             <Button
               type="button"
               variant="destructive"
-              className="h-10"
+              className="h-10 rounded-xl"
               disabled={rejectMut.isPending || !reason.trim()}
               onClick={() => void handleReject()}
             >
               {rejectMut.isPending ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                <Loader2 className="me-2 size-4 animate-spin" />
               ) : null}
               رد درخواست
             </Button>

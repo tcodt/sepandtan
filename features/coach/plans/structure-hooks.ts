@@ -41,7 +41,8 @@ export function usePlanDetail(planId: string, kind: PlanKind, enabled = true) {
     queryKey: structureQueryKey(kind, planId),
     queryFn: () => fetchMyTemplatePlanById(planId, kind),
     enabled: Boolean(planId) && enabled,
-    staleTime: 10_000,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
 }
 
@@ -52,6 +53,7 @@ function invalidatePlan(
 ) {
   return Promise.all([
     qc.invalidateQueries({ queryKey: structureQueryKey(kind, planId) }),
+    qc.refetchQueries({ queryKey: structureQueryKey(kind, planId) }),
     qc.invalidateQueries({ queryKey: coachTemplatePlanKeys.all }),
   ]);
 }
@@ -62,11 +64,13 @@ export function useCreateWorkoutPhase(planId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (input: CreatePhaseInput) => createWorkoutPhase(planId, input),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("فاز اضافه شد");
-      await invalidatePlan(qc, "workout", planId);
     },
     onError: (e) => toast.error(getErrorMessage(e, "ساخت فاز ناموفق بود")),
+    onSettled: async () => {
+      await invalidatePlan(qc, "workout", planId);
+    },
   });
 }
 
@@ -87,11 +91,13 @@ export function useCreateWorkoutDay(planId: string) {
   return useMutation({
     mutationFn: (input: CreateWorkoutDayInput) =>
       createWorkoutDay(planId, input),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("روز اضافه شد");
-      await invalidatePlan(qc, "workout", planId);
     },
     onError: (e) => toast.error(getErrorMessage(e, "ساخت روز ناموفق بود")),
+    onSettled: async () => {
+      await invalidatePlan(qc, "workout", planId);
+    },
   });
 }
 

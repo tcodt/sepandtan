@@ -2,14 +2,13 @@
 "use client";
 
 /**
- * Coach mobile nav — all panel destinations reachable
- * Bottom: dashboard · requests · [FAB] · clients · more
- * Sheet: plans · financial · profile · home · account · settings
+ * Coach mobile nav — ALWAYS visible (except structure editor).
+ * Do NOT hide on scroll or short pages — coaches must always navigate.
  */
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { MoreHorizontal, LogOut, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -45,9 +44,7 @@ function avatarSrc(user: UserProfile): string | null {
 
 export function CoachMobileNav({ user }: { user: UserProfile }) {
   const pathname = usePathname();
-  const [isVisible, setIsVisible] = useState(true);
   const [moreOpen, setMoreOpen] = useState(false);
-  const lastScrollY = useRef(0);
   const hidden = isCoachBuilderRoute(pathname);
 
   const initials =
@@ -64,63 +61,9 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
     isCoachNavActive(pathname, i.href),
   );
 
-  const evaluate = useCallback(() => {
-    if (typeof window === "undefined") return;
-
-    const scrollingEl =
-      document.scrollingElement ?? document.documentElement ?? document.body;
-    const scrollHeight = Math.max(
-      scrollingEl.scrollHeight,
-      document.body.scrollHeight,
-      document.documentElement.scrollHeight,
-    );
-    const viewportHeight =
-      window.innerHeight || document.documentElement.clientHeight;
-    const scrollY = window.scrollY ?? window.pageYOffset ?? 0;
-
-    const hasScroll = scrollHeight > viewportHeight + 50;
-    if (!hasScroll) {
-      setIsVisible(true);
-      lastScrollY.current = scrollY;
-      return;
-    }
-
-    const isNearBottom = scrollHeight - (scrollY + viewportHeight) < 300;
-    if (scrollY > lastScrollY.current || isNearBottom) {
-      setIsVisible(false);
-    } else if (scrollY < lastScrollY.current && !isNearBottom) {
-      setIsVisible(true);
-    }
-    lastScrollY.current = scrollY;
-  }, []);
-
-  useEffect(() => {
-    evaluate();
-    window.addEventListener("scroll", evaluate, { passive: true });
-    window.addEventListener("resize", evaluate, { passive: true });
-    return () => {
-      window.removeEventListener("scroll", evaluate);
-      window.removeEventListener("resize", evaluate);
-    };
-  }, [evaluate]);
-
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(() => evaluate());
-    ro.observe(document.body);
-    ro.observe(document.documentElement);
-    if (document.scrollingElement) ro.observe(document.scrollingElement);
-    return () => ro.disconnect();
-  }, [evaluate]);
-
   useEffect(() => {
     setMoreOpen(false);
-    setIsVisible(true);
-    lastScrollY.current = 0;
-    const id = requestAnimationFrame(() => evaluate());
-    return () => cancelAnimationFrame(id);
-  }, [pathname, evaluate]);
+  }, [pathname]);
 
   useEffect(() => {
     if (!moreOpen) return;
@@ -146,16 +89,13 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
 
   return (
     <TooltipProvider delayDuration={150}>
+      {/* Always visible — no scroll hide */}
       <div
         className={cn(
-          "fixed bottom-4 left-1/2 z-90 w-[98%] max-w-lg -translate-x-1/2 md:hidden",
-          "motion-safe:transition-all motion-safe:duration-300 motion-safe:ease-in-out",
-          isVisible
-            ? "translate-y-0 opacity-100"
-            : "pointer-events-none translate-y-32 opacity-0",
+          "fixed bottom-4 left-1/2 z-90 w-[min(98%,28rem)] -translate-x-1/2 md:hidden",
         )}
       >
-        <div className="relative h-16 rounded-full border border-border bg-popover/80 shadow-lg backdrop-blur-md">
+        <div className="relative h-16 rounded-full border border-border bg-popover/95 shadow-lg backdrop-blur-md">
           <Tooltip>
             <TooltipTrigger asChild>
               <Link
@@ -227,9 +167,6 @@ export function CoachMobileNav({ user }: { user: UserProfile }) {
                     ) : null}
                   </span>
                   <span className="sr-only">بیشتر</span>
-                  {isSecondaryActive ? (
-                    <span className="absolute bottom-1.5 h-1 w-1 rounded-full bg-primary" />
-                  ) : null}
                 </button>
               </TooltipTrigger>
               <TooltipContent side="top">بیشتر</TooltipContent>
