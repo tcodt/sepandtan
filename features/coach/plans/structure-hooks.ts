@@ -22,8 +22,13 @@ import {
   deleteWorkoutPhase,
   searchCatalogExercises,
   searchCatalogFoods,
+  listCatalogExercises,
+  listCatalogFoods,
+  listCategorySelector,
   structureQueryKey,
   updateWorkoutDay,
+  loadWorkoutPhasesWithDays,
+  loadDietPhasesWithDays,
 } from "./structure-api";
 import type {
   CreateDietDayInput,
@@ -39,7 +44,14 @@ import { fetchMyTemplatePlanById } from "./api";
 export function usePlanDetail(planId: string, kind: PlanKind, enabled = true) {
   return useQuery({
     queryKey: structureQueryKey(kind, planId),
-    queryFn: () => fetchMyTemplatePlanById(planId, kind),
+    queryFn: async () => {
+      const plan = await fetchMyTemplatePlanById(planId, kind);
+      const phases =
+        kind === "workout"
+          ? await loadWorkoutPhasesWithDays(plan.raw)
+          : await loadDietPhasesWithDays(plan.raw);
+      return { ...plan, phases };
+    },
     enabled: Boolean(planId) && enabled,
     staleTime: 0,
     refetchOnMount: "always",
@@ -111,11 +123,13 @@ export function useUpdateWorkoutDay(planId: string) {
       dayId: string;
       input: Partial<CreateWorkoutDayInput> & { isRestDay?: boolean };
     }) => updateWorkoutDay(dayId, input),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("روز به‌روز شد");
-      await invalidatePlan(qc, "workout", planId);
     },
     onError: (e) => toast.error(getErrorMessage(e, "ویرایش روز ناموفق بود")),
+    onSettled: async () => {
+      await invalidatePlan(qc, "workout", planId);
+    },
   });
 }
 
@@ -141,11 +155,13 @@ export function useAddWorkoutExercise(planId: string) {
       dayId: string;
       input: CreateWorkoutExerciseInput;
     }) => addWorkoutExercise(dayId, input),
-    onSuccess: async () => {
+    onSuccess: () => {
       toast.success("حرکت اضافه شد");
-      await invalidatePlan(qc, "workout", planId);
     },
     onError: (e) => toast.error(getErrorMessage(e, "افزودن حرکت ناموفق بود")),
+    onSettled: async () => {
+      await invalidatePlan(qc, "workout", planId);
+    },
   });
 }
 
@@ -290,5 +306,32 @@ export function useCatalogFoodSearch(name: string, enabled: boolean) {
     queryFn: () => searchCatalogFoods(name || undefined),
     enabled,
     staleTime: 30_000,
+  });
+}
+
+export function useCatalogExerciseBrowse(enabled = true) {
+  return useQuery({
+    queryKey: ["catalog", "exercise", "browse"] as const,
+    queryFn: () => listCatalogExercises({ limit: 48 }),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useCatalogFoodBrowse(enabled = true) {
+  return useQuery({
+    queryKey: ["catalog", "food", "browse"] as const,
+    queryFn: () => listCatalogFoods({ limit: 48 }),
+    enabled,
+    staleTime: 60_000,
+  });
+}
+
+export function useCategorySelector(enabled = true) {
+  return useQuery({
+    queryKey: ["categories", "selector"] as const,
+    queryFn: () => listCategorySelector(),
+    enabled,
+    staleTime: 120_000,
   });
 }

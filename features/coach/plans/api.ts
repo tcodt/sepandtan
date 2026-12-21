@@ -169,6 +169,7 @@ export function mapTemplatePlan(
     durationWeeks: num(r.durationWeeks),
     avgRating: num(r.avgRating),
     countRating: num(r.countRating),
+    dietPlanId: asString(r.dietPlanId),
     createdAt: asString(r.createdAt),
     updatedAt: asString(r.updatedAt),
   };
@@ -209,6 +210,7 @@ function fallbackPlan(
     durationWeeks: input.durationWeeks ?? null,
     avgRating: null,
     countRating: null,
+    dietPlanId: null,
     createdAt: null,
     updatedAt: null,
   };
@@ -323,6 +325,7 @@ export async function createWorkoutPlan(
     experienceLevel: input.experienceLevel,
     gender: input.gender,
     trainingLocation: input.trainingLocation,
+    dietPlanId: input.dietPlanId || undefined,
   });
   if (!body.title) throw new Error("عنوان الزامی است");
   if (!Array.isArray(body.coverImage) || body.coverImage.length === 0) {
@@ -418,7 +421,14 @@ export async function updateWorkoutPlan(
   id: string,
   input: UpdateWorkoutPlanInput,
 ): Promise<CoachTemplatePlan> {
-  const body = cleanBody({ ...input } as Record<string, unknown>);
+  const { dietPlanId, ...rest } = input;
+  const body = cleanBody({ ...rest } as Record<string, unknown>);
+  // Explicit null clears the linked diet plan (swagger dietPlanId)
+  if (dietPlanId === null) {
+    body.dietPlanId = null;
+  } else if (typeof dietPlanId === "string" && dietPlanId.trim()) {
+    body.dietPlanId = dietPlanId.trim();
+  }
   const { data } = await apiClient.put(
     `/workout/plan/${encodeURIComponent(id)}`,
     body,
