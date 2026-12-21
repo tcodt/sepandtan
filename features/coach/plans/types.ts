@@ -28,6 +28,8 @@ export type CoachTemplatePlan = {
   durationWeeks: number | null;
   avgRating: number | null;
   countRating: number | null;
+  /** Linked diet template when kind === workout */
+  dietPlanId: string | null;
   createdAt: string | null;
   updatedAt: string | null;
 };
@@ -55,6 +57,8 @@ export type CreateWorkoutPlanInput = {
   experienceLevel?: ExperienceLevel;
   gender?: PlanGender;
   trainingLocation?: TrainingLocation;
+  /** Attach existing diet plan (swagger dietPlanId) */
+  dietPlanId?: string | null;
 };
 
 export type CreateDietPlanInput = {

@@ -82,11 +82,18 @@ export type CatalogExercise = {
   slug: string | null;
   level: string | null;
   coverImg: string | null;
+  gif: string | null;
+  video: string | null;
+  categoryId: string | null;
 };
 
 export type CatalogFood = {
   id: string;
   name: string;
+  caloriesPer100g: number | null;
+  proteinPer100g: number | null;
+  carbsPer100g: number | null;
+  fatPer100g: number | null;
 };
 
 export type CreatePhaseInput = {

@@ -2,7 +2,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
@@ -26,7 +26,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -48,6 +47,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
+import { VideoUploadField } from "@/components/shared/video-upload-field";
 import {
   useAdminExercises,
   useCreateExercise,
@@ -105,14 +106,7 @@ function arrayToLines(arr: string[]): string {
   return (arr ?? []).join("\n");
 }
 
-const optionalUrl = z
-  .string()
-  .trim()
-  .optional()
-  .refine(
-    (v) => !v || /^https?:\/\/.+/.test(v),
-    "آدرس باید با http:// یا https:// شروع شود",
-  );
+const optionalUrl = z.string().trim().optional().or(z.literal(""));
 
 const formSchema = z.object({
   title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
@@ -318,6 +312,26 @@ export default function AdminExercisePage() {
     () =>
       col.columns([
         col.display({
+          id: "thumb",
+          header: () => <span className="sr-only">رسانه</span>,
+          cell: ({ row }) => {
+            const e = row.original;
+            const src = e.gif || e.coverImg;
+            return (
+              <div className="size-11 overflow-hidden rounded-lg bg-muted">
+                {src ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={src} alt="" className="size-full object-cover" />
+                ) : (
+                  <div className="flex size-full items-center justify-center">
+                    <Activity className="size-4 text-muted-foreground/40" />
+                  </div>
+                )}
+              </div>
+            );
+          },
+        }),
+        col.display({
           id: "exercise",
           header: ({ column }) => (
             <DataTableColumnHeader column={column} title="حرکت" />
@@ -352,11 +366,11 @@ export default function AdminExercisePage() {
             const e = row.original;
             return (
               <span className="text-[11px] tabular-nums text-muted-foreground">
-                {e.durationMin != null ? `${fa(e.durationMin)} دقیقه` : "—"}
+                {e.durationMin != null ? `${fa(e.durationMin)} دقیقه` : "-"}
                 {" · "}
                 {e.caloriesMin != null || e.caloriesMax != null
                   ? `${e.caloriesMin ?? "?"}–${e.caloriesMax ?? "?"} kcal`
-                  : "—"}
+                  : "-"}
               </span>
             );
           },
@@ -549,16 +563,37 @@ export default function AdminExercisePage() {
       >
         <DialogContent
           dir="rtl"
-          className="max-h-[90vh] max-w-lg overflow-y-auto sm:max-w-xl"
+          className={cn(
+            "flex max-h-[min(92vh,900px)] w-[calc(100vw-1.5rem)] max-w-lg flex-col gap-0 overflow-hidden p-0",
+            "sm:w-full sm:max-w-xl",
+          )}
         >
-          <DialogHeader className="p-3">
+          <DialogHeader className="shrink-0 space-y-1 border-b border-border/60 px-4 py-3 text-right sm:px-5">
             <DialogTitle>{editing ? "ویرایش حرکت" : "حرکت جدید"}</DialogTitle>
             <DialogDescription>
-              مشخصات، سطح و عضلات درگیر را تنظیم کنید.
+              عنوان، سطح، رسانه و عضلات درگیر را تنظیم کنید.
             </DialogDescription>
           </DialogHeader>
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <form
+            onSubmit={onSubmit}
+            className={cn(
+              "min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto bg-background px-4 py-4 sm:px-5",
+              // Scrollbar (WebKit)
+              "[&::-webkit-scrollbar]:w-2",
+              "[&::-webkit-scrollbar-track]:bg-transparent",
+              "[&::-webkit-scrollbar-thumb]:rounded-full",
+              "[&::-webkit-scrollbar-thumb]:border-2",
+              "[&::-webkit-scrollbar-thumb]:border-solid",
+              "[&::-webkit-scrollbar-thumb]:border-transparent",
+              "[&::-webkit-scrollbar-thumb]:bg-clip-content",
+              "[&::-webkit-scrollbar-thumb]:bg-border",
+              "hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/50",
+              // Scrollbar (Firefox)
+              "scrollbar-thin",
+              "[scrollbar-color:hsl(var(--border))_transparent]",
+            )}
+          >
             <div className="space-y-1.5">
               <Label htmlFor={titleId}>عنوان</Label>
               <Input
@@ -578,7 +613,7 @@ export default function AdminExercisePage() {
               <Label htmlFor={slugId}>اسلاگ</Label>
               <Input
                 id={slugId}
-                className="h-10 font-mono text-xs"
+                className="h-10 min-w-0 max-w-full font-mono text-xs"
                 dir="ltr"
                 {...form.register("slug", {
                   onChange: () => setSlugTouched(true),
@@ -681,7 +716,7 @@ export default function AdminExercisePage() {
             {muscles.length > 0 ? (
               <div className="space-y-2">
                 <Label>عضلات درگیر</Label>
-                <div className="max-h-32 space-y-1.5 overflow-y-auto rounded-lg border border-border/70 p-2">
+                <div className="max-h-32 min-w-0 space-y-1.5 overflow-x-hidden overflow-y-auto rounded-lg border border-border/70 p-2">
                   {muscles.map(
                     (m: { id: string; name?: string; title?: string }) => (
                       <label
@@ -700,31 +735,46 @@ export default function AdminExercisePage() {
               </div>
             ) : null}
 
-            <div className="grid gap-2">
-              <div className="space-y-1.5">
-                <Label>Cover URL</Label>
-                <Input
-                  className="h-10 font-mono text-xs"
-                  dir="ltr"
-                  {...form.register("coverImg")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>GIF URL</Label>
-                <Input
-                  className="h-10 font-mono text-xs"
-                  dir="ltr"
-                  {...form.register("gif")}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>Video URL</Label>
-                <Input
-                  className="h-10 font-mono text-xs"
-                  dir="ltr"
-                  {...form.register("video")}
-                />
-              </div>
+            <div className="space-y-4">
+              <Controller
+                control={form.control}
+                name="coverImg"
+                render={({ field }) => (
+                  <ImageUploadField
+                    label="تصویر کاور"
+                    value={field.value || null}
+                    onChange={(url) => field.onChange(url ?? "")}
+                    useCase="THUMBNAIL"
+                    alt={form.getValues("title") || "کاور حرکت"}
+                  />
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="gif"
+                render={({ field }) => (
+                  <ImageUploadField
+                    label="گیف آموزشی"
+                    value={field.value || null}
+                    onChange={(url) => field.onChange(url ?? "")}
+                    useCase="THUMBNAIL"
+                    alt={form.getValues("title") || "گیف حرکت"}
+                  />
+                )}
+              />
+              <Controller
+                control={form.control}
+                name="video"
+                render={({ field }) => (
+                  <VideoUploadField
+                    label="ویدیو آموزشی"
+                    value={field.value || null}
+                    onChange={(url) => field.onChange(url ?? "")}
+                    useCase="ATTACHMENT"
+                    alt={form.getValues("title") || "ویدیو حرکت"}
+                  />
+                )}
+              />
             </div>
 
             <div className="flex items-center justify-between gap-2">
@@ -738,11 +788,11 @@ export default function AdminExercisePage() {
               />
             </div>
 
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <div className="sticky bottom-0 -mx-4 mt-2 flex flex-col-reverse gap-2 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:flex-row sm:justify-start sm:px-5">
               <Button
                 type="button"
                 variant="outline"
-                className="w-full sm:w-auto"
+                className="h-11 w-full rounded-xl sm:w-auto"
                 disabled={saving}
                 onClick={requestClose}
               >
@@ -750,7 +800,7 @@ export default function AdminExercisePage() {
               </Button>
               <Button
                 type="submit"
-                className="w-full sm:w-auto"
+                className="h-11 w-full rounded-xl sm:w-auto"
                 disabled={saving}
               >
                 {saving ? (
@@ -758,7 +808,7 @@ export default function AdminExercisePage() {
                 ) : null}
                 {editing ? "ذخیره" : "ایجاد"}
               </Button>
-            </DialogFooter>
+            </div>
           </form>
         </DialogContent>
       </Dialog>

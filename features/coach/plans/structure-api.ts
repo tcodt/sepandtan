@@ -128,26 +128,51 @@ function deepId(raw: unknown): string | null {
 /* ----------------------------- mappers ----------------------------- */
 
 export function mapWorkoutExercise(raw: unknown): WorkoutDayExercise | null {
-  if (!raw || typeof raw !== "object") return null;
-  const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
-  const exerciseId = asString(r.exerciseId);
-  if (!id || !exerciseId) return null;
+  const r = unwrapEntity(raw);
+  if (!r) return null;
+  const id = asString(r.id) ?? asString(r._id);
   const exercise =
     r.exercise && typeof r.exercise === "object"
       ? (r.exercise as Record<string, unknown>)
       : null;
+  const exerciseId =
+    asString(r.exerciseId) ??
+    asString(r.exercise_id) ??
+    (exercise ? asString(exercise.id) : null);
+  // Some gateways return only exerciseId on create without nested exercise
+  if (!id) return null;
+  if (!exerciseId) {
+    // still accept if we only got id (item id)
+    return {
+      id,
+      dayId: asString(r.dayId) ?? asString(r.day_id),
+      exerciseId: asString(r.exerciseId) ?? id,
+      order: num(r.order) ?? 0,
+      sets: num(r.sets),
+      reps: asString(r.reps) ?? (r.reps != null ? String(r.reps) : null),
+      durationSec: num(r.durationSec) ?? num(r.duration_sec),
+      restSec: num(r.restSec) ?? num(r.rest_sec),
+      notes: asString(r.notes),
+      exerciseTitle:
+        (exercise ? asString(exercise.title) : null) ??
+        asString(r.exerciseTitle) ??
+        asString(r.title),
+    };
+  }
   return {
     id,
-    dayId: asString(r.dayId),
+    dayId: asString(r.dayId) ?? asString(r.day_id),
     exerciseId,
     order: num(r.order) ?? 0,
     sets: num(r.sets),
-    reps: asString(r.reps),
-    durationSec: num(r.durationSec),
-    restSec: num(r.restSec),
+    reps: asString(r.reps) ?? (r.reps != null ? String(r.reps) : null),
+    durationSec: num(r.durationSec) ?? num(r.duration_sec),
+    restSec: num(r.restSec) ?? num(r.rest_sec),
     notes: asString(r.notes),
-    exerciseTitle: exercise ? asString(exercise.title) : null,
+    exerciseTitle:
+      (exercise ? asString(exercise.title) : null) ??
+      asString(r.exerciseTitle) ??
+      asString(r.title),
   };
 }
 
@@ -323,6 +348,84 @@ export function extractDietPhases(rawPlan: unknown): DietPhase[] {
     .sort((a, b) => a.startWeek - b.startWeek || a.order - b.order);
 }
 
+/** GET /workout/phase/{phaseId} — often includes days when plan summary does not */
+export async function fetchWorkoutPhaseById(
+  phaseId: string,
+): Promise<WorkoutPhase | null> {
+  const { data } = await apiClient.get(
+    `/workout/phase/${encodeURIComponent(phaseId)}`,
+  );
+  return mapWorkoutPhase(data);
+}
+
+/** GET /diet/phase/{phaseId} */
+export async function fetchDietPhaseById(
+  phaseId: string,
+): Promise<DietPhase | null> {
+  const { data } = await apiClient.get(
+    `/diet/phase/${encodeURIComponent(phaseId)}`,
+  );
+  return mapDietPhase(data);
+}
+
+/**
+ * Load full structure: plan phases + hydrate empty days from phase detail endpoints.
+ * Swagger: WorkoutPlanEntity.phases may omit nested days; phase GET fills them.
+ */
+export async function loadWorkoutPhasesWithDays(
+  rawPlan: unknown,
+): Promise<WorkoutPhase[]> {
+  const phases = extractWorkoutPhases(rawPlan);
+  if (phases.length === 0) return [];
+  const needs = phases.some((p) => p.days.length === 0);
+  if (!needs) return phases;
+  return Promise.all(
+    phases.map(async (ph) => {
+      if (ph.days.length > 0) return ph;
+      try {
+        const full = await fetchWorkoutPhaseById(ph.id);
+        if (full) {
+          return {
+            ...ph,
+            ...full,
+            days: full.days.length ? full.days : ph.days,
+          };
+        }
+      } catch {
+        /* keep summary phase */
+      }
+      return ph;
+    }),
+  );
+}
+
+export async function loadDietPhasesWithDays(
+  rawPlan: unknown,
+): Promise<DietPhase[]> {
+  const phases = extractDietPhases(rawPlan);
+  if (phases.length === 0) return [];
+  const needs = phases.some((p) => p.days.length === 0);
+  if (!needs) return phases;
+  return Promise.all(
+    phases.map(async (ph) => {
+      if (ph.days.length > 0) return ph;
+      try {
+        const full = await fetchDietPhaseById(ph.id);
+        if (full) {
+          return {
+            ...ph,
+            ...full,
+            days: full.days.length ? full.days : ph.days,
+          };
+        }
+      } catch {
+        /* keep */
+      }
+      return ph;
+    }),
+  );
+}
+
 /* ----------------------------- workout structure ----------------------------- */
 
 export async function createWorkoutPhase(
@@ -374,8 +477,17 @@ export async function updateWorkoutPhase(
     body,
   );
   const mapped = mapWorkoutPhase(data);
-  if (!mapped) throw new Error("پاسخ ویرایش فاز نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data) ?? phaseId;
+  return {
+    id,
+    planId: null,
+    title: input.title?.trim() || "فاز",
+    startWeek: input.startWeek ?? 1,
+    endWeek: input.endWeek ?? input.startWeek ?? 1,
+    order: input.order ?? 1,
+    days: [],
+  };
 }
 
 export async function deleteWorkoutPhase(phaseId: string): Promise<void> {
@@ -386,9 +498,10 @@ export async function createWorkoutDay(
   planId: string,
   input: CreateWorkoutDayInput,
 ): Promise<WorkoutDay> {
+  const weekday = Math.max(0, Math.min(6, Math.floor(Number(input.weekday))));
   const body = cleanBody({
     workoutPhaseId: input.workoutPhaseId,
-    weekday: input.weekday,
+    weekday,
     title: input.title?.trim(),
     isRestDay: input.isRestDay ?? false,
     notes: input.notes?.trim(),
@@ -418,7 +531,10 @@ export async function updateWorkoutDay(
 ): Promise<WorkoutDay> {
   const body = cleanBody({
     workoutPhaseId: input.workoutPhaseId,
-    weekday: input.weekday,
+    weekday:
+      input.weekday != null
+        ? Math.max(0, Math.min(6, Math.floor(Number(input.weekday))))
+        : undefined,
     title: input.title?.trim(),
     isRestDay: input.isRestDay,
     notes: input.notes?.trim(),
@@ -428,8 +544,18 @@ export async function updateWorkoutDay(
     body,
   );
   const mapped = mapWorkoutDay(data);
-  if (!mapped) throw new Error("پاسخ ویرایش روز نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  // Backend may return empty/wrapped body after successful PUT
+  return {
+    id: dayId,
+    phaseId: input.workoutPhaseId ?? null,
+    type: "TEMPLATE",
+    weekday: input.weekday ?? null,
+    title: input.title?.trim() || null,
+    isRestDay: input.isRestDay ?? false,
+    notes: input.notes?.trim() || null,
+    exercises: [],
+  };
 }
 
 export async function deleteWorkoutDay(dayId: string): Promise<void> {
@@ -454,8 +580,20 @@ export async function addWorkoutExercise(
     body,
   );
   const mapped = mapWorkoutExercise(data);
-  if (!mapped) throw new Error("پاسخ افزودن حرکت نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    dayId,
+    exerciseId: input.exerciseId,
+    order: input.order,
+    sets: input.sets ?? null,
+    reps: input.reps ?? null,
+    durationSec: input.durationSec ?? null,
+    restSec: input.restSec ?? null,
+    notes: input.notes ?? null,
+    exerciseTitle: null,
+  };
 }
 
 export async function updateWorkoutExercise(
@@ -468,8 +606,19 @@ export async function updateWorkoutExercise(
     body,
   );
   const mapped = mapWorkoutExercise(data);
-  if (!mapped) throw new Error("پاسخ ویرایش حرکت نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  return {
+    id: itemId,
+    dayId: null,
+    exerciseId: input.exerciseId ?? "",
+    order: input.order ?? 0,
+    sets: input.sets ?? null,
+    reps: input.reps ?? null,
+    durationSec: input.durationSec ?? null,
+    restSec: input.restSec ?? null,
+    notes: input.notes ?? null,
+    exerciseTitle: null,
+  };
 }
 
 export async function deleteWorkoutExercise(itemId: string): Promise<void> {
@@ -507,8 +656,20 @@ export async function createDietPhase(
     body,
   );
   const mapped = mapDietPhase(data);
-  if (!mapped) throw new Error("پاسخ ساخت فاز غذایی نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    title: input.title.trim(),
+    startWeek,
+    endWeek,
+    order: input.order ?? startWeek,
+    targetCalories: input.targetCalories ?? null,
+    targetProteinG: input.targetProteinG ?? null,
+    targetCarbsG: input.targetCarbsG ?? null,
+    targetFatG: input.targetFatG ?? null,
+    days: [],
+  };
 }
 
 export async function updateDietPhase(
@@ -526,8 +687,19 @@ export async function updateDietPhase(
     body,
   );
   const mapped = mapDietPhase(data);
-  if (!mapped) throw new Error("پاسخ ویرایش فاز غذایی نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  return {
+    id: phaseId,
+    title: input.title?.trim() || "فاز",
+    startWeek: input.startWeek ?? 1,
+    endWeek: input.endWeek ?? 1,
+    order: input.order ?? 1,
+    targetCalories: null,
+    targetProteinG: null,
+    targetCarbsG: null,
+    targetFatG: null,
+    days: [],
+  };
 }
 
 export async function deleteDietPhase(phaseId: string): Promise<void> {
@@ -549,8 +721,16 @@ export async function createDietDay(
     body,
   );
   const mapped = mapDietDay(data);
-  if (!mapped) throw new Error("پاسخ ساخت روز غذایی نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    phaseId: input.dietPhaseId,
+    weekday: input.weekday,
+    title: input.title?.trim() || null,
+    notes: input.notes?.trim() || null,
+    meals: [],
+  };
 }
 
 export async function updateDietDay(
@@ -568,8 +748,15 @@ export async function updateDietDay(
     body,
   );
   const mapped = mapDietDay(data);
-  if (!mapped) throw new Error("پاسخ ویرایش روز غذایی نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  return {
+    id: dayId,
+    phaseId: input.dietPhaseId ?? null,
+    weekday: input.weekday ?? null,
+    title: input.title?.trim() || null,
+    notes: input.notes?.trim() || null,
+    meals: [],
+  };
 }
 
 export async function deleteDietDay(dayId: string): Promise<void> {
@@ -591,8 +778,16 @@ export async function addDietMeal(
     body,
   );
   const mapped = mapDietMeal(data);
-  if (!mapped) throw new Error("پاسخ افزودن وعده نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    type: input.type,
+    priority: input.priority ?? "PRIMARY",
+    order: input.order,
+    notes: input.notes ?? null,
+    items: [],
+  };
 }
 
 export async function deleteDietMeal(mealId: string): Promise<void> {
@@ -613,8 +808,15 @@ export async function addDietMealItem(
     body,
   );
   const mapped = mapDietMealItem(data);
-  if (!mapped) throw new Error("پاسخ افزودن آیتم وعده نامعتبر است");
-  return mapped;
+  if (mapped) return mapped;
+  const id = deepId(data);
+  return {
+    id: id ?? `tmp_${Date.now()}`,
+    foodId: input.foodId,
+    quantityGrams: input.quantityGrams,
+    notes: input.notes ?? null,
+    foodName: null,
+  };
 }
 
 export async function deleteDietMealItem(itemId: string): Promise<void> {
@@ -623,56 +825,165 @@ export async function deleteDietMealItem(itemId: string): Promise<void> {
 
 /* ----------------------------- catalog ----------------------------- */
 
-export async function searchCatalogExercises(
-  title?: string,
-): Promise<CatalogExercise[]> {
-  const { data } = await apiClient.get("/catalog/exercise/selector", {
-    params: title?.trim() ? { title: title.trim() } : undefined,
+function extractArrayPayload(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+  if (data == null || typeof data !== "object") return [];
+  const r = data as Record<string, unknown>;
+  // PaginatedExerciseEntity uses `exercise`; food may use `food`
+  for (const key of [
+    "exercise",
+    "exercises",
+    "food",
+    "foods",
+    "data",
+    "items",
+    "results",
+    "rows",
+    "list",
+  ]) {
+    if (Array.isArray(r[key])) return r[key] as unknown[];
+  }
+  return [];
+}
+
+function mapCatalogExercise(raw: unknown): CatalogExercise | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const id = asString(r.id);
+  const title = asString(r.title);
+  if (!id || !title) return null;
+  return {
+    id,
+    title,
+    slug: asString(r.slug),
+    level: asString(r.level),
+    coverImg: asString(r.coverImg) ?? asString(r.cover_img),
+    gif: asString(r.gif),
+    video: asString(r.video),
+    categoryId: asString(r.categoryId) ?? asString(r.category_id),
+  };
+}
+
+function mapCatalogFood(raw: unknown): CatalogFood | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  const id = asString(r.id);
+  const name = asString(r.name) ?? asString(r.title);
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    caloriesPer100g: num(r.caloriesPer100g),
+    proteinPer100g: num(r.proteinPer100g),
+    carbsPer100g: num(r.carbsPer100g),
+    fatPer100g: num(r.fatPer100g),
+  };
+}
+
+/**
+ * GET /catalog/exercise — full list for browse (cover/gif/level)
+ * Real catalog only; isActive=true when supported.
+ */
+export async function listCatalogExercises(params?: {
+  title?: string;
+  page?: number;
+  limit?: number;
+}): Promise<CatalogExercise[]> {
+  const { data } = await apiClient.get("/catalog/exercise", {
+    params: {
+      title: params?.title?.trim() || undefined,
+      page: params?.page ?? 1,
+      limit: params?.limit ?? 40,
+      isActive: true,
+      order: "desc",
+    },
   });
-  const list = Array.isArray(data)
-    ? data
-    : Array.isArray((data as { data?: unknown })?.data)
-      ? (data as { data: unknown[] }).data
-      : [];
-  return list
-    .map((x) => {
-      if (!x || typeof x !== "object") return null;
-      const r = x as Record<string, unknown>;
-      const id = asString(r.id);
-      const t = asString(r.title);
-      if (!id || !t) return null;
-      return {
-        id,
-        title: t,
-        slug: asString(r.slug),
-        level: asString(r.level),
-        coverImg: asString(r.coverImg),
-      } satisfies CatalogExercise;
-    })
+  return extractArrayPayload(data)
+    .map(mapCatalogExercise)
     .filter((x): x is CatalogExercise => x !== null);
 }
 
+/**
+ * Search exercises with media fields.
+ * Prefer GET /catalog/exercise (full entity: cover/gif/video).
+ * Fallback: /catalog/exercise/selector.
+ */
+export async function searchCatalogExercises(
+  title?: string,
+): Promise<CatalogExercise[]> {
+  const q = title?.trim();
+  try {
+    const full = await listCatalogExercises({
+      title: q || undefined,
+      limit: 48,
+    });
+    if (full.length > 0) return full;
+  } catch {
+    /* fallback selector */
+  }
+  const { data } = await apiClient.get("/catalog/exercise/selector", {
+    params: q ? { title: q } : undefined,
+  });
+  return extractArrayPayload(data)
+    .map(mapCatalogExercise)
+    .filter((x): x is CatalogExercise => x !== null);
+}
+
+/** GET /catalog/food/selector */
 export async function searchCatalogFoods(
   name?: string,
 ): Promise<CatalogFood[]> {
   const { data } = await apiClient.get("/catalog/food/selector", {
     params: name?.trim() ? { name: name.trim() } : undefined,
   });
-  const list = Array.isArray(data)
-    ? data
-    : Array.isArray((data as { data?: unknown })?.data)
-      ? (data as { data: unknown[] }).data
-      : [];
-  return list
-    .map((x) => {
-      if (!x || typeof x !== "object") return null;
-      const r = x as Record<string, unknown>;
-      const id = asString(r.id);
-      const n = asString(r.name) ?? asString(r.title);
-      if (!id || !n) return null;
-      return { id, name: n } satisfies CatalogFood;
-    })
+  return extractArrayPayload(data)
+    .map(mapCatalogFood)
     .filter((x): x is CatalogFood => x !== null);
+}
+
+/** GET /catalog/food — browse */
+export async function listCatalogFoods(params?: {
+  name?: string;
+  page?: number;
+  limit?: number;
+}): Promise<CatalogFood[]> {
+  const { data } = await apiClient.get("/catalog/food", {
+    params: {
+      name: params?.name?.trim() || undefined,
+      page: params?.page ?? 1,
+      limit: params?.limit ?? 40,
+      order: "desc",
+    },
+  });
+  return extractArrayPayload(data)
+    .map(mapCatalogFood)
+    .filter((x): x is CatalogFood => x !== null);
+}
+
+/**
+ * GET /categories/selector — real categories (may link via exercise.categoryId)
+ */
+export async function listCategorySelector(): Promise<
+  { id: string; name: string; slug: string }[]
+> {
+  try {
+    const { data } = await apiClient.get("/categories/selector");
+    return extractArrayPayload(data)
+      .map((x) => {
+        if (!x || typeof x !== "object") return null;
+        const r = x as Record<string, unknown>;
+        const id = asString(r.id);
+        const name = asString(r.name);
+        const slug = asString(r.slug) ?? "";
+        if (!id || !name) return null;
+        return { id, name, slug };
+      })
+      .filter(
+        (x): x is { id: string; name: string; slug: string } => x !== null,
+      );
+  } catch {
+    return [];
+  }
 }
 
 /** Invalidate helper key namespace */
