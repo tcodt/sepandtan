@@ -1,330 +1,91 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
-import { IsString, IsOptional, IsIn, IsUUID, ValidateIf, IsNotEmpty, IsArray, ValidateNested, ArrayMinSize, IsNumber, IsEnum } from 'class-validator';
+
+import { Transform, Type } from 'class-transformer';
+import {
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, IsUUID, Matches, MaxLength, ValidateNested,
+} from 'class-validator';
 import { OrderStatus, PaymentMethod, PaymentStatus, StatusDiscount } from '../../../generated/prisma/enums.js';
 import { QueryDefaultDto } from '../../../common/dtos/query.defualt.dto.js';
 
+const emptyToNull = Transform(({ value }) => (value === '' ? null : value));
+
+/** هزینه/زمان ارسال دیگر از کلاینت پذیرفته نمی‌شود؛ فقط شناسه‌ی روش ارسال. بقیه سروری حساب می‌شود */
 export class CheckoutItemDto {
-  @ApiProperty({
-    description: 'آیدی فروشگاه',
-    example: '123e4567-e89b-12d3-a456-426614174000',
-  })
-  @IsString()
-  @IsNotEmpty()
-  storeId!: string;
-
-  @ApiProperty({
-    description: 'آیدی روش ارسال (storeShippingMethods)',
-    example: '123e4567-e89b-12d3-a456-426614174000',
-  })
-  @IsUUID()
-  @IsNotEmpty()
-  shippingId!: string;
-
-  @ApiProperty({ description: 'نام روش ارسال', })
-  @IsOptional()
-  @IsString()
-  shippingName!: string;
-
-  @ApiProperty({ description: 'هزینه روش ارسال', })
-  @IsOptional()
-  @IsString()
-  shippingCost!: string;
-
-  @ApiProperty({ description: 'زمان ارسال (تعداد روز)' })
-  @IsOptional()
-  @IsNumber()
-  shippingTime!: number;
-
-  @ApiProperty({ description: 'توضیحات سفارش', })
-  @IsOptional()
-  @IsString()
-  note?: string;
+  @ApiProperty() @IsString() storeId!: string;
+  @ApiProperty({ description: 'شناسه StoreShippingMethod' }) @IsUUID() shippingId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
 }
 
 export class CreateCheckoutDto {
-  @ApiPropertyOptional({
-    description: 'آیدی آدرس ذخیره‌شده کاربر (در صورت انتخاب آدرس قبلی)',
-    example: '123e4567-e89b-12d3-a456-426614174000',
-  })
-  @IsOptional()
+  @ApiProperty({ description: 'شناسه آدرس ذخیره‌شده کاربر' })
   @IsUUID()
-  addressId?: string;
+  addressId!: string;
 
-  @ApiProperty({
-    description: 'لیست سفارشات',
-    type: [CheckoutItemDto],
-    example: [
-      {
-        storeId: '123e4567-e89b-12d3-a456-426614174000',
-        shippingId: '123e4567-e89b-12d3-a456-426614174001',
-      },
-      {
-        storeId: '123e4567-e89b-12d3-a456-426614174002',
-        shippingId: '123e4567-e89b-12d3-a456-426614174003',
-      },
-    ],
-    required: true,
-  })
+  @ApiProperty({ type: [CheckoutItemDto] })
   @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(10)
   @ValidateNested({ each: true })
   @Type(() => CheckoutItemDto)
-  @ArrayMinSize(1)
   orders!: CheckoutItemDto[];
 
-  @ApiPropertyOptional({
-    description: 'کد تخفیف (اختیاری)',
-    nullable: true
-  })
-  @IsOptional()
-  @IsString()
-  discountId?: string | null;
+  @ApiPropertyOptional({ nullable: true }) @IsOptional() @emptyToNull @IsString() discountId?: string | null;
+  @ApiPropertyOptional({ description: 'کد تخفیف (متن)' }) @IsOptional() @emptyToNull @IsString() @MaxLength(50) discountCode?: string | null;
 
-  @ApiProperty({
-    description: 'روش پرداخت',
-    enum: ['card', 'wallet', 'cod', 'zarinpal'],
-    example: 'zarinpal',
-    required: true,
-  })
-  @IsIn(['card', 'wallet', 'cod', 'zarinpal'])
-  paymentMethod!: string;
-}
-
-export class CreatePaymentDto {
-  @ApiProperty({ description: 'روش پرداخت', enum: ['card', 'wallet', 'zarinpal'] })
-  @IsString()
-  method!: string;
-
-  @ApiPropertyOptional({ description: 'شماره ارجاع درگاه' })
-  @IsOptional()
-  @IsString()
-  gatewayRef?: string;
+  @ApiProperty({ enum: ['CARD', 'wallet', 'COD', 'zarinpal'] })
+  @IsIn(['CARD', 'wallet', 'COD', 'zarinpal'])
+  paymentMethod!: PaymentMethod;
 }
 
 export class SearchCheckouts extends QueryDefaultDto {
-  @IsOptional()
-  @IsIn([...Object.values(PaymentStatus), 'All'])
-  @ApiProperty({
-    enum: [...Object.values(PaymentStatus), 'All'],
-    required: false,
-    description: 'وضعیت پرداخت سفارش',
-  })
-  paymentStatus?: PaymentStatus | "All";
-
-  @IsOptional()
-  @IsIn([...Object.values(OrderStatus), 'All'])
-  @ApiProperty({
-    enum: [...Object.values(OrderStatus), 'All'],
-    required: false,
-    description: 'وضعیت سفارش',
-  })
-  status?: OrderStatus | "All";
-
-  @IsOptional()
-  @IsIn([...Object.values(StatusDiscount), 'All'])
-  @ApiProperty({
-    enum: [...Object.values(StatusDiscount), 'All'],
-    required: false,
-    description: 'وضعیت تخفیف اعمال‌شده روی سفارش',
-  })
-  discountStatus?: StatusDiscount | "All";
-
-  @IsOptional()
-  @IsIn([...Object.values(PaymentMethod), 'All'])
-  @ApiProperty({
-    enum: [...Object.values(PaymentMethod), 'All'],
-    required: false,
-    description: 'روش پرداخت استفاده‌شده برای سفارش',
-  })
-  paymentMethod?: PaymentMethod | "All";
-
-  @ApiPropertyOptional({
-    description: 'آیدی تخفیف اعمال‌شده روی سفارش',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  discountId?: string;
-
-  @ApiPropertyOptional({
-    description: 'شماره سفارش (Checkout) برای جستجو',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  checkoutNumber?: string;
-
-  @ApiPropertyOptional({
-    description: 'شماره پیگیری پرداخت (Payment Reference)',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  paymentRef?: string;
-
-  @ApiPropertyOptional({
-    description: 'آیدی کاربر صاحب سفارش',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  userId?: string;
+  @ApiPropertyOptional({ enum: [...Object.values(PaymentStatus), 'All'] }) @IsOptional() @IsString() paymentStatus?: PaymentStatus | 'All';
+  @ApiPropertyOptional({ enum: [...Object.values(OrderStatus), 'All'] }) @IsOptional() @IsString() status?: OrderStatus | 'All';
+  @ApiPropertyOptional({ enum: [...Object.values(StatusDiscount), 'All'] }) @IsOptional() @IsString() discountStatus?: StatusDiscount | 'All';
+  @ApiPropertyOptional({ enum: [...Object.values(PaymentMethod), 'All'] }) @IsOptional() @IsString() paymentMethod?: PaymentMethod | 'All';
+  @IsOptional() @IsString() discountId?: string;
+  @IsOptional() @IsString() checkoutNumber?: string;
+  @IsOptional() @IsString() paymentRef?: string;
+  @IsOptional() @IsString() userId?: string;
+  @IsOptional() @IsString() id?: string;
 }
 
 export class SearchOrders extends QueryDefaultDto {
-  @ApiPropertyOptional({
-    description: 'وضعیت پرداخت سفارش',
-    default: 'new',
-    enum: [PaymentStatus, 'All'],
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  paymentStatus?: PaymentStatus | 'All';
-
-  @ApiPropertyOptional({
-    description: 'شماره سفارش برای جستجو',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  orderNumber?: string;
-
-  @ApiPropertyOptional({
-    description: 'کد رهگیری مرسوله پستی',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  trackingCode?: string;
-
-  @ApiPropertyOptional({
-    description: 'آیدی روش ارسال فروشگاه',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  storeShippingMethodId?: string;
-
-  @ApiPropertyOptional({
-    description: 'آیدی کاربر صاحب سفارش',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  userId?: string;
-
-  @ApiPropertyOptional({
-    description: 'آیدی فروشگاه مربوط به سفارش',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  storeId?: string;
+  @ApiPropertyOptional({ enum: [...Object.values(OrderStatus), 'All'] }) @IsOptional() @IsString() status?: OrderStatus | 'All';
+  @IsOptional() @IsString() orderNumber?: string;
+  @IsOptional() @IsString() trackingCode?: string;
+  @IsOptional() @IsString() storeName?: string;
+  @IsOptional() @IsString() discountCodeId?: string;
+  @IsOptional() @IsString() userId?: string;
+  @IsOptional() @IsString() storeId?: string;
+  @IsOptional() @IsString() checkoutId?: string;
+  @IsOptional() @IsString() orderId?: string;
 }
 
-// ============ DTO ============
+/** ویرایش آدرس تحویل. وضعیت و پرداخت دیگر از اینجا قابل تغییر نیست */
 export class UpdateCheckoutDto {
-  @ApiPropertyOptional({
-    description: 'نام گیرنده سفارش',
-    example: 'رضاخانی',
-    minLength: 3,
-    maxLength: 100,
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingName?: string;
-
-  @ApiPropertyOptional({
-    description: 'شماره تماس گیرنده (۱۱ رقم با ۰۹ شروع)',
-    example: '09390199977',
-    pattern: '^09\\d{9}$',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingPhone?: string;
-
-  @ApiPropertyOptional({
-    description: 'استان مقصد',
-    example: 'seed-province-tehran',
-    minLength: 2,
-    maxLength: 100,
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingProvince?: string;
-
-  @ApiPropertyOptional({
-    description: 'شهر مقصد',
-    example: 'seed-city-tehran',
-    minLength: 2,
-    maxLength: 100,
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingCity?: string;
-
-  @ApiPropertyOptional({
-    description: 'آدرس کامل تحویل',
-    example: 'فرحزاد- میدان فرحزاد-خ گلستان-بن بست لاله یکم-پ ۱۳-طبقه۲',
-    minLength: 10,
-    maxLength: 500,
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingAddress?: string;
-
-  @ApiPropertyOptional({
-    description: 'کد پستی ۱۰ رقمی',
-    example: '1981735345',
-    pattern: '^\\d{10}$',
-    required: false,
-  })
-  @IsOptional()
-  @IsString()
-  shippingPostal?: string;
-
-  @ApiPropertyOptional({
-    description: 'وضعیت سفارش',
-    enum: OrderStatus,
-    example: OrderStatus.PENDING,
-    required: false,
-  })
-  @IsOptional()
-  @IsEnum(OrderStatus, { message: 'وضعیت سفارش معتبر نیست' })
-  status?: OrderStatus;
-
-  @ApiPropertyOptional({
-    description: 'وضعیت پرداخت',
-    enum: PaymentStatus,
-    example: PaymentStatus.PENDING,
-    required: false,
-  })
-  @IsOptional()
-  @IsEnum(PaymentStatus, { message: 'وضعیت پرداخت معتبر نیست' })
-  paymentStatus?: PaymentStatus;
+  @IsOptional() @IsString() @MaxLength(100) shippingName?: string;
+  @IsOptional() @Matches(/^09\d{9}$/, { message: 'شماره تماس معتبر نیست' }) shippingPhone?: string;
+  @IsOptional() @IsString() @MaxLength(100) shippingProvince?: string;
+  @IsOptional() @IsString() @MaxLength(100) shippingCity?: string;
+  @IsOptional() @IsString() @MaxLength(500) shippingAddress?: string;
+  @IsOptional() @Matches(/^\d{10}$/, { message: 'کد پستی باید ۱۰ رقم باشد' }) shippingPostal?: string;
 }
 
-export class updateStoreOrderDto {
-  @ApiPropertyOptional({
-    description: 'وضعیت سفارش',
-    enum: OrderStatus,
-    example: OrderStatus.PENDING,
-    required: false,
-  })
-  @IsOptional()
-  @IsEnum(OrderStatus, { message: 'وضعیت سفارش معتبر نیست' })
-  status?: OrderStatus;
+export class UpdateOrderStatusDto {
+  @ApiProperty({ enum: ['PROCESSING', 'SHIPPED', 'DELIVERED'] })
+  @IsIn(['PROCESSING', 'SHIPPED', 'DELIVERED'])
+  status!: 'PROCESSING' | 'SHIPPED' | 'DELIVERED';
 
-  @ApiPropertyOptional({
-    description: 'آیدی فروشگاه مربوط به سفارش',
-    required: false,
-  })
-  @IsString()
-  storeId!: string;
+  @ApiPropertyOptional({ description: 'کد رهگیری مرسوله (هنگام shipped)' })
+  @IsOptional() @IsString() @MaxLength(100)
+  trackingCode?: string;
+}
+
+export class AdminMarkPaymentDto {
+  @ApiProperty({ enum: ['CARD', 'COD', 'ZARINPAL'] })
+  @IsIn(['CARD', 'COD', 'ZARINPAL'])
+  method!: 'CARD' | 'COD' | 'ZARINPAL';
+
+  @ApiPropertyOptional({ description: 'شماره پیگیری کارت‌به‌کارت' }) @IsOptional() @IsString() @MaxLength(100) paymentRef?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() @MaxLength(500) note?: string;
 }

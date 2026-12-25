@@ -1,16 +1,12 @@
-/**
- * OrdersModule - ماژول مدیریت سفارشات
- */
 import { Module } from '@nestjs/common';
 import { OrdersService } from './orders.service.js';
 import { OrdersController } from './orders.controller.js';
-import { AuthModule } from '../auth/auth.module.js';
-import { SettlementQueueModule } from '../queues/settlement/settlement-queue.module.js';
+import { ProductsModule } from '../products/products.module.js';
 
 @Module({
-  imports: [AuthModule, SettlementQueueModule],
+  imports: [ProductsModule],
   controllers: [OrdersController],
   providers: [OrdersService],
   exports: [OrdersService],
 })
-export class OrdersModule { }
+export class OrdersModule {}

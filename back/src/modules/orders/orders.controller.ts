@@ -1,105 +1,95 @@
-/**
- * OrdersController - کنترلر سفارشات
- */
-import { Controller, Get, Post, Put, Patch, Body, Param, Query, UseGuards, BadRequestException, Delete } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiBearerAuth, ApiOkResponse } from '@nestjs/swagger';
-import { CreateCheckoutDto, SearchCheckouts, SearchOrders, UpdateCheckoutDto, updateStoreOrderDto } from './dto/order.dto.js';
-
+import { Body, Controller, Get, Headers, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { OrdersService } from './orders.service.js';
+import {
+  AdminMarkPaymentDto, CreateCheckoutDto, SearchCheckouts, SearchOrders, UpdateCheckoutDto, UpdateOrderStatusDto,
+} from './dto/order.dto.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
-import { AccessTokenGuard } from '../auth/guard/access-token.guard.js';
-import { RolePerson } from '../../generated/prisma/enums.js';
-import { PaginatedResponse } from '../../common/dtos/pagination-response.dto.js';
-import { AdminCheckoutEntity, CheckoutDetailEntity, CheckoutEntity, OrderEntity } from './entities/order.entity.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
-import { Throttle } from '@nestjs/throttler';
+import { AccessTokenGuard } from '../auth/guard/access-token.guard.js';
+import type { AuthUser } from '../../common/types/auth-user.js';
 
 @ApiTags('Orders')
 @Controller('orders')
 @UseGuards(AccessTokenGuard)
 export class OrdersController {
-    constructor(private readonly ordersService: OrdersService) { }
+  constructor(private readonly orders: OrdersService) { }
 
-    @Post()
-    @Throttle({ default: { limit: 5, ttl: 60_000 } })
-    @ApiOperation({
-        summary: 'ثبت تسویه حساب (User)', description: `
-        * کد تخفیف اجباری نیست ارسالش
-        * آیدی آدرس پیشفرض رو ارسال کن
-        * آیدی روش ارسال و آیدی فروشنده باید درست و مرتب و هماهنگ شده ارسال کنی یعنی هر ابجکت مختص یه فروشنده و یه آیدی روش ارسال باشه
-        * روش پرداخت ممکنه بعدا بازم تغییر بکنه
-        `})
-    async create(@CurrentUser('id') userId: string, @Body() dto: CreateCheckoutDto) {
-        return this.ordersService.createCheckout(userId, dto);
-    }
+  @Post()
+  @ApiOperation({ summary: 'ثبت سفارش (هدر اختیاری Idempotency-Key)' })
+  create(@CurrentUser('id') userId: string, @Body() dto: CreateCheckoutDto, @Headers('idempotency-key') idemKey?: string) {
+    return this.orders.createCheckout(userId, dto, idemKey?.slice(0, 100));
+  }
 
-    @Get('/me')
-    @ApiOperation({ summary: 'لیست تسوبه حساب خودم (User)', description: 'کاربر یه نگاه کلی از وضعیت تسویه حساب هایی که انجام داده میبینه' })
-    @ApiOkResponse({ type: PaginatedResponse(CheckoutEntity, 'checkouts') })
-    async getMyChekout(@CurrentUser('id') userId: string, @Query() query: SearchCheckouts) {
-        return this.ordersService.getMyChekout(userId, query);
-    }
+  @Post('preview')
+  @ApiOperation({ summary: 'پیش‌نمایش قیمت نهایی با تخفیف و ارسال (چیزی ثبت نمی‌شود)' })
+  preview(@CurrentUser('id') userId: string, @Body() dto: CreateCheckoutDto) {
+    return this.orders.preview(userId, dto);
+  }
 
-    @Get('/admin')
-    @ApiOkResponse({ type: PaginatedResponse(AdminCheckoutEntity, 'checkouts') })
-    @Roles('SUPERADMIN', 'ADMIN')
-    @ApiOperation({ summary: 'لیست تسویه حساب های ادمین (Admin)', description: 'تمام تسویه حساب های پرداخت شده یا نشده' })
-    async getAdminChekout(@Query() query: SearchCheckouts) {
-        return this.ordersService.getAdminChekout(query);
-    }
+  @Get('me')
+  @ApiOperation({ summary: 'سفارش‌های من' })
+  my(@CurrentUser('id') userId: string, @Query() q: SearchCheckouts) {
+    return this.orders.getMyCheckouts(userId, q);
+  }
 
-    @Get('/admin/order')
-    @ApiOkResponse({ type: PaginatedResponse(OrderEntity, 'orders') })
-    @Roles('SUPERADMIN', 'ADMIN')
-    @ApiOperation({ summary: 'لیست سفارش های داخل تسویه حساب (Admin)', description: 'تمام سفارش هایی که برای فروشنده ها ثبت شده رو ادمین هم میتونه ببینه' })
-    async getAllAdminOrder(@Query() query: SearchOrders) {
-        return this.ordersService.getAdminOrder(query);
-    }
+  // ── مسیرهای ثابت قبل از :id ──
+  @Get('admin')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiOperation({ summary: 'لیست checkoutها (ادمین)' })
+  adminCheckouts(@Query() q: SearchCheckouts) {
+    return this.orders.getAdminCheckouts(q);
+  }
 
-    @Get('/store/:storeId')
-    @ApiOkResponse({ type: PaginatedResponse(OrderEntity, 'orders') })
-    @Roles('SUPERADMIN', 'ADMIN', 'STORE')
-    @ApiOperation({ summary: 'لیست سفارشات متناسب به هر فروشنده (Admin & Store)', description: 'باید حواست باشه که آیدی هر فروشنده رو پیشفرض بفرستی تا فقط سفارش های مربوط به خودش رو بهش نمایش بدم' })
-    async getStoresOrder(@Param('id') storeId: string, @Query() query: SearchOrders) {
-        return this.ordersService.getStoresOrder(storeId, query);
-    }
+  @Get('admin/order')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiOperation({ summary: 'لیست سفارش‌های فروشگاه‌ها (ادمین)' })
+  adminOrders(@Query() q: SearchOrders) {
+    return this.orders.getAdminOrders(q);
+  }
 
-    @Get('/id/:id')
-    @ApiOkResponse({ type: CheckoutDetailEntity })
-    @ApiOperation({
-        summary: 'نمایش تسویه حساب سفارش کاربر و ادمین (User)', description: `
-        * کاربر یه اطلاعات کمتری نسبت به ادمین میتونه ببینه یا این که باید بهش نمایش بدی
-        * ادمین میتونه اطلاعات مالیاتی صود و ضرر یا کمیسیون هارو ببینه در رابطه با هر فروشنده 
-        * کاربر مجازه که بیاد بزنه و جزئیات هر تسویه حسابش رو ببینه
-        * این یعنی نباید به فروشنده نمایشش بدی و مجاز به دیدن این بخش یا تسویه حساب ها نیست فقط میتونه سفارش هارو ببینه
-        `})
-    async getOrderDetail(@Param('id') id: string) {
-        return this.ordersService.getDetailCheckout(id);
-    }
+  @Patch('admin/mark-paid/:id')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiOperation({ summary: 'ادمین: ثبت پرداخت کارت‌به‌کارت یا نقدی' })
+  markPaid(@Param('id') id: string, @Body() dto: AdminMarkPaymentDto) {
+    return this.orders.adminMarkPayment(id, dto);
+  }
 
-    @Put('/edit/:id')
-    @Roles('SUPERADMIN', 'ADMIN', 'STORE')
-    @ApiOperation({ summary: '(Admin & Store) آپدیت وضعیت سفارش', description: 'اینجا فروشنده باید موقعی که سفارش رو داد دست مامور پست اون وقت موقعیت سفارش رو تغییر بده به در حال ارسال و ادمین هم هر نوع دسترسی رو میتونه داشته باشه از لغو تا دریافت' })
-    async updateOrderStore(@Param('id') orderId: string, @Body() body: updateStoreOrderDto) {
-        return this.ordersService.updateOrderStore(orderId, body);
-    }
+  @Get('store/:id')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiOperation({ summary: 'سفارش‌های فروشگاه (فقط فروشگاه خودت)' })
+  storeOrders(@Param('id') storeId: string, @Query() q: SearchOrders) {
+    return this.orders.getStoreOrders(storeId, q);
+  }
 
-    @Put('/:id')
-    @Roles('SUPERADMIN', 'ADMIN')
-    @ApiOperation({ summary: 'ویرایش تسویه حساب توسط ادمین (Admin)', description: 'این برای زمانی هستش که کاربر ادرسش رو اشتباه ثبت کرده باشه یا چیزای دیگه اون وقت ادمین میتونه به صورت دستی اطلاعات رو تغییر بده' })
-    async updateCheckout(@Param('id') idCheckout: string, @Body() body: UpdateCheckoutDto, @CurrentUser('role') role: RolePerson,) {
-        return this.ordersService.updateCheckout(idCheckout, body, role);
-    }
+  @Get('id/:id')
+  @ApiOperation({ summary: 'جزئیات checkout (مالک یا ادمین)' })
+  checkoutDetail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.orders.getCheckoutDetail(user, id);
+  }
 
-    @Patch('/:id')
-    @ApiOperation({ summary: 'پرداخت سفارش (User)', description: 'فعلا درست نشده' })
-    async updatePayment(@Param('id') chekoutId: string) {
-        return this.ordersService.updatePaymentCheckout(chekoutId);
-    }
+  @Get('order/:id')
+  @ApiOperation({ summary: 'جزئیات سفارش فروشگاه (خریدار، فروشنده‌ی همان سفارش، ادمین)' })
+  orderDetail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.orders.getOrderDetail(user, id);
+  }
 
-    @Delete('/:id')
-    @ApiOperation({ summary: 'حذف سفارش توسط کاربر و ادمین', description: 'سفارش کاملا حذف نمیشه فقط وضعیتش  تغییر میکنه' })
-    async deleteCheckout(@Param('id') id: string) {
-        return this.ordersService.deleteCheckout(id);
-    }
+  @Put('edit/:id')
+  @Roles('ADMIN', 'SUPERADMIN')
+  @ApiOperation({ summary: 'تغییر وضعیت سفارش فروشگاه (processing → shipped → delivered)' })
+  updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateOrderStatusDto) {
+    return this.orders.updateOrderStatus(user, id, dto);
+  }
+
+  @Post(':id/cancel')
+  @ApiOperation({ summary: 'لغو سفارش پرداخت‌نشده' })
+  cancel(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.orders.cancelCheckout(user, id);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'ویرایش آدرس تحویل' })
+  updateShipping(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCheckoutDto) {
+    return this.orders.updateCheckoutShipping(user, id, dto);
+  }
 }

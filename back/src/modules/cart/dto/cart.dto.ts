@@ -6,13 +6,13 @@ import { IsString, IsNumber, IsOptional, Min } from 'class-validator';
 import { Type } from 'class-transformer';
 
 export class AddToCartDto {
-  @ApiProperty({ description: 'آیدی محصول', example: '5be26d04-b98b-4c59-a969-0e2e4ec9442e' })
+  @ApiProperty({ description: 'شناسه محصول' })
   @IsString()
   productId!: string;
 
-  @ApiProperty({ description: 'آیدی ویژگی محصول', example: '5be26d04-b98b-4c59-a969-0e2e4ec9442e' })
+  @ApiProperty({ description: 'شناسه ویژگی محصول' })
   @IsString()
-  variantId!: string;
+  offerId!: string;
 
   @ApiPropertyOptional({ description: 'تعداد', default: 1 })
   @IsOptional()
@@ -23,7 +23,7 @@ export class AddToCartDto {
 }
 
 export class UpdateCartItemDto {
-  @ApiProperty({ description: 'تعداد جدید', example: 3 })
+  @ApiProperty({ description: 'تعداد جدید' })
   @Type(() => Number)
   @IsNumber()
   quantity!: number;

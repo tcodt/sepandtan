@@ -1,4 +1,4 @@
-import { IsString, IsOptional, IsArray, IsBoolean } from 'class-validator';
+import { IsString, IsOptional, IsArray } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 
@@ -11,7 +11,7 @@ export class AttributeDefinitionDto {
   @IsString()
   label!: string;
 
-  @ApiPropertyOptional({ description: 'آیدی دسته‌بندی‌ها', example: ['8351bf0e-0cc9-4db3-8db3-677739fb4039'], type: [String] })
+  @ApiPropertyOptional({ description: 'آیدی دسته‌بندی‌ها', example: ['01'], type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
@@ -40,9 +40,8 @@ export class AttributeDefinitionSearch {
   @IsOptional()
   search?: string
 
+  @ApiProperty({ description: 'زمانی که نیازی به جزئیات نیست و فقط لیست ارسال میشه', required: false })
+  @IsString()
   @IsOptional()
-  @Transform(({ value }) => value === 'true' || value === true)
-  @IsBoolean()
-  @ApiPropertyOptional({ required: false, description: 'زمانی که نیازی به جزئیات نیست و فقط لیست ارسال میشه' })
-  noDetail?: boolean;
+  noDetail?: string
 }

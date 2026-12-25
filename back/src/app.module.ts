@@ -21,12 +21,10 @@ import { TicketModule } from './modules/tickets/ticket.module.js';
 import { VariantsModule } from './modules/variants/variants.module.js';
 import { WalletModule } from './modules/wallet/wallet.module.js';
 import { WishlistModule } from './modules/wishlist/wishlist.module.js';
-import { RedisModule } from './modules/redis/redis.module.js';
+import { RedisModules } from './modules/redis/redis.module.js';
 import { DiscountQueueModule } from './modules/queues/discount/discount-queue.module.js';
 import { AddressesModule } from './modules/addresse/addresses.module.js';
 import { CountryModule } from './modules/country/country.module.js';
-import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
-import { APP_GUARD } from '@nestjs/core';
 import { AdminsModule } from './modules/admin/admin.module.js';
 import { CoachModule } from './modules/coach/coach.module.js';
 import { DietModule } from './modules/diet/diet.module.js';
@@ -36,17 +34,26 @@ import { LogModule } from './modules/log/log.module.js';
 import { SettlementQueueModule } from './modules/queues/settlement/settlement-queue.module.js';
 import { ServiceOrderModule } from './modules/service-order/service-order.module.js';
 import { PlanRequestModule } from './modules/request/plan-request.module.js';
+import { ThrottlerModule, seconds } from '@nestjs/throttler';
+import { RedisModule, RedisToken } from '@nestjs-redis/client';
+import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard } from '@nestjs/throttler';
+
 @Module({
   imports: [
-    ThrottlerModule.forRoot([
-      {
-        name: 'default',
-        ttl: 60_000, // ۶۰ ثانیه
-        limit: 30,   // حداکثر ۳۰ درخواست در این ۶۰ ثانیه
-      },
-    ]),
+    ThrottlerModule.forRootAsync({
+      imports: [
+        RedisModule.forRoot({ options: { url: 'redis://localhost:6379' } }),
+      ],
+      inject: [RedisToken()],
+      useFactory: (redis) => ({
+        throttlers: [{ name: 'default', ttl: seconds(60), limit: 120 }],
+        storage: new RedisThrottlerStorage(redis),
+      }),
+    }),
     PrismaModule,
-    RedisModule,
+    RedisModules,
     ConfigModules,
     DiscountQueueModule,
     SettlementQueueModule,

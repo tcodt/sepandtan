@@ -1,121 +1,67 @@
-/**
- * Discount DTOs
- */
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsString, IsNumber, IsOptional, IsDateString, Min, Max, MaxLength, IsEnum, IsBoolean, IsArray, IsIn } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { IsString, IsNumber, IsOptional, IsDateString, Min, MaxLength, IsEnum, IsBoolean, IsArray, IsIn, IsInt, Matches } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DiscountType, StatusDiscount } from '../../../generated/prisma/enums.js';
+
 import { QueryDefaultDto } from '../../../common/dtos/query.defualt.dto.js';
+import { DiscountType, StatusDiscount } from '../../../generated/prisma/enums.js';
+import { ToBoolean } from '../../store/dto/store.dto.js';
 
 export class CreateDiscountDto {
-  @ApiProperty({ description: 'کد تخفیف', example: 'TEST' })
+  @ApiProperty({ description: 'کد تخفیف' })
   @IsString()
   @MaxLength(50)
+  @Matches(/^[A-Za-z0-9_-]{3,50}$/, { message: 'کد فقط حروف انگلیسی، عدد، - و _ (حداقل ۳ کاراکتر)' })
   code!: string;
 
-  @IsOptional()
-  @ApiProperty({ enum: DiscountType, description: 'کد تخفیف به صورت درصدی یا مبلغی', example: DiscountType.FIXED })
+  @ApiProperty({ enum: DiscountType })
   @IsEnum(DiscountType, { message: 'نوع تخفیف نامعتبر است' })
   type!: DiscountType;
 
-  @ApiProperty({ description: 'مقدار (درصد یا تومان)', example: 25000 })
+  @ApiProperty({ description: 'مقدار (درصد یا تومان)' })
   @Type(() => Number)
   @IsNumber()
   @Min(0)
   value!: number;
 
-  @ApiPropertyOptional({ description: 'حداقل مبلغ سفارش', default: 0, example: 100000 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  minOrderAmount?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(0) minOrderAmount?: number;
+  @ApiPropertyOptional() @IsOptional() @Type(() => Number) @IsNumber() @Min(0) maxDiscount?: number;
+  @ApiPropertyOptional({ description: '۰ = نامحدود' }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) usageLimit?: number;
+  @ApiPropertyOptional({ description: '۰ = نامحدود' }) @IsOptional() @Type(() => Number) @IsInt() @Min(0) perUserLimit?: number;
 
-  @ApiPropertyOptional({ description: 'حداکثر مبلغ تخفیف که از این بیشتر کاربر نتونه تخفیف بگیره', example: 20000 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  maxDiscount?: number;
+  @ApiProperty() @IsDateString() startsAt!: string;
+  @ApiProperty() @IsDateString() endsAt!: string;
 
-  @ApiPropertyOptional({ description: 'محدودیت تعداد استفاده (۰ = نامحدود)', example: 0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  usageLimit?: number;
+  @ApiPropertyOptional() @IsOptional() @IsString() description?: string;
+  @ApiPropertyOptional() @IsOptional() @IsBoolean() isActive?: boolean;
 
-  @ApiProperty({ description: 'تاریخ شروع', example: '2025-10-27T15:22:00.506Z' })
-  @IsDateString()
-  startsAt!: string;
-
-  @ApiProperty({ description: 'تاریخ پایان', example: '2027-10-27T15:22:00.506Z' })
-  @IsDateString()
-  endsAt!: string;
-
-  @ApiPropertyOptional({ description: 'توضیحات', example: 'این تخفیف برای هالووین هستش و این توضیحات برای ادمین و فروشنده ' })
-  @IsOptional()
-  @IsString()
-  description?: string;
-
-  @ApiPropertyOptional({
-    description: 'وضعیت تخفیف (فعال/غیرفعال)',
-    example: true,
-    type: Boolean,
-  })
-  @IsOptional()
-  @IsBoolean()
-  isActive?: boolean;
-
-  @IsIn([...Object.values(StatusDiscount)])
-  @ApiProperty({
-    enum: [...Object.values(StatusDiscount)],
-    required: true,
-    description: 'نوع تخفیف',
-  })
+  @ApiProperty({ enum: StatusDiscount })
+  @IsEnum(StatusDiscount, { message: 'نوع تخفیف نامعتبر است' })
   status!: StatusDiscount;
 
-  @ApiPropertyOptional({ description: 'آیدی فروشگاه ها فقط زمانی کاربرد داره که نوع تخفیف فروشنده باشه', example: ['8351bf0e-0cc9-4db3-8db3-677739fb4039'], type: [String] })
+  /** قبلاً storeId بود. فروشنده نیازی به ارسال ندارد؛ ادمین برای STORE/PRODUCT می‌فرستد */
+  @ApiPropertyOptional({ type: [String] })
   @IsOptional()
   @IsArray()
   @IsString({ each: true })
-  storeId?: string[];
+  storeIds?: string[];
 }
 
+export class UpdateDiscountDto extends PartialType(CreateDiscountDto) { }
+
 export class SearchDiscountDto extends QueryDefaultDto {
-  @IsOptional()
-  @ApiProperty({ description: 'کد تخفیف', required: false })
-  @IsString()
-  code?: string;
+  @IsOptional() @ApiProperty({ required: false }) @IsString() code?: string;
+  @IsOptional() @IsEnum(DiscountType) type?: DiscountType;
 
+  @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
-  @IsIn([...Object.values(DiscountType)])
-  @ApiProperty({
-    enum: [...Object.values(DiscountType)],
-    required: false,
-    description: 'وضعیت درصدی تخفیف',
-  })
-  type?: DiscountType;
-
-  @ApiPropertyOptional({
-    description: 'وضعیت تخفیف (فعال/غیرفعال)',
-    type: Boolean,
-  })
-  @IsOptional()
+  @ToBoolean()
   @IsBoolean()
-  @Type()
   isActive?: boolean;
 
+  @ApiPropertyOptional({ example: 'PRODUCT' })
   @IsOptional()
-  @IsIn([...Object.values(StatusDiscount), 'ALL'])
-  @ApiProperty({
-    enum: [...Object.values(StatusDiscount), 'ALL'],
-    required: false,
-    description: 'نوع تخفیف',
-  })
-  status?: StatusDiscount | 'ALL';
+  @IsIn([...Object.values(StatusDiscount), 'All'], { message: 'نوع تخفیف نامعتبر است' })
+  status?: StatusDiscount | 'All';
 
-  @ApiPropertyOptional({ description: 'آیدی فروشنده ها' })
-  @IsOptional()
-  @IsString()
-  userId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() userId?: string;
 }

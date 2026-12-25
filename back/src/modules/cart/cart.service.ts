@@ -1,172 +1,126 @@
-/**
- * CartService - سرویس مدیریت سبد خرید
- */
 import { Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
 import { AddToCartDto, UpdateCartItemDto } from './dto/cart.dto.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Prisma } from '../../generated/prisma/client.js';
 
 @Injectable()
 export class CartService {
-  constructor(private readonly prisma: PrismaService) { }
+  constructor(private readonly prisma: PrismaService) {}
 
-  private groupCartByStore(cartItems: any[]) {
-    const storesMap = new Map();
-
-    for (const item of cartItems) {
-      const storeId = item.product.storeId;
-
-      if (!storesMap.has(storeId)) {
-        storesMap.set(storeId, {
-          storeId: storeId,
-          storeName: item.product.store.name,
-          storeSlug: item.product.store.slug,
-          commissionRate: item.product.store.commissionRate,
-          carts: [],
-        });
-      }
-      const store = storesMap.get(storeId);
-      const price = Number(item.variant.price);
-      const discountValue = item.variant.discount?.isActive
-        ? (item.variant.discount.type === 'FIXED'
-          ? Number(item.variant.discount.value)
-          : price * (Number(item.variant.discount.value) / 100))
-        : 0;
-
-      const finalPrice = price - discountValue;
-      const totalPrice = finalPrice * item.quantity;
-      const totalDiscount = discountValue * item.quantity;
-
-      store.carts.push({
-        ...item,
-        totalPrice,
-        totalDiscount,
-      });
-    }
-    const stores = Array.from(storesMap.values());
-    return {
-      stores,
-    };
-  }
+  /** یک کوئری. قیمت همیشه از Offer می‌آید (effectivePrice)؛ جمع‌ها با Decimal */
   async getCart(userId: string) {
     const items = await this.prisma.cartItem.findMany({
-      where: { userId: userId },
-      select: {
-        id: true,
-        quantity: true,
-        createdAt: true,
-        variantId: true,
-        product: {
-          select: {
-            id: true,
-            storeId: true,
-            title: true,
-            slug: true,
-            store: { select: { commissionRate: true, name: true, slug: true } },
-            images: { select: { alt: true, url: true }, take: 1, orderBy: { createdAt: 'desc' } }
-          }
-        },
-        variant: {
-          select: {
-            name: true,
-
-            id: true,
-            color: { select: { name: true } },
-            price: true,
-            sku: true,
-            attributes: { select: { value: true, id: true, attribute: { select: { key: true, label: true, id: true } } }, take: 2 },
-            discount: { select: { isActive: true, value: true, id: true, type: true, endsAt: true } }
-          }
-        }
-      },
+      where: { userId },
       orderBy: { createdAt: 'desc' },
+      select: {
+        id: true, quantity: true, createdAt: true, offerId: true,
+        offer: {
+          select: {
+            id: true, price: true, effectivePrice: true, quantity: true, status: true, storeId: true,
+            discount: { select: { endsAt: true } },
+            store: { select: { id: true, name: true, slug: true, commissionRate: true, isActive: true } },
+            product: {
+              select: {
+                id: true, title: true, slug: true, status: true,
+                images: { select: { alt: true, url: true }, take: 1, orderBy: { sortOrder: 'asc' } },
+              },
+            },
+            variant: {
+              select: {
+                id: true, name: true, image: true,
+                color: { select: { name: true, hexCode: true } },
+                attributes: { select: { value: true, attribute: { select: { key: true, label: true } } }, take: 2 },
+              },
+            },
+          },
+        },
+      },
     });
-    const totalItems = items.reduce((sum, item) => sum + item.quantity, 0);
 
-    const totalPrice = items.reduce((sum, item) => {
-      const rawPrice = Number(item.variant?.price ?? 0);
-      const discount = item.variant?.discount;
-      let finalUnitPrice = rawPrice;
-      const isDiscountValid =
-        discount &&
-        discount.isActive &&
-        (!discount.endsAt || new Date(discount.endsAt) > new Date());
-      if (isDiscountValid) {
-        if (discount.type === 'PERCENTAGE') {
-          finalUnitPrice = rawPrice - (rawPrice * (Number(discount.value) / 100));
-        } else if (discount.type === 'FIXED' || discount.type === 'PERCENTAGE') {
-          finalUnitPrice = Math.max(0, rawPrice - Number(discount.value));
-        }
+    const stores = new Map<string, any>();
+    let totalItems = 0;
+    let totalPrice = new Prisma.Decimal(0);
+
+    for (const it of items) {
+      const o = it.offer;
+      const available = o.status === 'ACTIVE' && o.quantity > 0 && o.store.isActive && o.product.status === 'ACTIVE';
+      const unit = new Prisma.Decimal(o.effectivePrice);
+      const line = unit.mul(it.quantity);
+      const lineDiscount = new Prisma.Decimal(o.price).sub(unit).mul(it.quantity);
+
+      if (available) {
+        totalItems += it.quantity;
+        totalPrice = totalPrice.add(line);
       }
-
-      return sum + (finalUnitPrice * item.quantity);
-    }, 0);
-
-    const { stores } = this.groupCartByStore(items)
-    return { totalItems: totalItems || 0, totalPrice, stores };
+      if (!stores.has(o.storeId)) {
+        stores.set(o.storeId, {
+          storeId: o.store.id, storeName: o.store.name, storeSlug: o.store.slug,
+          commissionRate: Number(o.store.commissionRate), carts: [],
+        });
+      }
+      stores.get(o.storeId).carts.push({
+        id: it.id, offerId: it.offerId, quantity: it.quantity, createdAt: it.createdAt,
+        available, maxQuantity: o.quantity,
+        unitPrice: unit.toNumber(), originalPrice: Number(o.price),
+        totalPrice: line.toNumber(), totalDiscount: lineDiscount.toNumber(),
+        discountEndsAt: o.discount?.endsAt ?? null,
+        product: o.product, variant: o.variant,
+      });
+    }
+    return { totalItems, totalPrice: totalPrice.toNumber(), stores: [...stores.values()] };
   }
 
-  /**
-   * اضافه کردن محصول به سبد خرید
-   */
+  /** upsert اتمیک + سقف موجودی در یک کوئری (بدون P2002 در درخواست همزمان) */
   async addItem(userId: string, dto: AddToCartDto) {
-    const product = await this.prisma.product.findUnique({ where: { id: dto.productId } });
-    if (!product || product.status !== 'ACTIVE') throw new NotFoundException('محصول یافت نشد');
-
-    // Get default variant for stock check
-    const variant = await this.prisma.productVariant.findUnique({
-      where: { id: dto.variantId },
+    const qty = dto.quantity ?? 1;
+    const offer = await this.prisma.offer.findFirst({
+      where: {
+        id: dto.offerId, status: 'ACTIVE', quantity: { gt: 0 },
+        product: { status: 'ACTIVE' }, store: { isActive: true },
+      },
+      select: { id: true, quantity: true },
     });
-    if (!variant) throw new NotFoundException('محصول تنوع ندارد');
-    if (variant.quantity < 1) throw new BadRequestException('محصول ناموجود است');
+    if (!offer) throw new NotFoundException('این پیشنهاد در دسترس نیست');
 
-    const addQty = dto.quantity || 1;
-
-    await this.prisma.cartItem.create({
-      data: { userId, productId: dto.productId, variantId: variant.id, quantity: addQty }
-    });
-    return { success: true }
+    await this.prisma.$executeRaw`
+      INSERT INTO cart_items (id, user_id, offer_id, quantity, created_at, updated_at)
+      VALUES (gen_random_uuid()::text, ${userId}, ${offer.id}, LEAST(${qty}::int, ${offer.quantity}::int), now(), now())
+      ON CONFLICT (user_id, offer_id)
+      DO UPDATE SET quantity = LEAST(cart_items.quantity + ${qty}::int, ${offer.quantity}::int), updated_at = now()`;
+    return { success: true };
   }
 
-  /**
-   * به‌روزرسانی تعداد یک آیتم (با productId)
-   */
-  async updateItem(id: string, dto: UpdateCartItemDto) {
-    const item = await this.prisma.cartItem.findUnique({
-      where: { id },
-      include: { product: true, variant: true },
+  async updateItem(userId: string, id: string, dto: UpdateCartItemDto) {
+    const item = await this.prisma.cartItem.findFirst({
+      where: { id, userId }, // مالکیت داخل where
+      select: { id: true, offer: { select: { quantity: true, status: true } } },
     });
     if (!item) throw new NotFoundException('آیتم در سبد خرید یافت نشد');
-
-    // Guard against negative quantities
-    if (dto.quantity < 0) throw new BadRequestException('تعداد نمی‌تواند منفی باشد');
 
     if (dto.quantity === 0) {
-      return this.prisma.cartItem.delete({ where: { id: item.id } });
+      await this.prisma.cartItem.delete({ where: { id } });
+      return { success: true };
     }
+    if (item.offer.status !== 'ACTIVE') throw new BadRequestException('این پیشنهاد دیگر فعال نیست');
+    if (dto.quantity > item.offer.quantity) throw new BadRequestException(`موجودی کافی نیست. موجودی فعلی: ${item.offer.quantity}`);
 
-    // Check stock limit via variant
-    if (dto.quantity > item.variant.quantity) {
-      throw new BadRequestException(`موجودی کافی نیست. موجود فعلی: ${item.variant.quantity}`);
-    }
-
-    await this.prisma.cartItem.update({ where: { id: item.id }, data: { quantity: dto.quantity } });
-    return { suceess: true }
+    await this.prisma.cartItem.update({ where: { id }, data: { quantity: dto.quantity } });
+    return { success: true };
   }
 
-  /**
-   * حذف یک آیتم از سبد خرید (با productId)
-   */
-  async removeItem(id: string) {
-    const item = await this.prisma.cartItem.delete({ where: { id } });
-    if (!item) throw new NotFoundException('آیتم در سبد خرید یافت نشد');
-    return { success: true }
+  async removeItem(userId: string, id: string) {
+    const r = await this.prisma.cartItem.deleteMany({ where: { id, userId } });
+    if (!r.count) throw new NotFoundException('آیتم یافت نشد');
+    return { success: true };
   }
 
-  /**
-   * خالی کردن کامل سبد خرید
-   */
   async clearCart(userId: string) {
     await this.prisma.cartItem.deleteMany({ where: { userId } });
-    return { success: true }
+    return { success: true };
+  }
+
+  async getCartCount(userId: string) {
+    const r = await this.prisma.cartItem.aggregate({ where: { userId }, _sum: { quantity: true } });
+    return { count: r._sum.quantity || 0 };
   }
 }

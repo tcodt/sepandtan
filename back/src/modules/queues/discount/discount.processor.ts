@@ -1,104 +1,54 @@
-// queues/discount/discount.processor.ts
 import { Job } from 'bullmq';
 import { Logger } from '@nestjs/common';
-import { VariantsService } from '../../variants/variants.service.js';
 import { Processor, WorkerHost, OnWorkerEvent } from '@nestjs/bullmq';
-import pLimit from 'p-limit';
+import { OffersService } from '../../offers/offers.service.js';
+import { DISCOUNT_JOB, DISCOUNT_QUEUE } from './discount.constants.js';
 import { PrismaService } from '../../../prisma/prisma.service.js';
-@Processor('discount-queue', {
-  concurrency: 3,                      // ✅ حداکثر ۳ تخفیف همزمان پردازش بشه
-  limiter: { max: 10, duration: 1000 }, // ✅ حداکثر ۱۰ job در ثانیه شروع بشه
+
+@Processor(DISCOUNT_QUEUE, {
+  concurrency: 3,
+  limiter: { max: 10, duration: 1000 },
 })
 export class DiscountProcessor extends WorkerHost {
   private readonly logger = new Logger(DiscountProcessor.name);
 
-  constructor(
-    private readonly prisma: PrismaService,
-    private readonly variantsService: VariantsService,
-  ) {
+  constructor(private readonly prisma: PrismaService, private readonly offers: OffersService) {
     super();
-  }
-
-  private async checkDiscount(id: string) {
-    const discount = await this.prisma.discountCode.findUnique({ where: { id: id } })
-    return discount
   }
 
   async process(job: Job) {
     switch (job.name) {
-      case 'expire-discount': {
-        const exists = await this.checkDiscount(job.data.discountId);
-        if (!exists) return;
-        await this.prisma.discountCode.update({
-          where: { id: job.data.discountId },
-          data: { isActive: false },
-        });
-        if (exists.status === 'PRODUCT') {
-          await this.syncAffectedProducts(job.data.discountId);
-        }
-        break;
+      case DISCOUNT_JOB.EXPIRE: {        
+        const d = await this.prisma.discountCode.findUnique({ where: { id: job.data.discountId }, select: { status: true } });
+        if (!d) return { skipped: true };
+        await this.prisma.discountCode.update({ where: { id: job.data.discountId }, data: { isActive: false } });
+        if (d.status === 'PRODUCT') await this.offers.syncDiscount(job.data.discountId);
+        return { ok: true };
       }
-      case 'activate-discount': {
-        const exists = await this.checkDiscount(job.data.discountId);
-        if (!exists) return;
-        await this.prisma.discountCode.update({
-          where: { id: job.data.discountId },
-          data: { isActive: true },
-        });
-        if (exists.status === 'PRODUCT') {
-          await this.syncAffectedProducts(job.data.discountId);
-        }
-        break;
+      // شروع تخفیف: isActive را دست نمی‌زنیم (ممکن است ادمین دستی خاموشش کرده باشد)؛ فقط قیمت‌ها دوباره حساب می‌شوند
+      case DISCOUNT_JOB.ACTIVATE:
+      case DISCOUNT_JOB.SYNC_DISCOUNT: {
+        const d = await this.prisma.discountCode.findUnique({ where: { id: job.data.discountId }, select: { status: true } });
+        if (!d) return { skipped: true };
+        if (d.status === 'PRODUCT') await this.offers.syncDiscount(job.data.discountId);
+        return { ok: true };
       }
-      case 'sync-discount': {
-        const exists = await this.checkDiscount(job.data.discountId);
-        if (!exists) return;
-        if (exists.status === 'PRODUCT') {
-          await this.syncAffectedProducts(job.data.discountId);
-        }
-        break;
+      case DISCOUNT_JOB.SYNC_PRODUCTS: {
+        await this.offers.recomputeInChunks(job.data.productIds ?? []);
+        return { ok: true };
       }
-      case 'sync-products': {
-        await this.syncProductsBatch(job.data.productIds);
-        break;
+      case DISCOUNT_JOB.RECONCILE: {
+        const fixed = await this.offers.reconcileAll();
+        if (fixed) this.logger.warn(`reconcile fixed ${fixed} products`);
+        return { fixed };
       }
-      default: {
-        this.logger.warn(`Unknown job name received: ${job.name}`)
-      }
-    }
-  }
-
-  private async syncAffectedProducts(discountId: string) {
-    const variants = await this.prisma.productVariant.findMany({
-      where: { discountId },
-      select: { productId: true },
-      distinct: ['productId'],
-    });
-    await this.syncProductsBatch(variants.map((v) => v.productId));
-  }
-
-  private async syncProductsBatch(productIds: string[]) {
-    if (productIds.length === 0) return;
-
-    const limit = pLimit(5);
-    const results = await Promise.allSettled(
-      productIds.map((id) => limit(() => this.variantsService.syncProductPricing(id))),
-    );
-
-    const failed = results
-      .map((r, i) => ({ r, productId: productIds[i] }))
-      .filter(({ r }) => r.status === 'rejected');
-
-    if (failed.length > 0) {
-      this.logger.warn(
-        `Sync failed for products: ${failed.map((f) => f.productId).join(', ')}`,
-      );
-      throw new Error(`${failed.length}/${productIds.length} محصول sync نشد`);
+      default:        this.logger.warn(`Unknown job name received: ${job.name}`);
+        return { skipped: true };
     }
   }
 
   @OnWorkerEvent('failed')
-  onFailed(job: Job, err: Error) {
-    this.logger.error(`Job ${job.id} (${job.name}) failed: ${err.message}`);
+  onFailed(job: Job | undefined, err: Error) {
+    this.logger.error(`Job ${job?.id} (${job?.name}) failed: ${err.message}`);
   }
 }

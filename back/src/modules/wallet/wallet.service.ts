@@ -229,6 +229,7 @@ export class WalletService {
       });
     });
   }
+  
   async rejectWithdrawal(id: string, description?: string) {
     return this.prisma.$transaction(async tx => {
       const transaction = await tx.walletTransaction.findUnique({ where: { id }, });
@@ -308,7 +309,7 @@ export class WalletService {
         include: {
           user: {
             select: {
-              username: true, phone: true,
+              phone: true, name: true,
               store: { select: { name: true, phone: true } },
               coach: { select: { title: true, nationalId: true } }
             }

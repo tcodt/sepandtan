@@ -89,6 +89,7 @@ export class ServiceOrderService {
         _count: { select: { usages: { where: { userId } } } },                           // مصرف این کاربر
       },
     });
+    
     const now = Date.now();
     if (!d) throw new BadRequestException('کد تخفیف یافت نشد');
     if (!allowed.includes(d.status)) throw new BadRequestException('این کد تخفیف برای این خرید قابل استفاده نیست');
@@ -410,7 +411,7 @@ export class ServiceOrderService {
         const used = await tx.discountCodeUsage.count({ where: { discountCodeId: p.codeId, userId: p.userId } });
         if (used >= r[0].per_user_limit) throw new BadRequestException('شما بیش از حد مجاز از این کد استفاده کرده‌اید');
       }
-      await tx.discountCodeUsage.create({ data: { discountCodeId: p.codeId, userId: p.userId, amount: p.codeUsageAmount } });
+      await tx.discountCodeUsage.create({ data: { discountCodeId: p.codeId, userId: p.userId, amount: p.codeUsageAmount, serviceOrderId: p.planRequestId } });
     }
 
     // 2) ولت‌ها به ترتیب id (ترتیب ثابت قفل ⇒ بدون deadlock). خریدار/مربی/معرف همیشه متفاوت‌اند

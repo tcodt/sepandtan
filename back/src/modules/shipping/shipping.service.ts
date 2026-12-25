@@ -40,10 +40,10 @@ export class ShippingService {
         if (!provinceId || !userId) {
             throw new BadRequestException(`اطلاعات کامل ارسال کنید !`);
         }
-        const cartItems = await this.prisma.cartItem.findMany({ where: { userId }, select: { product: { select: { storeId: true } } } })
+        const cartItems = await this.prisma.cartItem.findMany({ where: { userId }, select: { offer: { select: { storeId: true } } } })
         const storeIds = [...new Set(
             cartItems
-                .map(item => item.product.storeId)
+                .map(item => item.offer.storeId)
                 .filter((id): id is string => id !== null && id !== undefined)
         )]
         if (storeIds.length === 0) {

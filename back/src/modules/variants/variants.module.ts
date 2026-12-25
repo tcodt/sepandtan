@@ -1,15 +1,12 @@
-/**
- * VariantsModule - ماژول مدیریت محصولات
- */
 import { Module } from '@nestjs/common';
 import { VariantsController } from './variants.controller.js';
 import { VariantsService } from './variants.service.js';
-import { AuthModule } from '../auth/auth.module.js';
+import { ProductsModule } from '../products/products.module.js';
 
 @Module({
-  imports: [AuthModule],
+  imports: [ProductsModule],
   controllers: [VariantsController],
   providers: [VariantsService],
   exports: [VariantsService],
 })
-export class VariantsModule { }
+export class VariantsModule {}
