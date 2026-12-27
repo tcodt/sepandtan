@@ -880,7 +880,7 @@ model Store {
   bale             String?       @map("bale")
   robika           String?       @map("robika")
   shippingTime     String?       @map("shipping_time")
-  taxRate          Decimal       @default(9) @map("tax_rate") @db.Decimal(5, 2)
+  taxRate          Decimal       @default(10) @map("tax_rate") @db.Decimal(5, 2)
   workingHours     String?       @map("working_hours")
   hasPhysicalStore Boolean       @default(false) @map("has_physical_store")
 
@@ -943,10 +943,10 @@ model StoreRating {
 
 // محصولات
 model Product {
-  id         String  @id @default(uuid())
-  categoryId String  @map("category_id")
-  brandId    String? @map("brand_id")
-  countriesId   String?
+  id          String  @id @default(uuid())
+  categoryId  String  @map("category_id")
+  brandId     String? @map("brand_id")
+  countriesId String?
 
   slug        String  @unique @map("slug")
   title       String  @map("title")
@@ -1839,6 +1839,73 @@ model StoreShippingRate {
   @@map("store_shipping_rates")
 }
 
+model Banner {
+  id          String           @id @default(uuid())
+  image       String           @map("image")
+  imageMobile String?          @map("image_mobile")
+  title       String           @map("title")
+  sortOrder   Int              @default(0) @map("sort_order")
+  isActive    Boolean          @default(true) @map("is_active")
+  link        String?          @map("link")
+  ctaText     String?          @map("cta_text")
+  ctaColor    String?          @map("cta_color")
+  ctaBg       String?          @map("cta_bg")
+  subtitle    String?          @map("subtitle")
+  campaign    String?          @map("campaign")
+  clickCount  Int              @default(0) @map("click_count")
+  position    BannerPosition[] @default([])
+
+  startsAt  DateTime? @map("starts_at")
+  endsAt    DateTime? @map("ends_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+
+  @@index([isActive, startsAt, endsAt])
+  @@map("banners")
+}
+
+model SeoMetadata {
+  id       String @id @default(uuid())
+  pagePath String @unique @map("page_path") // '/', '/about', '/products' (همیشه با / شروع شود)
+
+  // ── محتوای صفحه (فقط صفحات ثابت؛ برای بقیه null) ──
+  pageTitle    String? @map("page_title") // h1 نمایشی
+  content      String? @map("content") // Markdown، نه HTML
+  isPublished  Boolean @default(true) @map("is_published")
+  showInFooter Boolean @default(false) @map("show_in_footer")
+  sortOrder    Int     @default(0) @map("sort_order")
+
+  // ── سئو ──
+  title         String? @map("title") // <title>
+  description   String? @map("description")
+  keywords      String? @map("keywords")
+  ogTitle       String? @map("og_title")
+  ogDescription String? @map("og_description")
+  ogImage       String? @map("og_image")
+  canonical     String? @map("canonical")
+  jsonLd        Json?   @map("json_ld")
+  noIndex       Boolean @default(false) @map("no_index")
+  noFollow      Boolean @default(false) @map("no_follow")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([showInFooter, isPublished, sortOrder])
+  @@map("seo_metadata")
+}
+
+model SiteSetting {
+  id        String   @id @default(uuid())
+  key       String   @unique // site.name, contact.phone, social.instagram
+  group     String   @default("general") // general | contact | social | footer | share
+  value     Json // رشته، عدد، boolean، آرایه، آبجکت
+  isPublic  Boolean  @default(true) @map("is_public") // false = هرگز به فرانت نمی‌رود
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([group, isPublic])
+  @@map("site_settings")
+}
+
 enum StatusProduct {
   DRAFT // پیش‌نویس (فروشنده در حال ساخت محصول است و هنوز آن را ثبت نکرده)
   PENDING // در انتظار تایید (فروشنده ثبت کرده، منتظر بررسی ادمین است)
@@ -1858,6 +1925,18 @@ enum RolePerson {
   AUTHOR
   COACH
   STORE
+}
+
+enum BannerPosition {
+  HOME
+  SIDEBAR
+  MOBILE
+  OFF
+  PRODUCT
+  COACH
+  PLAN
+  ALL
+  STORES
 }
 
 enum SubscriptionStatus {
@@ -1947,6 +2026,13 @@ enum StatusDiscount {
   COACH
   PLAN
 }
+
+// PLATFORM تمام فروشندگان سایت شامل تخفیف میشن نه مربی ها فقط فروشنده ها ماکسیسمم تخفیف و حداقل شرایط تخفیف هم به ازای هر فروشنده توی سفارش ها لحاظ میشه نه به صورت کلی داخل سفارشات از کمیسیون کم نمیشه بلکه از حساب فروشنده کم میشه
+// STORE این تخفیف فرقش با ماله پلتفرم اینه که میتونه برای تعدادی از فروشنده ها یا یدونه فروشنده باشه
+// COMMISSION این تخفیف از کمیسیون سایت کم میشه هم از فروشندگان و هم از مربی ها به این صورت تخفیف داده میشه تا این که کمیسیونی که فروشنده یا مربی داره میده به صفر برسه بعدش دیگه بیشتر از این تخفیف داده نمیشه  یعنی در واقع  مربی یا فروشنده چیزی حس نمیکنه از این تخفیف و فقط سایت هستش که تخفیف رو میده و اینکه این تخفیف تا 0 شدن ادامه داره و نمیتونه منفی بشه
+// PRODUCT این نوع تخفیف روی محصول میوفته و به صورت دیفالت هستش و میتونه با بقیه تخفیف ها هم استفاده بشه
+// COACH این تخفیف میتونه برای یک یا جند مربی باشه و فقط از حساب مربی کم میشه و نه کمیسیون اون ها و اینکه تنها مربیانی که داخل تخفیف هستن مجازن نه همه مربی ها
+// PLAN این تخفیف فقط و فقط برای پلن های اشتراکی هستش که سایت برای فروش گذاشته
 
 enum PaymentStatus {
   PENDING

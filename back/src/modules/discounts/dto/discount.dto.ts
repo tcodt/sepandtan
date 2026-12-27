@@ -44,6 +44,12 @@ export class CreateDiscountDto {
   @IsArray()
   @IsString({ each: true })
   storeIds?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  coachIds?: string[];
 }
 
 export class UpdateDiscountDto extends PartialType(CreateDiscountDto) { }

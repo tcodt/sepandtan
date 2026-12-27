@@ -3,7 +3,6 @@ import {
   ServiceUnavailableException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-
 import { randomInt } from 'crypto';
 import {
   AdminMarkPaymentDto, CreateCheckoutDto, SearchCheckouts, SearchOrders, UpdateCheckoutDto, UpdateOrderStatusDto,
@@ -15,7 +14,7 @@ import { ProductsService } from '../products/products.service.js';
 import { AuthUser, isStaff } from '../../common/types/auth-user.js';
 import pagination from '../../common/utils/pagination.js';
 import { priceWithDiscount } from '../../common/utils/pricing.util.js';
-import { allocate, cap, D, Dec, R } from '../../common/utils/discount-calc.js';
+import { cap, D, Dec, R } from '../../common/utils/discount-calc.js';
 import { checkoutStatusOf } from '../../common/utils/checkout-status.util.js';
 
 type Tx = Prisma.TransactionClient;
@@ -128,7 +127,7 @@ export class OrdersService {
     if ((code || dto.discountId) && !discount) throw new BadRequestException('کد تخفیف یافت نشد');
     if (discount) {
       const now = new Date();
-      if (discount.status === 'PRODUCT') throw new BadRequestException('این کد در سبد قابل استفاده نیست');
+      if (discount.status === 'PRODUCT' || discount.status === 'COACH' || discount.status === 'PLAN') throw new BadRequestException('این کد در سبد قابل استفاده نیست');
       if (!discount.isActive || discount.startsAt > now || discount.endsAt < now) throw new BadRequestException('کد تخفیف معتبر نیست یا منقضی شده است');
       if (discount.usageLimit > 0 && discount.usedCount >= discount.usageLimit) throw new BadRequestException('ظرفیت استفاده از این کد تکمیل شده است');
       if (discount.perUserLimit > 0) {
@@ -180,27 +179,35 @@ export class OrdersService {
 
     // ── تخفیف سطح سبد ──
     const subtotalOf = (id: string) => grouped.get(id)!.original.sub(grouped.get(id)!.productDiscount);
-    const totalSubtotal = storeIds.reduce((s, id) => s.add(subtotalOf(id)), D(0));
     const minOrder = D(discount?.minOrderAmount);
     const maxDisc = discount?.maxDiscount != null && D(discount.maxDiscount).gt(0) ? D(discount.maxDiscount) : null;
     const value = D(discount?.value);
     const allowed = new Set(discount?.discountCodeStores.map((x) => x.storeId) ?? []);
 
-    const platformShares = new Map<string, Dec>();
-    if (discount?.status === 'PLATFORM' && totalSubtotal.gte(minOrder)) {
-      const shares = allocate(cap(totalSubtotal, discount.type, value, maxDisc), storeIds.map(subtotalOf));
-      storeIds.forEach((id, i) => platformShares.set(id, shares[i]));
-    }
     if (discount?.status === 'STORE' && !storeIds.some((id) => allowed.has(id))) {
       throw new BadRequestException('این کد تخفیف شامل فروشگاه‌های سبد شما نمی‌شود');
     }
     const codeDiscountOf = (id: string): Dec => {
       if (!discount) return D(0);
-      if (discount.status === 'STORE') {
-        if (!allowed.has(id) || subtotalOf(id).lt(minOrder)) return D(0);
-        return cap(subtotalOf(id), discount.type, value, maxDisc);
+
+      const subtotal = subtotalOf(id);
+
+      // حداقل مبلغ برای هر فروشگاه جداگانه
+      if (subtotal.lt(minOrder)) return D(0);
+
+      // جشنواره سراسری: تمام فروشگاه‌های سفارش
+      if (discount.status === 'PLATFORM') {
+        return cap(subtotal, discount.type, value, maxDisc);
       }
-      return discount.status === 'PLATFORM' ? platformShares.get(id) ?? D(0) : D(0);
+
+      // تخفیف فروشگاهی: فقط فروشگاه‌های متصل به کد
+      if (discount.status === 'STORE') {
+        if (!allowed.has(id)) return D(0);
+
+        return cap(subtotal, discount.type, value, maxDisc);
+      }
+
+      return D(0);
     };
 
     // ── محاسبه‌ی هر فروشگاه. اجزا اول رند می‌شوند و بقیه از آن‌ها ساخته می‌شود:
@@ -270,6 +277,7 @@ export class OrdersService {
         totalOriginal: sum((x) => x.originalPrice),
         totalAmount: sum((x) => x.totalPrice),
         discountAmount: sum((x) => x.discountAmount),
+        codeDiscountAmount: anyCodeDiscount,
         commissionAmount, commissionDiscountAmount: commissionDiscount,
         taxAmount: sum((x) => x.taxAmount),
         salesProfit: commissionAmount.sub(commissionDiscount),
@@ -315,7 +323,11 @@ export class OrdersService {
     // UPDATE شرطی = چک ظرفیت + قفل ردیف تا پایان تراکنش (شمارش per-user بدون race)
     const n = await tx.$executeRaw`
       UPDATE discount_codes SET used_count = used_count + 1
-       WHERE id = ${d.id} AND is_active AND (usage_limit = 0 OR used_count < usage_limit)`;
+       WHERE id = ${d.id}
+        AND is_active
+        AND starts_at <= now()
+        AND ends_at >= now()
+        AND (usage_limit = 0 OR used_count < usage_limit)`;
     if (!n) throw new BadRequestException('ظرفیت کد تخفیف تمام شد');
     if (d.perUserLimit > 0) {
       const used = await tx.discountCodeUsage.count({ where: { discountCodeId: d.id, userId } });
@@ -388,7 +400,7 @@ export class OrdersService {
           }
 
           await this.reserveStock(tx, calc.lines); // قفل‌ها تا آخر نگه داشته نمی‌شوند: بعد از insertها، نزدیک commit
-          if (calc.discount) await this.consumeDiscount(tx, calc.discount, userId, created.id, c.discountAmount);
+          if (calc.discount) await this.consumeDiscount(tx, calc.discount, userId, created.id, c.codeDiscountAmount);
           // فقط آیتم‌های همین فروشگاه‌ها (نه کل سبد)
           await tx.cartItem.deleteMany({ where: { userId, offerId: { in: calc.lines.map((l) => l.offerId) } } });
           return created;
@@ -698,7 +710,7 @@ export class OrdersService {
 
   /** جزئیات یک سفارش فروشگاه: خریدار، همان فروشنده، یا ادمین */
   async getOrderDetail(user: AuthUser, id: string) {
-    const storeid = await this.ownStoreId(user)
+    const storeid = isStaff(user) ? null : await this.ownStoreId(user);
     const data = await this.prisma.order.findFirst({
       where: {
         id,

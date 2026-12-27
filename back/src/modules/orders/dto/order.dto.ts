@@ -32,8 +32,8 @@ export class CreateCheckoutDto {
   @ApiPropertyOptional({ nullable: true }) @IsOptional() @emptyToNull @IsString() discountId?: string | null;
   @ApiPropertyOptional({ description: 'کد تخفیف (متن)' }) @IsOptional() @emptyToNull @IsString() @MaxLength(50) discountCode?: string | null;
 
-  @ApiProperty({ enum: ['CARD', 'wallet', 'COD', 'zarinpal'] })
-  @IsIn(['CARD', 'wallet', 'COD', 'zarinpal'])
+  @ApiProperty({ enum: ['CARD', 'WALLET', 'COD', 'ZARINPAL'] })
+  @IsIn(['CARD', 'WALLET', 'COD', 'ZARINPAL'])
   paymentMethod!: PaymentMethod;
 }
 

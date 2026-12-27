@@ -22,6 +22,7 @@ import {
   SearchWorkOutAdmin,
 } from './dto/workout.dto.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import { AuthUser } from '../../common/types/auth-user.js';
 
 @Injectable()
 export class WorkoutService {
@@ -170,7 +171,7 @@ export class WorkoutService {
     const { gender, limit, page = 1, sortBy, title, coachId } = query
     const limitPage = this.getLimit(limit);
     const skip = (page - 1) * limitPage;
-    
+
     const where = {
       isPublished: true,
       ...(gender && gender !== undefined && { gender }),
@@ -395,8 +396,10 @@ export class WorkoutService {
     return { success: true };
   }
 
-  async togglePublish(userId: string, id: string) {
-    await this.checkPlanOwner(userId, id);
+  async togglePublish(userId: string, id: string, user: AuthUser) {
+    if (user.role === 'COACH') {
+      await this.checkPlanOwner(userId, id);
+    }
     const plan = await this.prisma.workoutPlan.findUnique({
       where: { id },
       select: { isPublished: true },

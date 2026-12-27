@@ -96,7 +96,7 @@ export class VariantsService {
       },
     });
     if (!cur) throw new NotFoundException('تنوع محصول یافت نشد');
-    this.assertCanEditCatalog(user, cur.product);
+    await this.assertCanEditCatalog(user, cur.product);
 
     const colorId = dto.colorId !== undefined ? dto.colorId || null : cur.colorId;
     const attrs = dto.attributes ? dto.attributes.map((a) => ({ attributeId: a.attributeId, value: a.value.trim() })) : cur.attributes;
@@ -131,7 +131,7 @@ export class VariantsService {
       select: { id: true, productId: true, product: { select: { status: true, createdByStoreId: true } } },
     });
     if (!cur) throw new NotFoundException('تنوع محصول یافت نشد');
-    this.assertCanEditCatalog(user, cur.product);
+    await this.assertCanEditCatalog(user, cur.product);
 
     return this.prisma.$transaction(async (tx) => {
       try {
@@ -156,7 +156,16 @@ export class VariantsService {
     };
     const data = await this.prisma.attributeDefinition.findMany({
       where,
-      ...(noDetail !== 'true' && { include: { category: { select: { name: true, id: true } } } }),
+      ...(noDetail !== true && {
+        include: {
+          category: {
+            select: {
+              name: true,
+              id: true,
+            },
+          },
+        },
+      }),
     });
     return { data };
   }
@@ -177,22 +186,40 @@ export class VariantsService {
     }
   }
 
-  async updateAttributeDefinition(id: string, body: AttributeDefinitionDto) {
-    const { categoryIds, ...rest } = body;
-    try {
-      await this.prisma.attributeDefinition.update({
-        where: { id },
-        data: { ...rest, category: { set: categoryIds ? categoryIds.map((i) => ({ id: i })) : [] } },
-      });
-      return { success: true };
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError) {
-        if (error.code === 'P2002') throw new BadRequestException('این کلید (key) قبلاً استفاده شده است');
-        if (error.code === 'P2025') throw new BadRequestException('رکورد مورد نظر یا یکی از دسته‌بندی‌ها یافت نشد');
+async updateAttributeDefinition(
+  id: string,
+  body: AttributeDefinitionDto,
+) {
+  const { categoryIds, ...rest } = body;
+
+  try {
+    await this.prisma.attributeDefinition.update({
+      where: { id },
+      data: {
+        ...rest,
+        ...(categoryIds !== undefined && {
+          category: {
+            set: categoryIds.map((id) => ({ id })),
+          },
+        }),
+      },
+    });
+
+    return { success: true };
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') {
+        throw new BadRequestException('این کلید (key) قبلاً استفاده شده است');
       }
-      throw error;
+
+      if (error.code === 'P2025') {
+        throw new BadRequestException('رکورد موردنظر یا یکی از دسته‌بندی‌ها یافت نشد');
+      }
     }
+
+    throw error;
   }
+}
 
   async deleteAttributeDefinition(id: string) {
     try {

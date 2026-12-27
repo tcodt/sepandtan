@@ -1,41 +1,96 @@
-import { IsString, IsOptional, IsArray, ValidateNested, ArrayMaxSize, MaxLength } from 'class-validator';
-import { Transform, Type } from 'class-transformer';
-import { ApiProperty, ApiPropertyOptional, PartialType, OmitType } from '@nestjs/swagger';
+// dto/ProductVariant.dto.ts
 
+import {
+  IsString,
+  IsOptional,
+  IsArray,
+  ValidateNested,
+  ArrayMaxSize,
+  MaxLength,
+  IsUUID,
+  IsNotEmpty,
+} from 'class-validator';
+
+import { Transform, Type } from 'class-transformer';
+
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  PartialType,
+  OmitType,
+} from '@nestjs/swagger';
+
+// مقدار یک ویژگی برای تنوع
 export class CreateAttributeValueDto {
-  @ApiProperty({ description: 'شناسه ویژگی' })
+  @ApiProperty({
+    example: 'uuid-attribute-size',
+    description: 'شناسه تعریف ویژگی؛ مانند شناسه ویژگی سایز',
+  })
   @IsString()
+  @IsNotEmpty()
   attributeId!: string;
 
-  @ApiProperty({ description: 'مقدار ویژگی', example: 'XL' })
+  @ApiProperty({
+    example: 'XL',
+    description: 'مقدار ویژگی؛ مانند XL، قرمز یا چرم',
+  })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
   value!: string;
 }
 
-/** تنوع = هویت کاتالوگی (رنگ + ویژگی‌ها). قیمت و موجودی در Offer است، نه اینجا */
+// ساخت تنوع محصول
 export class CreateProductVariantDto {
-  @ApiProperty({ example: 'مشکی - XL' })
+  @ApiProperty({
+    example: 'مشکی - XL',
+    description: 'نام نمایشی تنوع محصول',
+  })
   @IsString()
+  @IsNotEmpty()
   @MaxLength(200)
   name!: string;
 
-  @ApiProperty({ description: 'شناسه محصول' })
+  @ApiProperty({
+    example: 'uuid-product',
+    description: 'شناسه محصولی که این تنوع برای آن ساخته می‌شود',
+  })
   @IsString()
+  @IsNotEmpty()
   productId!: string;
 
-  @ApiPropertyOptional({ description: 'شناسه رنگ', example: 'id-qwd154-...' })
+  @ApiPropertyOptional({
+    example: 'uuid-color',
+    nullable: true,
+    description: 'شناسه رنگ انتخاب‌شده؛ در صورت نداشتن رنگ null ارسال شود.',
+  })
   @IsOptional()
   @Transform(({ value }) => (value === '' ? null : value))
   @IsString()
   colorId?: string | null;
 
-  @ApiPropertyOptional({ description: 'آدرس تصویر' })
+  @ApiPropertyOptional({
+    example: 'https://cdn.example.com/variant-black.jpg',
+    description: 'تصویر اختصاصی این تنوع',
+  })
   @IsOptional()
   @IsString()
   image?: string;
 
-  @ApiPropertyOptional({ type: [CreateAttributeValueDto] })
+  @ApiPropertyOptional({
+    type: [CreateAttributeValueDto],
+    example: [
+      {
+        attributeId: 'uuid-size',
+        value: 'XL',
+      },
+      {
+        attributeId: 'uuid-material',
+        value: 'Cotton',
+      },
+    ],
+    description: 'ویژگی‌های این تنوع؛ هر attributeId فقط یک بار مجاز است. حداکثر ۱۰ ویژگی.',
+  })
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)
@@ -44,4 +99,7 @@ export class CreateProductVariantDto {
   attributes?: CreateAttributeValueDto[];
 }
 
-export class UpdateProductVariantDto extends PartialType(OmitType(CreateProductVariantDto, ['productId'] as const)) { }
+// ویرایش تنوع
+export class UpdateProductVariantDto extends PartialType(
+  OmitType(CreateProductVariantDto, ['productId'] as const),
+) {}

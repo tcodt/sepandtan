@@ -46,6 +46,7 @@ import {
 import {
   RedisModule as IoredisRedisModule,
 } from '@songkeys/nestjs-redis';
+import { SettingModule } from './modules/settings/setting.module.js';
 @Module({
   imports: [
     IoredisRedisModule.forRoot({
@@ -78,6 +79,7 @@ import {
     DiscountQueueModule,
     SettlementQueueModule,
     SubscriptionModule,
+    SettingModule,
     AuthModule, // ورود
     UserModule, // کاربران
     AddressesModule, // آدرس

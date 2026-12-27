@@ -23,6 +23,7 @@ import {
   WorkoutPlanEntity, WorkoutPlanSummaryEntity,
   WorkoutDayEntity, WorkoutDayExerciseEntity,
 } from './entity/workout.entity.js';
+import type { AuthUser } from '../../common/types/auth-user.js';
 
 @ApiTags('Workout')
 @Controller('workout')
@@ -89,10 +90,10 @@ export class WorkoutController {
 
   @Patch('plan/:id/publish')
   @UseGuards(AccessTokenGuard)
-  @Roles('COACH')
-  @ApiOperation({ summary: 'انتشار / لغو انتشار برنامه (Coach)' })
-  togglePublish(@CurrentUser('id') userId: string, @Param('id') id: string) {
-    return this.workoutService.togglePublish(userId, id);
+  @Roles('COACH', 'SUPERADMIN', 'ADMIN')
+  @ApiOperation({ summary: 'انتشار / لغو انتشار برنامه (Admin & Coach)' })
+  togglePublish(@CurrentUser('id') userId: string, @Param('id') id: string, @CurrentUser('role') user: AuthUser) {
+    return this.workoutService.togglePublish(userId, id, user);
   }
 
   @Delete('plan/:id')
@@ -143,7 +144,8 @@ export class WorkoutController {
   @UseGuards(AccessTokenGuard)
   @Roles('COACH')
   @ApiOkResponse({ type: WorkoutDayEntity })
-  @ApiOperation({ summary: 'افزودن روز به برنامه (Coach)', description: `
+  @ApiOperation({
+    summary: 'افزودن روز به برنامه (Coach)', description: `
     * توجه خیلی مهم اینجا کلمه 
     * weekday 
     * خیلی مهمه معنی روزهای هفته رو میده مربی نباید خودش وارد کنه عدد رو تو باید به طور ثابت براش بزاری ...مثلا 

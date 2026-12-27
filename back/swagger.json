@@ -84,7 +84,7 @@
             "bearer": []
           }
         ],
-        "summary": "پیشنهادهای فروش من",
+        "summary": "پیشنهادهای فروش من (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -159,7 +159,7 @@
             "bearer": []
           }
         ],
-        "summary": "جستجوی کاتالوگ برای فروشنده (قبل از ساخت محصول جدید)",
+        "summary": "جستجوی کاتالوگ برای فروشنده (قبل از ساخت محصول جدید) (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -193,7 +193,7 @@
             "bearer": []
           }
         ],
-        "summary": "فروشندگان یک محصول (عمومی)",
+        "summary": "فروشندگان یک محصول (عمومی) (Public)",
         "tags": [
           "Offers"
         ]
@@ -236,7 +236,7 @@
             "bearer": []
           }
         ],
-        "summary": "ثبت قیمت و موجودی برای یک تنوع",
+        "summary": "ثبت قیمت و موجودی برای یک تنوع (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -289,7 +289,7 @@
             "bearer": []
           }
         ],
-        "summary": "ویرایش قیمت/موجودی/تخفیف",
+        "summary": "ویرایش قیمت/موجودی/تخفیف (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -327,7 +327,7 @@
             "bearer": []
           }
         ],
-        "summary": "حذف پیشنهاد",
+        "summary": "حذف پیشنهاد (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -370,7 +370,7 @@
             "bearer": []
           }
         ],
-        "summary": "ثبت/به‌روزرسانی دسته‌ای Offer برای یک محصول",
+        "summary": "ثبت/به‌روزرسانی دسته‌ای Offer برای یک محصول (Admin & Store)",
         "tags": [
           "Offers"
         ]
@@ -1449,6 +1449,702 @@
         "summary": "تغییر وضعیت اشتراک (Admin)",
         "tags": [
           "Subscription"
+        ]
+      }
+    },
+    "/setting/public/group/{group}": {
+      "get": {
+        "description": "\n      عمومی است و نیاز به ورود کاربر ندارد.\n      فقط تنظیماتی برگردانده می‌شوند که isPublic برابر true باشد.\n      خروجی به شکل یک آبجکت key/value است.\n\n      مثال:\n      GET /setting/public/group/general\n    ",
+        "operationId": "SettingController_getPublicGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "required": true,
+            "in": "path",
+            "description": "نام گروه تنظیمات",
+            "schema": {
+              "example": "general",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "دریافت تنظیمات عمومی یک گروه (Public)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/setting/public/key/{key}": {
+      "get": {
+        "description": "\n      دریافت یک تنظیم بر اساس کلید.\n      فقط تنظیماتی قابل دریافت هستند که isPublic برابر true باشد.\n      خروجی شامل مقدار value است.\n    ",
+        "operationId": "SettingController_getPublicKey",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "description": "کلید یکتای تنظیم",
+            "schema": {
+              "example": "contact.phone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "دریافت مقدار یک تنظیم عمومی (Public)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/setting/admin/key/{key}": {
+      "get": {
+        "description": "\n      مخصوص پنل مدیریت.\n      اطلاعات کامل تنظیم شامل key، group، value، isPublic و زمان‌های ثبت و به‌روزرسانی را برمی‌گرداند.\n    ",
+        "operationId": "SettingController_findOneKey",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "description": "کلید یکتای تنظیم",
+            "schema": {
+              "example": "contact.phone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "دریافت جزئیات یک تنظیم (Admin)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/setting/admin/group": {
+      "get": {
+        "description": "\n      مخصوص پنل مدیریت.\n      امکان فیلتر بر اساس group وجود دارد.\n      با detail=true مقدار value نیز در خروجی قرار می‌گیرد.\n      با detail=false فقط اطلاعات اصلی تنظیم برگردانده می‌شود.\n\n      مثال:\n      GET /setting/admin/group?group=general&detail=true\n    ",
+        "operationId": "SettingController_findAllGroup",
+        "parameters": [
+          {
+            "name": "group",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر بر اساس گروه تنظیمات",
+            "schema": {
+              "example": "general",
+              "type": "string"
+            }
+          },
+          {
+            "name": "detail",
+            "required": false,
+            "in": "query",
+            "description": "نمایش یا عدم نمایش مقدار تنظیمات",
+            "schema": {
+              "default": true,
+              "example": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "دریافت لیست تنظیمات پنل مدیریت (Admin)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/setting": {
+      "post": {
+        "description": "\n      عملیات Upsert است.\n      اگر key وجود نداشته باشد، تنظیم جدید ایجاد می‌شود.\n      اگر key از قبل وجود داشته باشد، اطلاعات آن به‌روزرسانی می‌شود.\n\n      فیلدهای اصلی:\n      key، value\n\n      فیلدهای اختیاری:\n      group، isPublic\n    ",
+        "operationId": "SettingController_upsert",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSiteSettingDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ایجاد یا به‌روزرسانی تنظیم (Admin)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/setting/{key}": {
+      "delete": {
+        "description": "حذف دائمی یک تنظیم بر اساس کلید یکتا.",
+        "operationId": "SettingController_delete",
+        "parameters": [
+          {
+            "name": "key",
+            "required": true,
+            "in": "path",
+            "description": "کلید یکتای تنظیم",
+            "schema": {
+              "example": "contact.phone",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "حذف تنظیم (Admin)",
+        "tags": [
+          "Setting"
+        ]
+      }
+    },
+    "/banner": {
+      "get": {
+        "description": "\n      مخصوص پنل مدیریت.\n      امکان جستجو بر اساس عنوان و زیرعنوان و فیلتر بر اساس فعال بودن بنر وجود دارد.\n      خروجی شامل آرایه banners و اطلاعات pagination است. \n    ",
+        "operationId": "BannerController_findAll",
+        "parameters": [
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "description": "ترتیب داده‌ها",
+            "schema": {
+              "nullable": true,
+              "example": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "شماره صفحه",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "تعداد آیتم در هر صفحه",
+            "schema": {
+              "example": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "جستجو در عنوان و زیرعنوان",
+            "schema": {
+              "example": "ارسال رایگان",
+              "type": "string"
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر وضعیت فعال بودن بنر",
+            "schema": {
+              "example": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "لیست بنرها (Admin)",
+        "tags": [
+          "Banner"
+        ]
+      },
+      "post": {
+        "description": "ایجاد بنر جدید در پنل مدیریت. فیلدهای الزامی: title، image و position.",
+        "operationId": "BannerController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBannerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ایجاد بنر (Admin)",
+        "tags": [
+          "Banner"
+        ]
+      }
+    },
+    "/banner/position": {
+      "get": {
+        "description": "\n      عمومی است و نیاز به ورود کاربر ندارد.\n      فقط بنرهای فعال و دارای بازه زمانی معتبر برگردانده می‌شوند.\n      اگر positions ارسال نشود، آرایه خالی برمی‌گردد.\n\n      نمونه:\n      GET /banner/position?positions=HOME&positions=PRODUCT\n\n      یا:\n      GET /banner/position?positions=HOME,PRODUCT\n    ",
+        "operationId": "BannerController_find",
+        "parameters": [
+          {
+            "name": "positions",
+            "required": false,
+            "in": "query",
+            "description": "موقعیت‌های موردنظر برای نمایش بنر",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "HOME",
+                  "SIDEBAR",
+                  "MOBILE",
+                  "OFF",
+                  "PRODUCT",
+                  "COACH",
+                  "PLAN",
+                  "ALL",
+                  "STORES"
+                ]
+              }
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "دریافت بنرهای قابل نمایش (Public)",
+        "tags": [
+          "Banner"
+        ]
+      }
+    },
+    "/banner/click/{id}": {
+      "post": {
+        "description": "برای ثبت آمار کلیک بنر استفاده می‌شود. نیازی به ورود کاربر ندارد و پاسخ موفق بدون محتوا است.",
+        "operationId": "BannerController_trackClick",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه UUID بنر",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": ""
+          }
+        },
+        "summary": "ثبت کلیک روی بنر (Public)",
+        "tags": [
+          "Banner"
+        ]
+      }
+    },
+    "/banner/{id}": {
+      "put": {
+        "description": "تمام فیلدهای ایجاد بنر اختیاری هستند؛ فقط فیلدهای ارسال‌شده تغییر می‌کنند.",
+        "operationId": "BannerController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه UUID بنر",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBannerDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ویرایش بنر (Admin)",
+        "tags": [
+          "Banner"
+        ]
+      },
+      "delete": {
+        "description": "حذف دائمی بنر با شناسه آن.",
+        "operationId": "BannerController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه UUID بنر",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "حذف بنر (Admin)",
+        "tags": [
+          "Banner"
+        ]
+      }
+    },
+    "/seo": {
+      "get": {
+        "description": "\n      مخصوص پنل مدیریت.\n      امکان جستجو و فیلتر بر اساس وضعیت انتشار، noIndex، noFollow و نمایش در فوتر وجود دارد.\n      خروجی شامل items و pagination است.\n    ",
+        "operationId": "SeoController_findAll",
+        "parameters": [
+          {
+            "name": "order",
+            "required": false,
+            "in": "query",
+            "description": "ترتیب داده‌ها",
+            "schema": {
+              "nullable": true,
+              "example": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "شماره صفحه",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "تعداد آیتم در هر صفحه",
+            "schema": {
+              "example": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "جستجو در مسیر، عنوان صفحه و توضیحات",
+            "schema": {
+              "example": "mobile",
+              "type": "string"
+            }
+          },
+          {
+            "name": "noIndex",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر صفحات دارای noIndex",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "noFollow",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر صفحات دارای noFollow",
+            "schema": {
+              "example": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "isPublished",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر وضعیت انتشار صفحه",
+            "schema": {
+              "example": true,
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "showInFooter",
+            "required": false,
+            "in": "query",
+            "description": "فیلتر نمایش در فوتر",
+            "schema": {
+              "example": true,
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "لیست صفحات SEO (Admin)",
+        "tags": [
+          "SEO"
+        ]
+      },
+      "post": {
+        "description": "\n      ایجاد اطلاعات SEO برای یک مسیر جدید.\n      pagePath باید یکتا باشد.\n      اگر برای مسیر موردنظر قبلاً SEO ثبت شده باشد، خطای 400 دریافت می‌شود.\n    ",
+        "operationId": "SeoController_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateSeoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ایجاد اطلاعات SEO (Admin)",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/seo/by-path": {
+      "get": {
+        "description": "\n      عمومی است و نیاز به ورود کاربر ندارد.\n      مسیر صفحه را با pagePath ارسال کن.\n\n      نمونه:\n      GET /seo/by-path?pagePath=/products/mobile\n\n      اگر برای مسیر اطلاعاتی ثبت نشده باشد، یک خروجی پیش‌فرض با مقادیر null و تنظیمات پیش‌فرض برمی‌گردد.\n    ",
+        "operationId": "SeoController_findByPath",
+        "parameters": [
+          {
+            "name": "pagePath",
+            "required": true,
+            "in": "query",
+            "description": "مسیر کامل صفحه‌ای که اطلاعات SEO آن درخواست شده است.",
+            "schema": {
+              "example": "/products/mobile",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "summary": "دریافت اطلاعات SEO بر اساس مسیر صفحه (Public)",
+        "tags": [
+          "SEO"
+        ]
+      }
+    },
+    "/seo/{id}": {
+      "get": {
+        "description": "دریافت تمام اطلاعات ثبت‌شده برای یک صفحه با شناسه آن؛ مخصوص پنل مدیریت.",
+        "operationId": "SeoController_findOne",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه رکورد SEO",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "جزئیات یک صفحه SEO (Admin)",
+        "tags": [
+          "SEO"
+        ]
+      },
+      "put": {
+        "description": "\n      تمام فیلدها اختیاری هستند.\n      فقط فیلدهایی که ارسال شوند تغییر می‌کنند.\n      در صورت تغییر pagePath، مسیر جدید نباید متعلق به رکورد دیگری باشد.\n    ",
+        "operationId": "SeoController_update",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه رکورد SEO",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateSeoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "ویرایش اطلاعات SEO (Admin)",
+        "tags": [
+          "SEO"
+        ]
+      },
+      "delete": {
+        "description": "حذف دائمی اطلاعات SEO مربوط به شناسه ارسال‌شده.",
+        "operationId": "SeoController_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "شناسه رکورد SEO",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "حذف اطلاعات SEO (Admin)",
+        "tags": [
+          "SEO"
         ]
       }
     },
@@ -4289,6 +4985,16 @@
       "post": {
         "operationId": "DiscountsController_validate",
         "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ValidateDiscountDto"
+              }
+            }
+          }
+        },
         "responses": {
           "201": {
             "description": ""
@@ -5525,6 +6231,7 @@
     },
     "/variants": {
       "post": {
+        "description": "\n      ایجاد یک تنوع برای محصول.\n      اطلاعات قابل ارسال:\n      - productId: شناسه محصول\n      - name: نام نمایشی تنوع\n      - colorId: شناسه رنگ (اختیاری)\n      - image: تصویر تنوع (اختیاری)\n      - attributes: آرایه ویژگی‌ها (اختیاری)\n\n      نکته:\n      اگر تنوعی با همین ترکیب رنگ و ویژگی‌ها وجود داشته باشد،\n      تنوع موجود برگردانده می‌شود و تنوع تکراری ساخته نمی‌شود.\n\n      قیمت و موجودی در این API ثبت نمی‌شوند.\n      برای ثبت قیمت و موجودی باید از API مربوط به Offer استفاده شود.\n    ",
         "operationId": "VariantsController_createVariant",
         "parameters": [],
         "requestBody": {
@@ -5547,7 +6254,7 @@
             "bearer": []
           }
         ],
-        "summary": "ساخت تنوع (اگر وجود داشته باشد همان برگردانده می‌شود)",
+        "summary": "ساخت تنوع محصول (Admin & Store)",
         "tags": [
           "Variants"
         ]
@@ -5555,14 +6262,19 @@
     },
     "/variants/attribute-definition": {
       "get": {
+        "description": "\n      دریافت ویژگی‌هایی مانند سایز، جنس، مدل و غیره.\n\n      امکان فیلتر بر اساس دسته‌بندی و جستجو وجود دارد.\n      اگر noDetail=true باشد، اطلاعات دسته‌بندی‌های متصل به ویژگی نمایش داده نمی‌شود.\n    ",
         "operationId": "VariantsController_getAttributeDefinition",
         "parameters": [
           {
             "name": "categoryId",
             "required": false,
             "in": "query",
-            "description": "آیدی دسته‌بندی‌ها (ارسال به‌صورت کاما جدا شده یا پارامترهای متعدد)",
+            "description": "شناسه دسته‌بندی‌ها؛ چند مقدار با کاما یا پارامترهای تکراری",
             "schema": {
+              "example": [
+                "uuid-category-1",
+                "uuid-category-2"
+              ],
               "type": "array",
               "items": {
                 "type": "string"
@@ -5573,8 +6285,9 @@
             "name": "search",
             "required": false,
             "in": "query",
-            "description": "جستجو برای label , key",
+            "description": "جستجو در عنوان فارسی یا کلید انگلیسی",
             "schema": {
+              "example": "سایز",
               "type": "string"
             }
           },
@@ -5582,9 +6295,10 @@
             "name": "noDetail",
             "required": false,
             "in": "query",
-            "description": "زمانی که نیازی به جزئیات نیست و فقط لیست ارسال میشه",
+            "description": "عدم دریافت اطلاعات دسته‌بندی‌های متصل",
             "schema": {
-              "type": "string"
+              "example": true,
+              "type": "boolean"
             }
           }
         ],
@@ -5598,11 +6312,13 @@
             "bearer": []
           }
         ],
+        "summary": "دریافت لیست ویژگی‌های قابل انتخاب (Admin & Store)",
         "tags": [
           "Variants"
         ]
       },
       "post": {
+        "description": "\n      ایجاد یک ویژگی جدید برای استفاده در تنوع محصولات.\n\n      مثال:\n      key = size\n      label = سایز\n      categoryIds = شناسه دسته‌بندی‌های مرتبط\n\n      مقدار key باید یکتا باشد.\n    ",
         "operationId": "VariantsController_createAttributeDefinition",
         "parameters": [],
         "requestBody": {
@@ -5625,6 +6341,7 @@
             "bearer": []
           }
         ],
+        "summary": "ساخت تعریف ویژگی (Admin)",
         "tags": [
           "Variants"
         ]
@@ -5632,12 +6349,14 @@
     },
     "/variants/attribute-definition/{id}": {
       "put": {
+        "description": "\n      ویرایش عنوان، کلید و دسته‌بندی‌های مرتبط با ویژگی.\n      در حال حاضر key و label الزامی هستند.\n      اگر categoryIds ارسال شود، ارتباط دسته‌بندی‌ها جایگزین می‌شود.\n    ",
         "operationId": "VariantsController_updateAttributeDefinition",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "شناسه تعریف ویژگی",
             "schema": {
               "type": "string"
             }
@@ -5663,17 +6382,20 @@
             "bearer": []
           }
         ],
+        "summary": "ویرایش تعریف ویژگی (Admin)",
         "tags": [
           "Variants"
         ]
       },
       "delete": {
+        "description": "\n      حذف یک تعریف ویژگی.\n      اگر ویژگی در تنوع محصولات استفاده شده باشد، حذف آن امکان‌پذیر نیست.\n    ",
         "operationId": "VariantsController_deleteAttributeDefinition",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "شناسه تعریف ویژگی",
             "schema": {
               "type": "string"
             }
@@ -5689,6 +6411,7 @@
             "bearer": []
           }
         ],
+        "summary": "حذف تعریف ویژگی (Admin)",
         "tags": [
           "Variants"
         ]
@@ -5696,12 +6419,14 @@
     },
     "/variants/{id}": {
       "get": {
+        "description": "\n      دریافت تمام تنوع‌های ثبت‌شده برای یک محصول.\n\n      اطلاعات خروجی:\n      - مشخصات تنوع\n      - رنگ\n      - ویژگی‌ها\n      - تعداد Offerهای متصل\n\n      قیمت و موجودی در خروجی این API وجود ندارند.\n      برای دریافت قیمت و موجودی باید API مربوط به Offer فراخوانی شود.\n    ",
         "operationId": "VariantsController_getVariants",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "شناسه محصول",
             "schema": {
               "type": "string"
             }
@@ -5712,7 +6437,7 @@
             "description": ""
           }
         },
-        "summary": "تنوع‌های یک محصول (بدون قیمت؛ قیمت در /offers/product/:id)",
+        "summary": "دریافت تنوع‌های یک محصول (Public)",
         "tags": [
           "Variants"
         ]
@@ -5720,12 +6445,14 @@
     },
     "/variants/{variantId}": {
       "put": {
+        "description": "\n      ویرایش اطلاعات یک تنوع موجود.\n\n      تمام فیلدها اختیاری هستند.\n      فقط فیلدهای ارسال‌شده تغییر می‌کنند.\n\n      اگر attributes ارسال شود، تمام ویژگی‌های قبلی با آرایه جدید جایگزین می‌شوند.\n      اگر colorId برابر null یا رشته خالی باشد، رنگ تنوع حذف می‌شود.\n\n      تغییر هویت تنوع ممکن است با تنوع دیگری تداخل داشته باشد.\n    ",
         "operationId": "VariantsController_updateVariant",
         "parameters": [
           {
             "name": "variantId",
             "required": true,
             "in": "path",
+            "description": "شناسه تنوع محصول",
             "schema": {
               "type": "string"
             }
@@ -5751,17 +6478,20 @@
             "bearer": []
           }
         ],
+        "summary": "ویرایش تنوع محصول (Admin & Store)",
         "tags": [
           "Variants"
         ]
       },
       "delete": {
+        "description": "\n      حذف یک تنوع محصول.\n\n      اگر تنوع در سفارش‌های قبلی استفاده شده باشد،\n      حذف آن امکان‌پذیر نیست.\n\n      Offerهای متصل و ویژگی‌های تنوع نیز حذف می‌شوند.\n    ",
         "operationId": "VariantsController_deleteVariant",
         "parameters": [
           {
             "name": "variantId",
             "required": true,
             "in": "path",
+            "description": "شناسه تنوع محصول",
             "schema": {
               "type": "string"
             }
@@ -5777,6 +6507,7 @@
             "bearer": []
           }
         ],
+        "summary": "حذف تنوع محصول (Admin & Store)",
         "tags": [
           "Variants"
         ]
@@ -6062,7 +6793,7 @@
             "description": ""
           }
         },
-        "summary": "ثبت سفارش (هدر اختیاری Idempotency-Key)",
+        "summary": "ثبت سفارش (هدر اختیاری Idempotency-Key) (User)",
         "tags": [
           "Orders"
         ]
@@ -6087,7 +6818,7 @@
             "description": ""
           }
         },
-        "summary": "پیش‌نمایش قیمت نهایی با تخفیف و ارسال (چیزی ثبت نمی‌شود)",
+        "summary": "پیش‌نمایش قیمت نهایی با تخفیف و ارسال (چیزی ثبت نمی‌شود)  (User)",
         "tags": [
           "Orders"
         ]
@@ -6203,7 +6934,7 @@
             "description": ""
           }
         },
-        "summary": "سفارش‌های من",
+        "summary": "سفارش‌های من (ALL Role)",
         "tags": [
           "Orders"
         ]
@@ -6319,7 +7050,7 @@
             "description": ""
           }
         },
-        "summary": "لیست checkoutها (ادمین)",
+        "summary": "لیست تسویه حساب (Admin)",
         "tags": [
           "Orders"
         ]
@@ -6388,7 +7119,7 @@
             "description": ""
           }
         },
-        "summary": "لیست سفارش‌های فروشگاه‌ها (ادمین)",
+        "summary": "لیست سفارش‌های فروشگاه‌ها (Admin)",
         "tags": [
           "Orders"
         ]
@@ -6422,7 +7153,7 @@
             "description": ""
           }
         },
-        "summary": "ادمین: ثبت پرداخت کارت‌به‌کارت یا نقدی",
+        "summary": "ثبت پرداخت کارت‌ به‌کارت یا نقدی (Admin)",
         "tags": [
           "Orders"
         ]
@@ -6499,7 +7230,7 @@
             "description": ""
           }
         },
-        "summary": "سفارش‌های فروشگاه (فقط فروشگاه خودت)",
+        "summary": "سفارش‌های فروشگاه (Admin & Store)",
         "tags": [
           "Orders"
         ]
@@ -6523,7 +7254,7 @@
             "description": ""
           }
         },
-        "summary": "جزئیات checkout (مالک یا ادمین)",
+        "summary": "جزئیات checkout (مالک یا ادمین) (Admin & User)",
         "tags": [
           "Orders"
         ]
@@ -6547,7 +7278,7 @@
             "description": ""
           }
         },
-        "summary": "جزئیات سفارش فروشگاه (خریدار، فروشنده‌ی همان سفارش، ادمین)",
+        "summary": "جزئیات سفارش فروشگاه (خریدار، فروشنده‌ی همان سفارش، ادمین) (Admin & Store)",
         "tags": [
           "Orders"
         ]
@@ -6581,7 +7312,7 @@
             "description": ""
           }
         },
-        "summary": "تغییر وضعیت سفارش فروشگاه (processing → shipped → delivered)",
+        "summary": "تغییر وضعیت سفارش فروشگاه (processing → shipped → delivered) (Admin & Store)",
         "tags": [
           "Orders"
         ]
@@ -6605,7 +7336,7 @@
             "description": ""
           }
         },
-        "summary": "لغو سفارش پرداخت‌نشده",
+        "summary": "لغو سفارش پرداخت‌ نشده (All Role)",
         "tags": [
           "Orders"
         ]
@@ -6639,7 +7370,7 @@
             "description": ""
           }
         },
-        "summary": "ویرایش آدرس تحویل",
+        "summary": "ویرایش آدرس تحویل (All Role)",
         "tags": [
           "Orders"
         ]
@@ -11944,7 +12675,7 @@
             "description": ""
           }
         },
-        "summary": "انتشار / لغو انتشار برنامه (Coach)",
+        "summary": "انتشار / لغو انتشار برنامه (Admin & Coach)",
         "tags": [
           "Workout"
         ]
@@ -15489,12 +16220,13 @@
         "properties": {
           "attributeId": {
             "type": "string",
-            "description": "شناسه ویژگی"
+            "example": "uuid-attribute-size",
+            "description": "شناسه تعریف ویژگی؛ مانند شناسه ویژگی سایز"
           },
           "value": {
             "type": "string",
-            "description": "مقدار ویژگی",
-            "example": "XL"
+            "example": "XL",
+            "description": "مقدار ویژگی؛ مانند XL، قرمز یا چرم"
           }
         },
         "required": [
@@ -16309,6 +17041,422 @@
         "required": [
           "status"
         ]
+      },
+      "CreateSiteSettingDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "example": "contact.phone",
+            "description": "کلید یکتای تنظیم؛ برای مثال contact.phone"
+          },
+          "group": {
+            "type": "string",
+            "example": "general",
+            "default": "general",
+            "description": "گروه تنظیم؛ برای دسته‌بندی تنظیمات سایت"
+          },
+          "value": {
+            "type": "object",
+            "description": "مقدار تنظیم؛ می‌تواند رشته، عدد، بولین، آرایه یا آبجکت JSON باشد.",
+            "examples": [
+              "021-12345678",
+              10,
+              true,
+              {
+                "title": "مارکتینو"
+              }
+            ]
+          },
+          "isPublic": {
+            "type": "boolean",
+            "example": true,
+            "default": true,
+            "description": "آیا این تنظیم از API عمومی قابل دریافت باشد؟"
+          }
+        },
+        "required": [
+          "key",
+          "value"
+        ]
+      },
+      "CreateBannerDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "ارسال رایگان",
+            "description": "عنوان اصلی بنر"
+          },
+          "image": {
+            "type": "string",
+            "example": "https://cdn.example.com/banner.jpg",
+            "description": "آدرس تصویر دسکتاپ"
+          },
+          "imageMobile": {
+            "type": "string",
+            "example": "https://cdn.example.com/banner-mobile.jpg",
+            "description": "آدرس تصویر موبایل؛ در صورت خالی بودن می‌توان از تصویر دسکتاپ استفاده کرد."
+          },
+          "subtitle": {
+            "type": "string",
+            "example": "ارسال رایگان برای خریدهای بالای یک میلیون تومان"
+          },
+          "link": {
+            "type": "string",
+            "example": "/products",
+            "description": "مسیر داخلی یا آدرس مقصد با کلیک روی بنر"
+          },
+          "ctaText": {
+            "type": "string",
+            "example": "مشاهده محصولات"
+          },
+          "ctaColor": {
+            "type": "string",
+            "example": "#ffffff",
+            "description": "رنگ متن دکمه به صورت HEX"
+          },
+          "ctaBg": {
+            "type": "string",
+            "example": "#ff5722",
+            "description": "رنگ پس‌زمینه دکمه به صورت HEX"
+          },
+          "campaign": {
+            "type": "string",
+            "example": "جشنواره نوروز",
+            "description": "نام کمپین تبلیغاتی"
+          },
+          "position": {
+            "type": "array",
+            "example": [
+              "HOME",
+              "PRODUCT"
+            ],
+            "description": "موقعیت‌های نمایش بنر. حداقل یک موقعیت باید انتخاب شود.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "HOME",
+                "SIDEBAR",
+                "MOBILE",
+                "OFF",
+                "PRODUCT",
+                "COACH",
+                "PLAN",
+                "ALL",
+                "STORES"
+              ]
+            }
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0,
+            "description": "اولویت نمایش؛ عدد کمتر زودتر نمایش داده می‌شود."
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true,
+            "description": "فعال یا غیرفعال بودن بنر"
+          },
+          "startsAt": {
+            "type": "string",
+            "example": "2026-12-30T00:00:00.000Z",
+            "description": "زمان شروع نمایش؛ در صورت خالی بودن محدودیت شروع ندارد."
+          },
+          "endsAt": {
+            "type": "string",
+            "example": "2027-01-15T23:59:59.000Z",
+            "description": "زمان پایان نمایش؛ در صورت خالی بودن محدودیت پایان ندارد."
+          }
+        },
+        "required": [
+          "title",
+          "image",
+          "position"
+        ]
+      },
+      "UpdateBannerDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "example": "ارسال رایگان",
+            "description": "عنوان اصلی بنر"
+          },
+          "image": {
+            "type": "string",
+            "example": "https://cdn.example.com/banner.jpg",
+            "description": "آدرس تصویر دسکتاپ"
+          },
+          "imageMobile": {
+            "type": "string",
+            "example": "https://cdn.example.com/banner-mobile.jpg",
+            "description": "آدرس تصویر موبایل؛ در صورت خالی بودن می‌توان از تصویر دسکتاپ استفاده کرد."
+          },
+          "subtitle": {
+            "type": "string",
+            "example": "ارسال رایگان برای خریدهای بالای یک میلیون تومان"
+          },
+          "link": {
+            "type": "string",
+            "example": "/products",
+            "description": "مسیر داخلی یا آدرس مقصد با کلیک روی بنر"
+          },
+          "ctaText": {
+            "type": "string",
+            "example": "مشاهده محصولات"
+          },
+          "ctaColor": {
+            "type": "string",
+            "example": "#ffffff",
+            "description": "رنگ متن دکمه به صورت HEX"
+          },
+          "ctaBg": {
+            "type": "string",
+            "example": "#ff5722",
+            "description": "رنگ پس‌زمینه دکمه به صورت HEX"
+          },
+          "campaign": {
+            "type": "string",
+            "example": "جشنواره نوروز",
+            "description": "نام کمپین تبلیغاتی"
+          },
+          "position": {
+            "type": "array",
+            "example": [
+              "HOME",
+              "PRODUCT"
+            ],
+            "description": "موقعیت‌های نمایش بنر. حداقل یک موقعیت باید انتخاب شود.",
+            "items": {
+              "type": "string",
+              "enum": [
+                "HOME",
+                "SIDEBAR",
+                "MOBILE",
+                "OFF",
+                "PRODUCT",
+                "COACH",
+                "PLAN",
+                "ALL",
+                "STORES"
+              ]
+            }
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0,
+            "description": "اولویت نمایش؛ عدد کمتر زودتر نمایش داده می‌شود."
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true,
+            "description": "فعال یا غیرفعال بودن بنر"
+          },
+          "startsAt": {
+            "type": "string",
+            "example": "2026-12-30T00:00:00.000Z",
+            "description": "زمان شروع نمایش؛ در صورت خالی بودن محدودیت شروع ندارد."
+          },
+          "endsAt": {
+            "type": "string",
+            "example": "2027-01-15T23:59:59.000Z",
+            "description": "زمان پایان نمایش؛ در صورت خالی بودن محدودیت پایان ندارد."
+          }
+        }
+      },
+      "CreateSeoDto": {
+        "type": "object",
+        "properties": {
+          "pagePath": {
+            "type": "string",
+            "example": "/products/mobile",
+            "description": "مسیر یکتای صفحه؛ با / شروع شود."
+          },
+          "pageTitle": {
+            "type": "string",
+            "example": "فروشگاه مارکتینو | خرید آنلاین موبایل",
+            "description": "عنوان نمایشی صفحه"
+          },
+          "content": {
+            "type": "string",
+            "example": "## خرید موبایل\n\nمشاهده جدیدترین گوشی‌ها...",
+            "description": "محتوای اصلی صفحه با فرمت Markdown"
+          },
+          "isPublished": {
+            "type": "boolean",
+            "example": true,
+            "default": true,
+            "description": "آیا صفحه منتشر شده و برای عموم قابل مشاهده باشد؟"
+          },
+          "showInFooter": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "آیا لینک صفحه در فوتر سایت نمایش داده شود؟"
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "minimum": 0,
+            "description": "ترتیب نمایش صفحه در فوتر؛ عدد کمتر زودتر نمایش داده می‌شود."
+          },
+          "title": {
+            "type": "string",
+            "example": "خرید موبایل | مارکتینو",
+            "description": "عنوان صفحه برای موتورهای جستجو (Title Tag)"
+          },
+          "description": {
+            "type": "string",
+            "example": "خرید انواع گوشی موبایل با بهترین قیمت و ارسال سریع.",
+            "description": "توضیحات متا (Meta Description)"
+          },
+          "keywords": {
+            "type": "string",
+            "example": "خرید موبایل, گوشی, سامسونگ, اپل",
+            "description": "کلمات کلیدی صفحه"
+          },
+          "ogTitle": {
+            "type": "string",
+            "example": "خرید موبایل از مارکتینو",
+            "description": "عنوان هنگام اشتراک‌گذاری در شبکه‌های اجتماعی"
+          },
+          "ogDescription": {
+            "type": "string",
+            "example": "جدیدترین گوشی‌های بازار را در مارکتینو ببینید.",
+            "description": "توضیحات هنگام اشتراک‌گذاری در شبکه‌های اجتماعی"
+          },
+          "ogImage": {
+            "type": "string",
+            "example": "https://cdn.example.com/seo/mobile.jpg",
+            "description": "تصویر اشتراک‌گذاری صفحه (Open Graph Image)"
+          },
+          "canonical": {
+            "type": "string",
+            "example": "https://marketino.com/products/mobile",
+            "description": "آدرس اصلی و ترجیحی صفحه (Canonical URL)"
+          },
+          "jsonLd": {
+            "type": "object",
+            "example": {
+              "@context": "https://schema.org",
+              "@type": "WebPage",
+              "name": "خرید موبایل"
+            },
+            "description": "اطلاعات ساختاریافته صفحه با فرمت JSON-LD"
+          },
+          "noIndex": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "در صورت true بودن، صفحه نباید توسط موتورهای جستجو ایندکس شود."
+          },
+          "noFollow": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "در صورت true بودن، موتورهای جستجو نباید لینک‌های صفحه را دنبال کنند."
+          }
+        },
+        "required": [
+          "pagePath"
+        ]
+      },
+      "UpdateSeoDto": {
+        "type": "object",
+        "properties": {
+          "pagePath": {
+            "type": "string",
+            "example": "/products/mobile",
+            "description": "مسیر یکتای صفحه؛ با / شروع شود."
+          },
+          "pageTitle": {
+            "type": "string",
+            "example": "فروشگاه مارکتینو | خرید آنلاین موبایل",
+            "description": "عنوان نمایشی صفحه"
+          },
+          "content": {
+            "type": "string",
+            "example": "## خرید موبایل\n\nمشاهده جدیدترین گوشی‌ها...",
+            "description": "محتوای اصلی صفحه با فرمت Markdown"
+          },
+          "isPublished": {
+            "type": "boolean",
+            "example": true,
+            "default": true,
+            "description": "آیا صفحه منتشر شده و برای عموم قابل مشاهده باشد؟"
+          },
+          "showInFooter": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "آیا لینک صفحه در فوتر سایت نمایش داده شود؟"
+          },
+          "sortOrder": {
+            "type": "number",
+            "example": 0,
+            "minimum": 0,
+            "description": "ترتیب نمایش صفحه در فوتر؛ عدد کمتر زودتر نمایش داده می‌شود."
+          },
+          "title": {
+            "type": "string",
+            "example": "خرید موبایل | مارکتینو",
+            "description": "عنوان صفحه برای موتورهای جستجو (Title Tag)"
+          },
+          "description": {
+            "type": "string",
+            "example": "خرید انواع گوشی موبایل با بهترین قیمت و ارسال سریع.",
+            "description": "توضیحات متا (Meta Description)"
+          },
+          "keywords": {
+            "type": "string",
+            "example": "خرید موبایل, گوشی, سامسونگ, اپل",
+            "description": "کلمات کلیدی صفحه"
+          },
+          "ogTitle": {
+            "type": "string",
+            "example": "خرید موبایل از مارکتینو",
+            "description": "عنوان هنگام اشتراک‌گذاری در شبکه‌های اجتماعی"
+          },
+          "ogDescription": {
+            "type": "string",
+            "example": "جدیدترین گوشی‌های بازار را در مارکتینو ببینید.",
+            "description": "توضیحات هنگام اشتراک‌گذاری در شبکه‌های اجتماعی"
+          },
+          "ogImage": {
+            "type": "string",
+            "example": "https://cdn.example.com/seo/mobile.jpg",
+            "description": "تصویر اشتراک‌گذاری صفحه (Open Graph Image)"
+          },
+          "canonical": {
+            "type": "string",
+            "example": "https://marketino.com/products/mobile",
+            "description": "آدرس اصلی و ترجیحی صفحه (Canonical URL)"
+          },
+          "jsonLd": {
+            "type": "object",
+            "example": {
+              "@context": "https://schema.org",
+              "@type": "WebPage",
+              "name": "خرید موبایل"
+            },
+            "description": "اطلاعات ساختاریافته صفحه با فرمت JSON-LD"
+          },
+          "noIndex": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "در صورت true بودن، صفحه نباید توسط موتورهای جستجو ایندکس شود."
+          },
+          "noFollow": {
+            "type": "boolean",
+            "example": false,
+            "default": false,
+            "description": "در صورت true بودن، موتورهای جستجو نباید لینک‌های صفحه را دنبال کنند."
+          }
+        }
       },
       "TrainingGoalSummaryDto": {
         "type": "object",
@@ -18805,6 +19953,195 @@
           "media"
         ]
       },
+      "ProductStoreDto": {
+        "type": "object",
+        "properties": {
+          "commissionRate": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductImageDto": {
+        "type": "object",
+        "properties": {
+          "alt": {
+            "type": "string"
+          },
+          "url": {
+            "type": "string"
+          }
+        }
+      },
+      "ProductDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "storeId": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "slug": {
+            "type": "string"
+          },
+          "store": {
+            "$ref": "#/components/schemas/ProductStoreDto"
+          },
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProductImageDto"
+            }
+          }
+        }
+      },
+      "ColorDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        }
+      },
+      "DiscountInfoDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "value": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "endsAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        }
+      },
+      "VariantDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "color": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ColorDto"
+              }
+            ]
+          },
+          "price": {
+            "type": "string"
+          },
+          "sku": {
+            "type": "string"
+          },
+          "attributes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "discount": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiscountInfoDto"
+              }
+            ]
+          }
+        }
+      },
+      "CartItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "quantity": {
+            "type": "number"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "variantId": {
+            "type": "string"
+          },
+          "product": {
+            "$ref": "#/components/schemas/ProductDto"
+          },
+          "variant": {
+            "$ref": "#/components/schemas/VariantDto"
+          },
+          "totalPrice": {
+            "type": "number"
+          },
+          "totalDiscount": {
+            "type": "number"
+          }
+        }
+      },
+      "StoreDto": {
+        "type": "object",
+        "properties": {
+          "storeId": {
+            "type": "string"
+          },
+          "storeName": {
+            "type": "string"
+          },
+          "storeSlug": {
+            "type": "string"
+          },
+          "commissionRate": {
+            "type": "string"
+          },
+          "carts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CartItemDto"
+            }
+          }
+        }
+      },
+      "ValidateDiscountDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "example": "summer"
+          },
+          "stores": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StoreDto"
+            }
+          }
+        }
+      },
       "CreateDiscountDto": {
         "type": "object",
         "properties": {
@@ -18861,6 +20198,12 @@
             ]
           },
           "storeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coachIds": {
             "type": "array",
             "items": {
               "type": "string"
@@ -18932,6 +20275,12 @@
             ]
           },
           "storeIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "coachIds": {
             "type": "array",
             "items": {
               "type": "string"
@@ -19449,22 +20798,37 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "مشکی - XL"
+            "example": "مشکی - XL",
+            "description": "نام نمایشی تنوع محصول"
           },
           "productId": {
             "type": "string",
-            "description": "شناسه محصول"
+            "example": "uuid-product",
+            "description": "شناسه محصولی که این تنوع برای آن ساخته می‌شود"
           },
           "colorId": {
             "type": "object",
-            "description": "شناسه رنگ",
-            "example": "id-qwd154-..."
+            "example": "uuid-color",
+            "nullable": true,
+            "description": "شناسه رنگ انتخاب‌شده؛ در صورت نداشتن رنگ null ارسال شود."
           },
           "image": {
             "type": "string",
-            "description": "آدرس تصویر"
+            "example": "https://cdn.example.com/variant-black.jpg",
+            "description": "تصویر اختصاصی این تنوع"
           },
           "attributes": {
+            "example": [
+              {
+                "attributeId": "uuid-size",
+                "value": "XL"
+              },
+              {
+                "attributeId": "uuid-material",
+                "value": "Cotton"
+              }
+            ],
+            "description": "ویژگی‌های این تنوع؛ هر attributeId فقط یک بار مجاز است. حداکثر ۱۰ ویژگی.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreateAttributeValueDto"
@@ -19481,19 +20845,20 @@
         "properties": {
           "key": {
             "type": "string",
-            "description": "کلید انگلیسی (یکتا)",
-            "example": "size"
+            "example": "size",
+            "description": "کلید انگلیسی و یکتای ویژگی؛ برای استفاده در سیستم"
           },
           "label": {
             "type": "string",
-            "description": "برچسب فارسی",
-            "example": "سایز"
+            "example": "سایز",
+            "description": "عنوان قابل نمایش ویژگی در پنل و فرانت"
           },
           "categoryIds": {
-            "description": "آیدی دسته‌بندی‌ها",
             "example": [
-              "01"
+              "uuid-category-1",
+              "uuid-category-2"
             ],
+            "description": "شناسه دسته‌بندی‌هایی که این ویژگی برای آن‌ها قابل استفاده است.",
             "type": "array",
             "items": {
               "type": "string"
@@ -19510,18 +20875,32 @@
         "properties": {
           "name": {
             "type": "string",
-            "example": "مشکی - XL"
+            "example": "مشکی - XL",
+            "description": "نام نمایشی تنوع محصول"
           },
           "colorId": {
             "type": "object",
-            "description": "شناسه رنگ",
-            "example": "id-qwd154-..."
+            "example": "uuid-color",
+            "nullable": true,
+            "description": "شناسه رنگ انتخاب‌شده؛ در صورت نداشتن رنگ null ارسال شود."
           },
           "image": {
             "type": "string",
-            "description": "آدرس تصویر"
+            "example": "https://cdn.example.com/variant-black.jpg",
+            "description": "تصویر اختصاصی این تنوع"
           },
           "attributes": {
+            "example": [
+              {
+                "attributeId": "uuid-size",
+                "value": "XL"
+              },
+              {
+                "attributeId": "uuid-material",
+                "value": "Cotton"
+              }
+            ],
+            "description": "ویژگی‌های این تنوع؛ هر attributeId فقط یک بار مجاز است. حداکثر ۱۰ ویژگی.",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreateAttributeValueDto"
@@ -19812,9 +21191,9 @@
             "type": "string",
             "enum": [
               "CARD",
-              "wallet",
+              "WALLET",
               "COD",
-              "zarinpal"
+              "ZARINPAL"
             ]
           }
         },

@@ -65,7 +65,7 @@ export class DiscountsService {
     const pageNum = Math.max(Number(page) || 1, 1);
     const limitPage = Math.min(Number(limit) || Number(this.configService.get('limit.discounts')) || 10, 100);
     const where: Prisma.DiscountCodeWhereInput = {
-      ...this.ownerWhere(user),
+      ...(await this.ownerWhere(user)),
       ...(code && { code: { contains: code, mode: 'insensitive' } }),
       ...(status && status !== 'All' && { status }),
       ...(isActive !== undefined && { isActive }),
@@ -88,7 +88,7 @@ export class DiscountsService {
   /** لیست سبک برای سلکتور تخفیف در فرم Offer */
   async listDiscount(user: AuthUser) {
     return this.prisma.discountCode.findMany({
-      where: { status: 'PRODUCT', ...this.ownerWhere(user) },
+      where: { status: 'PRODUCT', ...(await this.ownerWhere(user)) },
       select: { id: true, code: true, isActive: true, type: true, value: true, storeId: true, startsAt: true, endsAt: true },
       orderBy: { createdAt: 'desc' },
       take: 200,
@@ -99,7 +99,7 @@ export class DiscountsService {
     const staff = isStaff(user);
     const startsAt = new Date(dto.startsAt);
     const endsAt = new Date(dto.endsAt);
-    const storeId = await this.ownStoreId(user)
+    const storeId = staff ? null : await this.ownStoreId(user);
     this.assertRules({ startsAt, endsAt, type: dto.type, value: dto.value, status: dto.status });
 
     let ownerStoreId: string | null = null;
@@ -107,7 +107,7 @@ export class DiscountsService {
     if (!staff) {
       if (dto.status !== 'PRODUCT' && dto.status !== 'STORE')
         throw new ForbiddenException('فروشنده فقط می‌تواند تخفیف «محصول» یا «فروشگاه» بسازد');
-      ownerStoreId = storeId;
+      ownerStoreId = storeId!;
       storeIds = [ownerStoreId];
     } else {
       storeIds = dto.storeIds ?? [];
@@ -116,6 +116,9 @@ export class DiscountsService {
         ownerStoreId = storeIds[0];
       }
       if (dto.status === 'STORE' && !storeIds.length) throw new BadRequestException('حداقل یک فروشگاه انتخاب کنید');
+      if (dto.status === 'COACH' && !dto.coachIds?.length) {
+        throw new BadRequestException('حداقل یک مربی برای این تخفیف انتخاب کنید');
+      }
     }
 
     try {
@@ -135,6 +138,12 @@ export class DiscountsService {
             data: storeIds.map((storeId) => ({ discountCodeId: d.id, storeId })), skipDuplicates: true,
           });
         }
+        if (dto.status === 'COACH') {
+          await tx.discountCodeCoach.createMany({
+            data: (dto.coachIds ?? []).map((coachId) => ({ discountCodeId: d.id, coachId })),
+            skipDuplicates: true,
+          });
+        }
         return d;
       });
       await this.scheduleJobs(discount);
@@ -150,7 +159,7 @@ export class DiscountsService {
 
   async update(user: AuthUser, discountId: string, dto: UpdateDiscountDto) {
     const existing = await this.prisma.discountCode.findFirst({
-      where: { id: discountId, ...this.ownerWhere(user) },
+      where: { id: discountId, ...(await this.ownerWhere(user)) },
       select: { id: true, status: true, type: true, value: true, startsAt: true, endsAt: true },
     });
     if (!existing) throw new NotFoundException('کد تخفیف یافت نشد');
@@ -179,8 +188,18 @@ export class DiscountsService {
 
     try {
       await this.prisma.$transaction(async (tx) => {
+        if (isStaff(user) && existing.status === 'COACH' && dto.coachIds) {
+          if (!dto.coachIds.length) throw new BadRequestException('حداقل یک مربی برای این تخفیف انتخاب کنید');
+          await tx.discountCodeCoach.deleteMany({ where: { discountCodeId: discountId } });
+          await tx.discountCodeCoach.createMany({
+            data: dto.coachIds.map((coachId) => ({ discountCodeId: discountId, coachId })),
+            skipDuplicates: true,
+          });
+        }
         await tx.discountCode.update({ where: { id: discountId }, data });
+
         if (isStaff(user) && existing.status === 'STORE' && dto.storeIds) {
+          if (!dto.storeIds.length) throw new BadRequestException('حداقل یک فروشگاه انتخاب کنید');
           await tx.discountCodeStore.deleteMany({ where: { discountCodeId: discountId } });
           await tx.discountCodeStore.createMany({
             data: dto.storeIds.map((storeId) => ({ discountCodeId: discountId, storeId })), skipDuplicates: true,
@@ -202,7 +221,7 @@ export class DiscountsService {
 
   async delete(user: AuthUser, id: string) {
     const d = await this.prisma.discountCode.findFirst({
-      where: { id, ...this.ownerWhere(user) }, select: { id: true, status: true, usedCount: true },
+      where: { id, ...(await this.ownerWhere(user)) }, select: { id: true, status: true, usedCount: true },
     });
     if (!d) throw new NotFoundException('کد تخفیف یافت نشد');
     if (d.usedCount > 0) throw new BadRequestException('این کد قبلاً استفاده شده و قابل حذف نیست؛ غیرفعالش کنید');
@@ -217,7 +236,7 @@ export class DiscountsService {
 
   async toggleActive(user: AuthUser, id: string) {
     const d = await this.prisma.discountCode.findFirst({
-      where: { id, ...this.ownerWhere(user) }, select: { id: true, status: true, isActive: true },
+      where: { id, ...(await this.ownerWhere(user)) }, select: { id: true, status: true, isActive: true },
     });
     if (!d) throw new NotFoundException('کد تخفیف یافت نشد');
     await this.prisma.discountCode.update({ where: { id }, data: { isActive: !d.isActive } });
@@ -241,6 +260,9 @@ export class DiscountsService {
         discountCodeStores: { select: { storeId: true } },
       },
     });
+    if (discount?.status === StatusDiscount.COACH || discount?.status === StatusDiscount.PLAN) {
+      throw new BadRequestException('این کد برای خرید پلن یا خدمات مربی است و باید در مرحله پرداخت خدمات اعمال شود');
+    }
     if (!discount) throw new BadRequestException('کد تخفیف یافت نشد');
     if (discount.status === StatusDiscount.PRODUCT) throw new BadRequestException('تخفیف محصول کد تخفیف ندارد و باید از خود Offer اعمال شود');
 
@@ -324,10 +346,31 @@ export class DiscountsService {
     const untouched = () => prepared.map((p) => storeOf(p, D(0), false));
 
     if (discount.status === StatusDiscount.PLATFORM) {
-      if (subtotal.lt(minOrder)) return result(false, D(0), untouched());
-      const amount = cap(subtotal, discount.type, value, maxDiscount);
-      const shares = allocate(amount, prepared.map((p) => p.subtotal));
-      return result(true, amount, prepared.map((p, i) => storeOf(p, shares[i], true)));
+      const shares = prepared.map((p) => {
+        if (p.subtotal.lt(minOrder)) return D(0);
+
+        return cap(
+          p.subtotal,
+          discount.type,
+          value,
+          maxDiscount
+        );
+      });
+
+      const amount = shares.reduce(
+        (sum, share) => sum.add(share),
+        D(0)
+      );
+
+      if (amount.lte(0)) {
+        return result(false, D(0), untouched());
+      }
+
+      return result(
+        true,
+        amount,
+        prepared.map((p, i) => storeOf(p, shares[i], true))
+      );
     }
 
     if (discount.status === StatusDiscount.STORE) {

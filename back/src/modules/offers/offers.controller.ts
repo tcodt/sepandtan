@@ -26,7 +26,7 @@ export class OffersController {
   @Get('me')
   @StoreOnly()
   @ApiOperation({
-    summary: 'پیشنهادهای فروش من',
+    summary: 'پیشنهادهای فروش من (Admin & Store)',
     description:
       'لیست تمام Offerهای فروشگاه شما (یا فروشگاه مشخص‌شده توسط ادمین) با فیلتر و صفحه‌بندی. ' +
       'هر Offer ترکیبی از (variant + store) است و قیمت، موجودی، وضعیت و تخفیف را نگه می‌دارد.',
@@ -45,7 +45,7 @@ export class OffersController {
   @Get('catalog/search')
   @StoreOnly()
   @ApiOperation({
-    summary: 'جستجوی کاتالوگ برای فروشنده (قبل از ساخت محصول جدید)',
+    summary: 'جستجوی کاتالوگ برای فروشنده (قبل از ساخت محصول جدید) (Admin & Store)',
     description:
       'فروشنده قبل از ثبت محصول جدید، با عنوان یا بارکد (gtin) بررسی می‌کند آیا محصول در کاتالوگ وجود دارد. ' +
       'نتیجه شامل محصولات ACTIVE و همچنین محصولات PENDING ثبت‌شده توسط همان فروشگاه است. ' +
@@ -64,7 +64,7 @@ export class OffersController {
   @Public()
   @Get('product/:productId')
   @ApiOperation({
-    summary: 'فروشندگان یک محصول (عمومی)',
+    summary: 'فروشندگان یک محصول (عمومی) (Public)',
     description:
       'لیست Offerهای ACTIVE با موجودی بیشتر از صفر برای یک محصول، مرتب‌شده بر اساس قیمت نهایی (effectivePrice) صعودی. ' +
       'فقط فروشگاه‌های فعال نمایش داده می‌شوند.',
@@ -79,7 +79,7 @@ export class OffersController {
   @Post()
   @StoreOnly()
   @ApiOperation({
-    summary: 'ثبت قیمت و موجودی برای یک تنوع',
+    summary: 'ثبت قیمت و موجودی برای یک تنوع (Admin & Store)',
     description:
       'برای یک variant مشخص (از کاتالوگ) یک Offer جدید برای فروشگاه شما ایجاد می‌کند. ' +
       'اگر قبلاً برای همان variant Offer دارید، خطای 409 Conflict برمی‌گردد و باید از Put استفاده کنید. ' +
@@ -97,7 +97,7 @@ export class OffersController {
   @Put(':id')
   @StoreOnly()
   @ApiOperation({
-    summary: 'ویرایش قیمت/موجودی/تخفیف',
+    summary: 'ویرایش قیمت/موجودی/تخفیف (Admin & Store)',
     description:
       'Offer خود را ویرایش می‌کند. فقط فیلدهای ارسال‌شده تغییر می‌کنند. ' +
       'اگر قیمت یا تخفیف تغییر کند، effectivePrice دوباره محاسبه می‌شود. ' +
@@ -120,7 +120,7 @@ export class OffersController {
   @Delete(':id')
   @StoreOnly()
   @ApiOperation({
-    summary: 'حذف پیشنهاد',
+    summary: 'حذف پیشنهاد (Admin & Store)',
     description:
       'Offer خود را حذف می‌کند. آیتم‌های سبد خرید مرتبط حذف می‌شوند اما OrderItemهای قبلی حفظ می‌شوند (snapshot). ' +
       'شمارنده productCount فروشگاه کاهش می‌یابد و قیمت محصول دوباره محاسبه می‌شود.',
@@ -137,7 +137,7 @@ export class OffersController {
   @StoreOnly()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({
-    summary: 'ثبت/به‌روزرسانی دسته‌ای Offer برای یک محصول',
+    summary: 'ثبت/به‌روزرسانی دسته‌ای Offer برای یک محصول (Admin & Store)',
     description:
       'برای یک محصول، چندین تنوع را یکجا ثبت یا به‌روزرسانی می‌کند. ' +
       'هر آیتم می‌تواند یا `variantId` داشته باشد (تنوع موجود) یا ترکیب `colorId` + `attributes` (اگر تنوع وجود نداشت، ساخته می‌شود). ' +

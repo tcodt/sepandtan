@@ -6,18 +6,19 @@ import { AccessTokenGuard } from '../auth/guard/access-token.guard.js';
 import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { StoreOnly } from '../../common/decorators/authed.decorattors.js';
 import type { AuthUser } from '../../common/types/auth-user.js';
+import { ValidateDiscountDto } from './dto/validate.discount.dto.js';
 
 
 @ApiTags('Discounts')
 @Controller('discounts')
 export class DiscountsController {
-  constructor(private readonly discountsService: DiscountsService) {}
+  constructor(private readonly discountsService: DiscountsService) { }
 
   /** لاگین لازم است (قبلاً Public بود و userId=undefined باعث می‌شد سقف per-user کار نکند) */
   @UseGuards(AccessTokenGuard)
   @ApiBearerAuth()
   @Post('validate')
-  validate(@Body() body: any, @CurrentUser('id') userId: string) {
+  validate(@Body() body: ValidateDiscountDto, @CurrentUser('id') userId: string) {
     return this.discountsService.validate(body, userId);
   }
 
@@ -25,7 +26,7 @@ export class DiscountsController {
   @StoreOnly()
   @ApiOperation({ summary: 'لیست سبک تخفیف‌های محصول (برای فرم Offer)' })
   listDiscount(@CurrentUser() user: AuthUser) {
-    
+
     return this.discountsService.listDiscount(user);
   }
 
