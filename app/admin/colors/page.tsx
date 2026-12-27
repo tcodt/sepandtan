@@ -1,14 +1,18 @@
 "use client";
 
+/**
+ * Admin Colors — GET /colors/admin (search, page, limit, order)
+ * ColorFormSheet · DataTable · AlertDialog
+ */
+
 import { useCallback, useMemo, useState } from "react";
 import {
-  Palette,
+  AlertTriangle,
   Loader2,
-  MoreHorizontal,
+  Palette,
   Pencil,
   Plus,
   RefreshCw,
-  AlertTriangle,
   Trash2,
 } from "lucide-react";
 
@@ -22,13 +26,6 @@ import type { ColorAdmin } from "@/features/catalog/types";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -74,14 +71,14 @@ export default function AdminColorsPage() {
     [page, pageSize, search],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useColorsAdmin(filters);
   const createMutation = useCreateColor();
   const updateMutation = useUpdateColor();
   const deleteMutation = useDeleteColor();
 
   const colors = data?.colors ?? [];
-  const total = data?.pagination.total ?? 0;
+  const total = data?.pagination?.total ?? colors.length;
   const formPending = createMutation.isPending || updateMutation.isPending;
 
   const openCreate = useCallback(() => {
@@ -89,8 +86,8 @@ export default function AdminColorsPage() {
     setSheetOpen(true);
   }, []);
 
-  const openEdit = useCallback((color: ColorAdmin) => {
-    setEditing(color);
+  const openEdit = useCallback((item: ColorAdmin) => {
+    setEditing(item);
     setSheetOpen(true);
   }, []);
 
@@ -106,30 +103,35 @@ export default function AdminColorsPage() {
             const c = row.original;
             return (
               <div className="flex items-center gap-2.5">
-                <ColorSwatch hex={c.hexCode} className="size-8 shrink-0" />
-                <div className="min-w-0">
+                <ColorSwatch hex={c.hexCode} className="size-8" />
+                <div className="min-w-0 max-w-48">
                   <p className="truncate text-sm font-medium">{c.name}</p>
-                  <p className="font-mono text-[11px] text-muted-foreground">
-                    {c.hexCode}
+                  <p
+                    className="truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {c.slug}
                   </p>
                 </div>
               </div>
             );
           },
         }),
-        col.accessor("slug", {
-          header: "اسلاگ",
-          cell: (info) => (
-            <span className="font-mono text-xs" dir="ltr">
-              {info.getValue()}
+        col.display({
+          id: "hex",
+          header: "کد",
+          cell: ({ row }) => (
+            <span className="font-mono text-xs tabular-nums" dir="ltr">
+              {row.original.hexCode}
             </span>
           ),
         }),
-        col.accessor("productVariantCount", {
+        col.display({
+          id: "variants",
           header: "واریانت",
-          cell: (info) => (
-            <Badge variant="secondary" className="tabular-nums text-[10px]">
-              {fa(info.getValue() ?? 0)}
+          cell: ({ row }) => (
+            <Badge variant="secondary" className="text-[10px] tabular-nums">
+              {fa(row.original.productVariantCount ?? 0)}
             </Badge>
           ),
         }),
@@ -137,35 +139,36 @@ export default function AdminColorsPage() {
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
-            const c = row.original;
+            const item = row.original;
             return (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    aria-label={`گزینه‌های ${c.name}`}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => openEdit(c)}>
-                    <Pencil className="me-2 size-4" />
-                    ویرایش
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive focus:text-destructive"
-                    onClick={() => setPendingDelete(c)}
-                  >
-                    <Trash2 className="me-2 size-4" />
-                    حذف
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <div className="flex justify-end gap-0.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(item);
+                  }}
+                  aria-label={`ویرایش ${item.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setPendingDelete(item);
+                  }}
+                  aria-label={`حذف ${item.name}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
             );
           },
         }),
@@ -176,7 +179,7 @@ export default function AdminColorsPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -185,10 +188,10 @@ export default function AdminColorsPage() {
             رنگ‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            مدیریت رنگ‌های واریانت محصول
+            مدیریت رنگ‌های محصول برای واریانت‌ها
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -205,7 +208,7 @@ export default function AdminColorsPage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             رنگ جدید
           </Button>
         </div>
@@ -216,9 +219,6 @@ export default function AdminColorsPage() {
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت رنگ‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
           </p>
           <Button
             type="button"
@@ -241,7 +241,12 @@ export default function AdminColorsPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="جستجوی نام رنگ…"
+          searchPlaceholder="جستجو بر اساس نام…"
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} رنگ
+            </span>
+          }
           server={{
             page,
             pageSize,
@@ -254,7 +259,6 @@ export default function AdminColorsPage() {
           }}
           density="compact"
           emptyTitle="رنگی ثبت نشده"
-          emptyDescription="اولین رنگ را اضافه کنید یا جستجو را تغییر دهید."
           onRowClick={(row) => openEdit(row.original)}
         />
       )}
@@ -279,25 +283,24 @@ export default function AdminColorsPage() {
 
       <AlertDialog
         open={Boolean(pendingDelete)}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setPendingDelete(null);
+        }}
       >
-        <AlertDialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>حذف رنگ</AlertDialogTitle>
+            <AlertDialogTitle>حذف رنگ؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{pendingDelete?.name}» حذف شود؟ اگر واریانتی به این رنگ وصل باشد
-              ممکن است سرور خطا بدهد.
+              «{pendingDelete?.name}» حذف می‌شود. اگر واریانتی به این رنگ وصل
+              باشد ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-            <AlertDialogCancel className="w-full sm:w-auto">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();

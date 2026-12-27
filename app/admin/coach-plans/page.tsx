@@ -1,28 +1,35 @@
 "use client";
 
+/**
+ * Admin coach plans — list / detail / delete.
+ * Publish toggle is Coach-only on backend; admin UI is read-only for publish state.
+ */
+
 import { useMemo, useState } from "react";
 import {
+  AlertTriangle,
   Apple,
-  ClipboardList,
   Dumbbell,
+  Eye,
   Loader2,
   RefreshCw,
   Star,
-  AlertTriangle,
+  Trash2,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  useAdminDietPlans,
-  useAdminWorkoutPlans,
-} from "@/features/admin/coach-plans/hooks/use-admin-coach-plans";
-import type {
-  AdminCoachPlanSummary,
-  AdminCoachPlansFilters,
-} from "@/features/admin/coach-plans/types";
-import { cn } from "@/lib/utils";
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -30,23 +37,35 @@ import {
   createDataTableColumnHelper,
   type AppColumnDef,
 } from "@/components/shared/data-table";
+import {
+  useAdminCoachPlanDetail,
+  useAdminDietPlans,
+  useAdminWorkoutPlans,
+  useDeleteAdminCoachPlan,
+} from "@/features/admin/coach-plans/hooks/use-admin-coach-plans";
+import type {
+  AdminCoachPlanSummary,
+  AdminCoachPlansFilters,
+} from "@/features/admin/coach-plans/types";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
 type Tab = "workout" | "diet";
 
 function formatMoney(n: number): string {
+  if (!Number.isFinite(n)) return "-";
   return n.toLocaleString("fa-IR");
 }
 
-function formatDate(iso: string): string {
-  if (!iso) return "—";
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       dateStyle: "medium",
     }).format(new Date(iso));
   } catch {
-    return "—";
+    return "-";
   }
 }
 
@@ -69,6 +88,13 @@ export default function AdminCoachPlansPage() {
   const [title, setTitle] = useState("");
   const [published, setPublished] = useState<"ALL" | "true" | "false">("ALL");
   const [source, setSource] = useState<"ALL" | "COACH" | "SITE" | "AI">("ALL");
+  const [gender, setGender] = useState<"ALL" | "MALE" | "FEMALE" | "BOTH">(
+    "ALL",
+  );
+
+  const [detail, setDetail] = useState<AdminCoachPlanSummary | null>(null);
+  const [deleteTarget, setDeleteTarget] =
+    useState<AdminCoachPlanSummary | null>(null);
 
   const filters: AdminCoachPlansFilters = useMemo(
     () => ({
@@ -79,16 +105,25 @@ export default function AdminCoachPlansPage() {
       isPublished:
         published === "ALL" ? "ALL" : published === "true" ? true : false,
       source: source === "ALL" ? "ALL" : source,
+      gender: tab === "workout" ? gender : "ALL",
     }),
-    [page, pageSize, title, published, source],
+    [page, pageSize, title, published, source, gender, tab],
   );
 
   const workoutQ = useAdminWorkoutPlans(filters);
   const dietQ = useAdminDietPlans(filters);
-
   const activeQ = tab === "workout" ? workoutQ : dietQ;
   const items = activeQ.data?.data ?? [];
   const total = activeQ.data?.pagination.total ?? items.length;
+
+  const detailQ = useAdminCoachPlanDetail(
+    detail?.id ?? null,
+    detail?.kind ?? tab,
+    Boolean(detail),
+  );
+  const deleteMutation = useDeleteAdminCoachPlan();
+
+  const view = detailQ.data ?? detail;
 
   const columns = useMemo(
     () =>
@@ -130,7 +165,9 @@ export default function AdminCoachPlansPage() {
           id: "coach",
           header: "مربی",
           cell: ({ row }) => (
-            <span className="text-xs">{row.original.coachName ?? "—"}</span>
+            <span className="text-xs">
+              {row.original.coachName?.trim() || "-"}
+            </span>
           ),
         }),
         col.display({
@@ -163,7 +200,7 @@ export default function AdminCoachPlansPage() {
             const p = row.original;
             if (!p.countRating) {
               return (
-                <span className="text-[11px] text-muted-foreground">—</span>
+                <span className="text-[11px] text-muted-foreground">-</span>
               );
             }
             return (
@@ -191,38 +228,78 @@ export default function AdminCoachPlansPage() {
                   className={cn(
                     "text-[10px]",
                     p.isPublished
-                      ? "border-emerald-500/25 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
-                      : "border-zinc-500/25 bg-zinc-500/10 text-zinc-600",
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-400",
                   )}
                 >
                   {p.isPublished ? "منتشر" : "پیش‌نویس"}
                 </Badge>
                 {p.source ? (
                   <Badge variant="secondary" className="text-[10px]">
-                    {SOURCE_LABEL[String(p.source)] ?? p.source}
+                    {SOURCE_LABEL[p.source] ?? p.source}
                   </Badge>
                 ) : null}
               </div>
             );
           },
         }),
+        col.display({
+          id: "actions",
+          header: () => <span className="sr-only">عملیات</span>,
+          cell: ({ row }) => {
+            const p = row.original;
+            const busy = deleteMutation.isPending;
+            return (
+              <div className="flex justify-end gap-0.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDetail(p);
+                  }}
+                  aria-label="جزئیات"
+                >
+                  <Eye className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive"
+                  disabled={busy}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(p);
+                  }}
+                  aria-label="حذف"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
+        }),
       ]) as AppColumnDef<AdminCoachPlanSummary>[],
-    [tab],
+    [tab, deleteMutation.isPending],
   );
 
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
-            <ClipboardList className="size-5 text-primary" aria-hidden />
-            برنامه‌های مربیان
+            <Dumbbell className="size-5 text-primary" aria-hidden />
+            قالب برنامه‌های مربیان
           </h1>
-          <p className="mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
-            مشاهده برنامه‌های تمرین و تغذیه — انتشار و ویرایش در پنل مربی
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مشاهده و مدیریت فهرست برنامه‌ها. تغییر وضعیت انتشار فقط از پنل مربی
+            انجام می‌شود.
           </p>
         </div>
         <Button
@@ -242,35 +319,27 @@ export default function AdminCoachPlansPage() {
         </Button>
       </header>
 
-      <Tabs
-        value={tab}
-        onValueChange={(v) => {
-          setTab(v as Tab);
-          setPage(1);
-        }}
-      >
-        <TabsList className="grid w-full max-w-sm grid-cols-2">
-          <TabsTrigger value="workout" className="gap-1.5">
-            <Dumbbell className="size-3.5" />
-            تمرین
-          </TabsTrigger>
-          <TabsTrigger value="diet" className="gap-1.5">
-            <Apple className="size-3.5" />
-            تغذیه
-          </TabsTrigger>
-        </TabsList>
-      </Tabs>
+      <div className="flex flex-wrap gap-1.5">
+        <FilterChips
+          value={tab}
+          onChange={(v) => {
+            setTab(v as Tab);
+            setPage(1);
+            setDetail(null);
+          }}
+          size="sm"
+          options={[
+            { id: "workout", label: "تمرین" },
+            { id: "diet", label: "تغذیه" },
+          ]}
+        />
+      </div>
 
       {activeQ.isError ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت برنامه‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {activeQ.error instanceof Error
-              ? activeQ.error.message
-              : "خطای ناشناخته"}
           </p>
           <Button
             type="button"
@@ -323,6 +392,22 @@ export default function AdminCoachPlansPage() {
                   { id: "AI", label: "AI" },
                 ]}
               />
+              {tab === "workout" ? (
+                <FilterChips
+                  value={gender}
+                  onChange={(v) => {
+                    setGender(v as "ALL" | "MALE" | "FEMALE" | "BOTH");
+                    setPage(1);
+                  }}
+                  size="xs"
+                  options={[
+                    { id: "ALL", label: "همه جنسیت" },
+                    { id: "MALE", label: "مرد" },
+                    { id: "FEMALE", label: "زن" },
+                    { id: "BOTH", label: "هردو" },
+                  ]}
+                />
+              ) : null}
             </div>
           }
           toolbarRight={
@@ -342,8 +427,165 @@ export default function AdminCoachPlansPage() {
           }}
           density="compact"
           emptyTitle="برنامه‌ای یافت نشد"
+          onRowClick={(row) => setDetail(row.original)}
         />
       )}
+
+      <AdminResponsiveSheet
+        open={Boolean(detail)}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+        title={view?.title ?? "جزئیات برنامه"}
+        description={
+          view
+            ? `${tab === "workout" ? "تمرین" : "تغذیه"} · ${SOURCE_LABEL[view.source ?? ""] ?? view.source ?? "-"}`
+            : undefined
+        }
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          view ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                className="h-11 w-full sm:w-auto"
+                onClick={() => setDetail(null)}
+              >
+                بستن
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                className="h-11 w-full sm:w-auto"
+                disabled={deleteMutation.isPending}
+                onClick={() => setDeleteTarget(view)}
+              >
+                <Trash2 className="me-2 size-4" />
+                حذف
+              </Button>
+            </>
+          ) : null
+        }
+      >
+        {detailQ.isLoading && !view ? (
+          <div className="flex justify-center py-10">
+            <Loader2 className="size-6 animate-spin text-muted-foreground" />
+          </div>
+        ) : view ? (
+          <div className="space-y-3 text-sm">
+            {view.coverImage ? (
+              // eslint-disable-next-line @next/next/no-img-element
+              <img
+                src={view.coverImage}
+                alt=""
+                className="h-36 w-full rounded-xl border border-border/60 object-cover"
+              />
+            ) : null}
+            <div className="grid grid-cols-2 gap-2">
+              <Meta label="قیمت" value={formatMoney(view.price)} />
+              <Meta
+                label="با تخفیف"
+                value={
+                  view.discountPrice != null
+                    ? formatMoney(view.discountPrice)
+                    : "-"
+                }
+              />
+              <Meta label="مربی" value={view.coachName?.trim() || "-"} />
+              <Meta
+                label="وضعیت انتشار"
+                value={view.isPublished ? "منتشر شده" : "پیش‌نویس"}
+              />
+              <Meta
+                label="مدت (هفته)"
+                value={
+                  view.durationWeeks != null ? fa(view.durationWeeks) : "-"
+                }
+              />
+              <Meta
+                label="روز در هفته"
+                value={
+                  view.trainingDaysPerWeek != null
+                    ? fa(view.trainingDaysPerWeek)
+                    : "-"
+                }
+              />
+              <Meta
+                label="امتیاز"
+                value={
+                  view.countRating
+                    ? `${view.avgRating.toLocaleString("fa-IR", {
+                        maximumFractionDigits: 1,
+                      })} (${fa(view.countRating)})`
+                    : "-"
+                }
+              />
+              <Meta label="تاریخ" value={formatDate(view.createdAt)} />
+            </div>
+            <p className="rounded-lg border border-border/50 bg-muted/30 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground">
+              انتشار و لغو انتشار فقط از حساب مربی صاحب برنامه انجام می‌شود.
+            </p>
+          </div>
+        ) : (
+          <p className="text-sm text-muted-foreground">اطلاعاتی نیست</p>
+        )}
+      </AdminResponsiveSheet>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف برنامه؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{deleteTarget?.title}» حذف می‌شود. اگر به کاربر وصل باشد ممکن است
+              سرور اجازه ندهد.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              انصراف
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                if (!deleteTarget) return;
+                deleteMutation.mutate(
+                  { id: deleteTarget.id, kind: deleteTarget.kind },
+                  {
+                    onSettled: () => {
+                      setDeleteTarget(null);
+                      setDetail(null);
+                    },
+                  },
+                );
+              }}
+            >
+              {deleteMutation.isPending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : (
+                <Trash2 className="me-2 size-4" />
+              )}
+              حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
+
+function Meta({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
+      <p className="text-[11px] text-muted-foreground">{label}</p>
+      <p className="text-sm font-medium">{value}</p>
     </div>
   );
 }

@@ -104,10 +104,11 @@ export async function fetchAdminMedia(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 24;
 
+  // swagger: useCase is required (enum includes ALL)
   const params: Record<string, string | number> = {
-    page,
-    limit,
-    order: filters.order ?? "desc",
+    page: Math.max(1, Number(page) || 1),
+    limit: Math.min(100, Math.max(1, Number(limit) || 24)),
+    order: filters.order === "asc" ? "asc" : "desc",
     useCase: filters.useCase ?? "ALL",
   };
   if (filters.productId?.trim()) params.productId = filters.productId.trim();
@@ -118,7 +119,7 @@ export async function fetchAdminMedia(
 
   const { data } = await apiClient.get("/media", { params });
   const root = (data ?? {}) as Record<string, unknown>;
-  const items = extractList(data)
+  const items = extractList(root)
     .map(mapMedia)
     .filter((x): x is AdminMediaItem => x !== null);
 

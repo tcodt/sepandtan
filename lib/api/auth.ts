@@ -69,8 +69,47 @@ export function normalizeAuthPayload(raw: unknown): AuthEntities {
   };
 }
 
-function extractToken(data: AuthEntities): string | null {
-  return data.accessToken ?? data.token ?? data.access_token ?? null;
+function extractToken(
+  data: AuthEntities & Record<string, unknown>,
+): string | null {
+  const direct =
+    data.accessToken ??
+    data.token ??
+    (data as { access_token?: string }).access_token;
+  if (typeof direct === "string" && direct.trim()) return direct.trim();
+  return null;
+}
+
+/** Deep-scan login/register payload for access token (Nest response shapes vary). */
+function extractTokenFromRaw(raw: unknown): string | null {
+  const auth = normalizeAuthPayload(raw);
+  const fromAuth = extractToken(auth as AuthEntities & Record<string, unknown>);
+  if (fromAuth) return fromAuth;
+
+  const root =
+    raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
+  if (!root) return null;
+
+  const candidates: unknown[] = [
+    root.accessToken,
+    root.token,
+    root.access_token,
+    root.jwt,
+  ];
+  const data = root.data;
+  if (data && typeof data === "object") {
+    const d = data as Record<string, unknown>;
+    candidates.push(d.accessToken, d.token, d.access_token, d.jwt);
+    const tokens = d.tokens;
+    if (tokens && typeof tokens === "object") {
+      const t = tokens as Record<string, unknown>;
+      candidates.push(t.accessToken, t.access, t.token);
+    }
+  }
+  for (const c of candidates) {
+    if (typeof c === "string" && c.trim()) return c.trim();
+  }
+  return null;
 }
 
 /** Strip empty fields so Nest validation does not mix password + google paths. */
@@ -110,14 +149,17 @@ export async function loginRequest(dto: LoginDto): Promise<AuthEntities> {
   const body = sanitizeLoginDto(dto);
   const { data } = await apiClient.post("/auth/login", body);
   const auth = normalizeAuthPayload(data);
-  const token = extractToken(auth);
+  const token =
+    extractTokenFromRaw(data) ??
+    extractToken(auth as AuthEntities & Record<string, unknown>);
 
+  // Optional Bearer; many backends also rely on httpOnly cookie (withCredentials)
   if (token) {
     setAccessToken(token);
   }
 
-  if (!auth.id && !token) {
-    throw new Error("پاسخ ورود نامعتبر است (بدون کاربر/توکن)");
+  if (!auth.id && !token && !getAccessToken()) {
+    throw new Error("ورود انجام نشد. لطفاً دوباره تلاش کنید.");
   }
 
   return auth;
@@ -127,14 +169,16 @@ export async function registerRequest(dto: RegisterDto): Promise<AuthEntities> {
   const body = sanitizeRegisterDto(dto);
   const { data } = await apiClient.post("/auth/register", body);
   const auth = normalizeAuthPayload(data);
-  const token = extractToken(auth);
+  const token =
+    extractTokenFromRaw(data) ??
+    extractToken(auth as AuthEntities & Record<string, unknown>);
 
   if (token) {
     setAccessToken(token);
   }
 
-  if (!auth.id && !token) {
-    throw new Error("پاسخ ثبت‌نام نامعتبر است (بدون کاربر/توکن)");
+  if (!auth.id && !token && !getAccessToken()) {
+    throw new Error("ثبت‌نام انجام نشد. لطفاً دوباره تلاش کنید.");
   }
 
   return auth;

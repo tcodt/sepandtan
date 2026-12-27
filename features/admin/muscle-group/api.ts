@@ -52,13 +52,17 @@ export async function fetchAdminMuscleGroups(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 50;
 
-  const { data } = await apiClient.get("/admin/muscle-group", {
-    params: {
-      page,
-      limit,
-      order: filters.order ?? "asc",
-    },
-  });
+  const params: Record<string, string | number> = {
+    page,
+    limit,
+    order: filters.order ?? "asc",
+  };
+  // Swagger: title query on GET /admin/muscle-group
+  if (filters.search?.trim()) {
+    params.title = filters.search.trim();
+  }
+
+  const { data } = await apiClient.get("/admin/muscle-group", { params });
 
   const root = (data ?? {}) as Record<string, unknown>;
   let items = extractList(root)

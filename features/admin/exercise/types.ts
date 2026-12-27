@@ -18,18 +18,18 @@ export type ExerciseAdmin = {
   categoryId: string | null;
   muscleIds: string[];
   equipmentIds: string[];
-  createdAt: string;
-  updatedAt: string;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type ExerciseInput = {
   title: string;
   slug: string;
-  isActive?: boolean;
   description?: string | null;
   notic?: string[];
   stepAction?: string[];
-  level?: ExerciseLevel;
+  level: ExerciseLevel;
+  isActive: boolean;
   durationMin?: number | null;
   caloriesMin?: number | null;
   caloriesMax?: number | null;
@@ -45,6 +45,9 @@ export type ExerciseFilters = {
   page?: number;
   limit?: number;
   order?: "asc" | "desc";
+  /** server query: title */
+  title?: string;
+  /** @deprecated use title */
   search?: string;
   level?: ExerciseLevel | "ALL";
   isActive?: boolean | "ALL";

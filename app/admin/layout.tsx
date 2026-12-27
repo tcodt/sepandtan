@@ -101,45 +101,45 @@ const navGroups: NavGroup[] = [
   },
   {
     id: "people",
-    label: "کاربران و مربیان",
+    label: "کاربران و نقش‌ها",
     items: [
       { href: "/admin/users", label: "کاربران", icon: Users },
-      { href: "/admin/coaches", label: "درخواست مربی", icon: UserCheck },
-      { href: "/admin/stores", label: "درخواست فروشنده", icon: Store },
+      { href: "/admin/coaches", label: "مربیان", icon: UserCheck },
+      { href: "/admin/stores", label: "فروشندگان", icon: Store },
       { href: "/admin/certifications", label: "مدارک مربی", icon: Shield },
-      { href: "/admin/achievements", label: "دستاوردهای مربی", icon: Award },
+      { href: "/admin/achievements", label: "دستاورد مربی", icon: Award },
     ],
   },
   {
     id: "content",
-    label: "محتوا و برنامه‌ها",
+    label: "برنامه و محتوا",
     items: [
-      {
-        href: "/admin/coach-plans",
-        label: "برنامه‌های مربیان",
-        icon: ClipboardList,
-      },
-      {
-        href: "/admin/user-plans",
-        label: "برنامه‌های کاربران",
-        icon: FileText,
-      },
       {
         href: "/admin/plan-requests",
         label: "درخواست برنامه",
         icon: ClipboardList,
       },
+      {
+        href: "/admin/coach-plans",
+        label: "قالب برنامه‌ها",
+        icon: ClipboardList,
+      },
+      {
+        href: "/admin/user-plans",
+        label: "برنامه کاربران",
+        icon: FileText,
+      },
       { href: "/admin/training-goals", label: "اهداف تمرینی", icon: Target },
       { href: "/admin/specialty", label: "تخصص‌ها", icon: Tags },
       { href: "/admin/muscle-group", label: "گروه عضلانی", icon: Dumbbell },
-      { href: "/admin/exercise", label: "تمرین‌ها", icon: Activity },
+      { href: "/admin/exercise", label: "حرکت‌ها", icon: Activity },
       { href: "/admin/equipment", label: "تجهیزات", icon: Wrench },
       { href: "/admin/food", label: "غذاها", icon: Apple },
     ],
   },
   {
     id: "commerce",
-    label: "فروشگاه و پرداخت",
+    label: "فروشگاه و مالی",
     items: [
       { href: "/admin/products", label: "محصولات", icon: Package },
       { href: "/admin/orders", label: "سفارش‌ها", icon: Package },
@@ -148,22 +148,22 @@ const navGroups: NavGroup[] = [
       { href: "/admin/colors", label: "رنگ‌ها", icon: Palette },
       {
         href: "/admin/attribute-definitions",
-        label: "تعریف ویژگی‌ها",
+        label: "تعریف ویژگی",
         icon: Tags,
       },
-      { href: "/admin/shipping", label: "روش‌های ارسال", icon: Truck },
-      { href: "/admin/payments", label: "عملیات پرداخت", icon: CreditCard },
-      { href: "/admin/discounts", label: "کدهای تخفیف", icon: TicketPercent },
+      { href: "/admin/shipping", label: "ارسال", icon: Truck },
+      { href: "/admin/payments", label: "پرداخت‌ها", icon: CreditCard },
+      { href: "/admin/discounts", label: "تخفیف‌ها", icon: TicketPercent },
       { href: "/admin/wallet", label: "کیف پول", icon: Wallet },
     ],
   },
   {
     id: "subscriptions",
-    label: "اشتراک‌ها",
+    label: "اشتراک",
     items: [
       {
         href: "/admin/subscription-plans",
-        label: "پلن‌های اشتراک",
+        label: "پلن اشتراک",
         icon: CreditCard,
       },
       {
@@ -175,10 +175,14 @@ const navGroups: NavGroup[] = [
   },
   {
     id: "engagement",
-    label: "تعامل و پشتیبانی",
+    label: "پشتیبانی و نظرات",
     items: [
       { href: "/admin/tickets", label: "تیکت‌ها", icon: MessageSquare },
-      { href: "/admin/reviews", label: "نظرات", icon: MessageSquare },
+      {
+        href: "/admin/reviews",
+        label: "نظرات محصول و مربی",
+        icon: MessageSquare,
+      },
       { href: "/admin/store-reviews", label: "نظرات فروشگاه", icon: Store },
       { href: "/admin/reports", label: "گزارش‌ها", icon: Flag },
     ],
@@ -189,7 +193,7 @@ const navGroups: NavGroup[] = [
     items: [
       { href: "/admin/countries", label: "کشورها", icon: Globe2 },
       { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
-      { href: "/admin/media", label: "رسانه‌ها", icon: Images },
+      { href: "/admin/media", label: "رسانه", icon: Images },
     ],
   },
   {

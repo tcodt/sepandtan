@@ -34,6 +34,17 @@ function asStringArray(v: unknown): string[] {
   return v.map(asString).filter((x): x is string => Boolean(x));
 }
 
+function extractList(root: Record<string, unknown>): unknown[] {
+  for (const key of ["exercises", "exercise", "data", "items", "results"]) {
+    if (Array.isArray(root[key])) return root[key] as unknown[];
+  }
+  if (Array.isArray(root)) return root as unknown[];
+  if (root.data && typeof root.data === "object" && !Array.isArray(root.data)) {
+    return extractList(root.data as Record<string, unknown>);
+  }
+  return [];
+}
+
 function mapItem(raw: unknown): ExerciseAdmin | null {
   const r = (raw ?? {}) as Record<string, unknown>;
   const id = asString(r.id);
@@ -77,30 +88,24 @@ function mapItem(raw: unknown): ExerciseAdmin | null {
     equipmentIds: asStringArray(r.equipmentIds).length
       ? asStringArray(r.equipmentIds)
       : equipmentIdsFromRel,
-    createdAt: asString(r.createdAt) || "",
-    updatedAt: asString(r.updatedAt) || "",
+    createdAt: asString(r.createdAt),
+    updatedAt: asString(r.updatedAt),
   };
-}
-
-function extractList(root: Record<string, unknown>): unknown[] {
-  for (const key of ["exercise", "exercises", "data", "items", "results"]) {
-    const v = root[key];
-    if (Array.isArray(v)) return v;
-  }
-  return Array.isArray(root) ? (root as unknown[]) : [];
 }
 
 function toBody(input: ExerciseInput): Record<string, unknown> {
   const body: Record<string, unknown> = {
     title: input.title.trim(),
     slug: input.slug.trim(),
-    isActive: input.isActive ?? true,
-    level: input.level ?? "BEGINNER",
+    level: input.level,
+    isActive: input.isActive,
     notic: input.notic ?? [],
     stepAction: input.stepAction ?? [],
   };
 
-  if (input.description != null) body.description = input.description;
+  if (input.description != null && input.description !== "") {
+    body.description = input.description;
+  }
   if (input.durationMin != null) body.durationMin = input.durationMin;
   if (input.caloriesMin != null) body.caloriesMin = input.caloriesMin;
   if (input.caloriesMax != null) body.caloriesMax = input.caloriesMax;
@@ -114,55 +119,53 @@ function toBody(input: ExerciseInput): Record<string, unknown> {
   return body;
 }
 
-/** GET /admin/exercise */
+/** GET /admin/exercise — title, isActive, page, limit, order */
 export async function fetchAdminExercises(
   filters: ExerciseFilters = {},
 ): Promise<ExerciseResponse> {
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 20;
+  const title = (filters.title ?? filters.search)?.trim();
 
-  const { data } = await apiClient.get("/admin/exercise", {
-    params: {
-      page,
-      limit,
-      order: filters.order ?? "desc",
-    },
-  });
+  const params: Record<string, string | number | boolean> = {
+    page,
+    limit,
+    order: filters.order ?? "desc",
+  };
+  if (title) params.title = title;
+  if (filters.isActive !== undefined && filters.isActive !== "ALL") {
+    params.isActive = filters.isActive;
+  }
 
+  const { data } = await apiClient.get("/admin/exercise", { params });
   const root = (data ?? {}) as Record<string, unknown>;
   let items = extractList(root)
     .map(mapItem)
     .filter((x): x is ExerciseAdmin => x !== null);
 
-  if (filters.search?.trim()) {
-    const q = filters.search.trim().toLowerCase();
-    items = items.filter(
-      (e) =>
-        e.title.toLowerCase().includes(q) || e.slug.toLowerCase().includes(q),
-    );
-  }
+  // level is not a swagger query param — filter client-side if needed
   if (filters.level && filters.level !== "ALL") {
     items = items.filter((e) => e.level === filters.level);
-  }
-  if (filters.isActive !== undefined && filters.isActive !== "ALL") {
-    items = items.filter((e) => e.isActive === filters.isActive);
   }
 
   const pag = (root.pagination ?? root.meta ?? {}) as Record<string, unknown>;
   const total = num(pag.total) ?? items.length;
   const totalPages =
-    num(pag.totalPages) || Math.max(1, Math.ceil(total / limit));
+    num(pag.totalPages) || Math.max(1, Math.ceil(total / Math.max(limit, 1)));
   const currentPage = num(pag.page) || page;
 
   return {
     data: items,
     pagination: {
-      page: currentPage,
+      page: currentPage ?? page,
       limit,
-      total,
-      totalPages,
-      nextPage: currentPage < totalPages ? currentPage + 1 : null,
-      prevPage: currentPage > 1 ? currentPage - 1 : null,
+      total: total ?? items.length,
+      totalPages: totalPages ?? 1,
+      nextPage:
+        (currentPage ?? page) < (totalPages ?? 1)
+          ? (currentPage ?? page) + 1
+          : null,
+      prevPage: (currentPage ?? page) > 1 ? (currentPage ?? page) - 1 : null,
     },
   };
 }
@@ -170,7 +173,7 @@ export async function fetchAdminExercises(
 /** POST /admin/exercise */
 export async function createExercise(input: ExerciseInput): Promise<void> {
   if (!input.title?.trim()) throw new Error("عنوان الزامی است");
-  if (!input.slug?.trim()) throw new Error("slug الزامی است");
+  if (!input.slug?.trim()) throw new Error("اسلاگ الزامی است");
   await apiClient.post("/admin/exercise", toBody(input));
 }
 
@@ -181,7 +184,7 @@ export async function updateExercise(
 ): Promise<void> {
   if (!id?.trim()) throw new Error("شناسه نامعتبر است");
   if (!input.title?.trim()) throw new Error("عنوان الزامی است");
-  if (!input.slug?.trim()) throw new Error("slug الزامی است");
+  if (!input.slug?.trim()) throw new Error("اسلاگ الزامی است");
   await apiClient.put(
     `/admin/exercise/${encodeURIComponent(id)}`,
     toBody(input),
@@ -192,4 +195,15 @@ export async function updateExercise(
 export async function deleteExercise(id: string): Promise<void> {
   if (!id?.trim()) throw new Error("شناسه نامعتبر است");
   await apiClient.delete(`/admin/exercise/${encodeURIComponent(id)}`);
+}
+
+/** GET /admin/exercise/{slug} */
+export async function fetchAdminExerciseBySlug(
+  slug: string,
+): Promise<ExerciseAdmin | null> {
+  if (!slug?.trim()) return null;
+  const { data } = await apiClient.get(
+    `/admin/exercise/${encodeURIComponent(slug.trim())}`,
+  );
+  return mapItem(data);
 }

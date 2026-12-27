@@ -80,11 +80,11 @@ const dateFmt = new Intl.DateTimeFormat("fa-IR", {
 });
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "·";
   try {
     return dateFmt.format(new Date(iso));
   } catch {
-    return "—";
+    return "·";
   }
 }
 

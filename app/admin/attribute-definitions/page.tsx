@@ -129,7 +129,7 @@ export default function AdminAttributeDefinitionsPage() {
             const cats = row.original.category ?? [];
             if (!cats.length) {
               return (
-                <span className="text-[11px] text-muted-foreground">—</span>
+                <span className="text-[11px] text-muted-foreground">·</span>
               );
             }
             return (

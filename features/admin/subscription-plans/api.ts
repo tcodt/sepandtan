@@ -114,13 +114,18 @@ export async function fetchAdminSubscriptionPlans(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 50;
 
-  const { data } = await apiClient.get("/subscription/admin/plan", {
-    params: {
-      page,
-      limit,
-      order: filters.order ?? "asc",
-    },
-  });
+  const params: Record<string, string | number> = {
+    page,
+    limit,
+    order: filters.order ?? "asc",
+  };
+  // swagger: type enum USER | COACH | STORE
+  const t = (filters as { type?: string }).type;
+  if (t === "USER" || t === "COACH" || t === "STORE") {
+    params.type = t;
+  }
+
+  const { data } = await apiClient.get("/subscription/admin/plan", { params });
 
   const root = (data ?? {}) as Record<string, unknown>;
   let items = extractList(root)

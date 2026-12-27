@@ -1,18 +1,23 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Admin Categories · GET /categories/admin, POST/PUT/DELETE /categories
+ * Sheet · ImageUploadField · dynamic slug · Shadcn Select · AlertDialog
+ */
+
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
-  RefreshCw,
-  FolderTree,
   AlertTriangle,
+  FolderTree,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 
 import {
@@ -29,14 +34,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from "@/components/ui/dialog";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
   SelectContent,
@@ -54,37 +53,34 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Switch } from "@/components/ui/switch";
-import { Textarea } from "@/components/ui/textarea";
-import { cn } from "@/lib/utils";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
 import {
   DataTable,
   DataTableColumnHeader,
   createDataTableColumnHelper,
   type AppColumnDef,
 } from "@/components/shared/data-table";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
+const NONE_PARENT = "__none__";
 
 const formSchema = z.object({
-  name: z.string().min(2, "نام حداقل ۲ کاراکتر"),
-  slug: z
-    .string()
-    .min(2, "اسلاگ لازم است")
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "فقط حروف کوچک انگلیسی، عدد و خط تیره",
-    ),
-  parentId: z.string().optional(),
+  name: z.string().trim().min(2, "نام حداقل ۲ کاراکتر").max(120),
+  slug: z.string().trim().min(2, "اسلاگ الزامی است").max(160),
+  parentId: z.string().optional().or(z.literal("")),
   sortOrder: z.number().int().min(0).max(9999),
   isActive: z.boolean(),
-  metaTitle: z.string().optional(),
-  metaDescription: z.string().optional(),
+  metaTitle: z.string().max(200).optional().or(z.literal("")),
+  metaDescription: z.string().max(500).optional().or(z.literal("")),
+  icon: z.string().max(80).optional().or(z.literal("")),
+  image: z.string().optional().or(z.literal("")),
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
-const EMPTY_DEFAULTS: FormValues = {
+const EMPTY: FormValues = {
   name: "",
   slug: "",
   parentId: "",
@@ -92,6 +88,8 @@ const EMPTY_DEFAULTS: FormValues = {
   isActive: true,
   metaTitle: "",
   metaDescription: "",
+  icon: "",
+  image: "",
 };
 
 function fa(n: number) {
@@ -103,73 +101,69 @@ const col = createDataTableColumnHelper<CategoryAdmin>();
 export default function AdminCategoriesPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<CategoryAdmin | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<CategoryAdmin | null>(
-    null,
-  );
+  const [deleteTarget, setDeleteTarget] = useState<CategoryAdmin | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
 
   const nameId = useId();
   const slugId = useId();
-  const sortId = useId();
-  const metaTitleId = useId();
-  const metaDescId = useId();
 
   const filters = useMemo(
     () => ({ page, limit: pageSize, order: "desc" as const }),
     [page, pageSize],
   );
 
-  const { data, isLoading, isError, isFetching, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useCategoriesAdmin(filters);
   const { data: selector = [] } = useCategorySelector(false);
-
   const createMutation = useCreateCategory();
   const updateMutation = useUpdateCategory();
   const deleteMutation = useDeleteCategory();
 
   const categories = data?.categories ?? [];
-  const total = data?.pagination.total ?? 0;
+  const total = data?.pagination?.total ?? categories.length;
   const saving = createMutation.isPending || updateMutation.isPending;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
-    defaultValues: EMPTY_DEFAULTS,
+    defaultValues: EMPTY,
   });
 
-  const watchedParentId = useWatch({ control: form.control, name: "parentId" });
-  const watchedIsActive = useWatch({ control: form.control, name: "isActive" });
+  const isActive = useWatch({ control: form.control, name: "isActive" });
+  const parentId = useWatch({ control: form.control, name: "parentId" });
   const isDirty = form.formState.isDirty;
 
   useEffect(() => {
-    if (!dialogOpen) return;
+    if (!editorOpen) return;
     if (editing) {
       form.reset({
         name: editing.name,
         slug: editing.slug,
         parentId: editing.parentId ?? "",
         sortOrder: editing.sortOrder ?? 0,
-        isActive: editing.isActive,
+        isActive: editing.isActive !== false,
         metaTitle: editing.metaTitle ?? "",
         metaDescription: editing.metaDescription ?? "",
+        icon: editing.icon ?? "",
+        image: editing.image ?? "",
       });
       setSlugTouched(true);
     } else {
-      form.reset(EMPTY_DEFAULTS);
+      form.reset(EMPTY);
       setSlugTouched(false);
     }
-  }, [dialogOpen, editing, form]);
+  }, [editorOpen, editing, form]);
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setDialogOpen(true);
+    setEditorOpen(true);
   }, []);
 
-  const openEdit = useCallback((cat: CategoryAdmin) => {
-    setEditing(cat);
-    setDialogOpen(true);
+  const openEdit = useCallback((item: CategoryAdmin) => {
+    setEditing(item);
+    setEditorOpen(true);
   }, []);
 
   const requestClose = useCallback(() => {
@@ -178,11 +172,11 @@ export default function AdminCategoriesPage() {
       setConfirmClose(true);
       return;
     }
-    setDialogOpen(false);
+    setEditorOpen(false);
     setEditing(null);
   }, [saving, isDirty]);
 
-  const handleNameChange = useCallback(
+  const onNameChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const name = e.target.value;
       form.setValue("name", name, { shouldDirty: true, shouldValidate: true });
@@ -205,6 +199,8 @@ export default function AdminCategoriesPage() {
       isActive: values.isActive,
       metaTitle: values.metaTitle?.trim() || undefined,
       metaDescription: values.metaDescription?.trim() || undefined,
+      icon: values.icon?.trim() || undefined,
+      image: values.image?.trim() || undefined,
     };
     try {
       if (editing) {
@@ -212,16 +208,17 @@ export default function AdminCategoriesPage() {
       } else {
         await createMutation.mutateAsync(payload);
       }
-      setDialogOpen(false);
+      setEditorOpen(false);
       setEditing(null);
     } catch {
       // hooks toast
     }
   });
 
-  const parentOptions = useMemo(() => {
-    return selector.filter((c) => !editing || c.id !== editing.id);
-  }, [selector, editing]);
+  const parentOptions = useMemo(
+    () => selector.filter((c) => !editing || c.id !== editing.id),
+    [selector, editing],
+  );
 
   const columns = useMemo(
     () =>
@@ -234,11 +231,28 @@ export default function AdminCategoriesPage() {
           cell: ({ row }) => {
             const c = row.original;
             return (
-              <div className="min-w-0 max-w-56">
-                <p className="truncate text-sm font-medium">{c.name}</p>
-                <p className="truncate font-mono text-[11px] text-muted-foreground">
-                  {c.slug}
-                </p>
+              <div className="flex items-center gap-2.5">
+                {c.image ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={c.image}
+                    alt=""
+                    className="size-9 shrink-0 rounded-lg border border-border/50 object-cover"
+                  />
+                ) : (
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/40">
+                    <FolderTree className="size-4 text-muted-foreground" />
+                  </span>
+                )}
+                <div className="min-w-0 max-w-48">
+                  <p className="truncate text-sm font-medium">{c.name}</p>
+                  <p
+                    className="truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {c.slug}
+                  </p>
+                </div>
               </div>
             );
           },
@@ -248,27 +262,30 @@ export default function AdminCategoriesPage() {
           header: "والد",
           cell: ({ row }) => {
             const pid = row.original.parentId;
-            if (!pid)
+            if (!pid) {
               return (
                 <span className="text-xs text-muted-foreground">ریشه</span>
               );
+            }
             const parent = selector.find((s) => s.id === pid);
-            return <span className="text-xs">{parent?.name ?? "—"}</span>;
+            return <span className="text-xs">{parent?.name ?? "-"}</span>;
           },
         }),
-        col.accessor("sortOrder", {
+        col.display({
+          id: "sort",
           header: "ترتیب",
-          cell: (info) => (
-            <span className="tabular-nums text-xs">
-              {fa(info.getValue() ?? 0)}
+          cell: ({ row }) => (
+            <span className="text-xs tabular-nums">
+              {fa(row.original.sortOrder ?? 0)}
             </span>
           ),
         }),
-        col.accessor("productCount", {
+        col.display({
+          id: "products",
           header: "محصول",
-          cell: (info) => (
+          cell: ({ row }) => (
             <Badge variant="secondary" className="text-[10px] tabular-nums">
-              {fa(info.getValue() ?? 0)}
+              {fa(row.original.productCount ?? 0)}
             </Badge>
           ),
         }),
@@ -280,12 +297,12 @@ export default function AdminCategoriesPage() {
               variant="outline"
               className={cn(
                 "text-[10px]",
-                row.original.isActive
-                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500",
+                row.original.isActive !== false
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-muted-foreground/30 text-muted-foreground",
               )}
             >
-              {row.original.isActive ? "فعال" : "غیرفعال"}
+              {row.original.isActive !== false ? "فعال" : "غیرفعال"}
             </Badge>
           ),
         }),
@@ -293,9 +310,9 @@ export default function AdminCategoriesPage() {
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
-            const c = row.original;
+            const item = row.original;
             return (
-              <div className="flex justify-end gap-1">
+              <div className="flex justify-end gap-0.5">
                 <Button
                   type="button"
                   size="icon"
@@ -303,9 +320,9 @@ export default function AdminCategoriesPage() {
                   className="size-8"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openEdit(c);
+                    openEdit(item);
                   }}
-                  aria-label={`ویرایش ${c.name}`}
+                  aria-label={`ویرایش ${item.name}`}
                 >
                   <Pencil className="size-3.5" />
                 </Button>
@@ -313,12 +330,12 @@ export default function AdminCategoriesPage() {
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-8 text-destructive hover:text-destructive"
+                  className="size-8 text-destructive"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setPendingDelete(c);
+                    setDeleteTarget(item);
                   }}
-                  aria-label={`حذف ${c.name}`}
+                  aria-label={`حذف ${item.name}`}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -333,7 +350,7 @@ export default function AdminCategoriesPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -342,10 +359,10 @@ export default function AdminCategoriesPage() {
             دسته‌بندی‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            ساختار درختی کاتالوگ فروشگاه
+            ساختار درختی دسته‌ها برای فروشگاه و کاتالوگ
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -362,7 +379,7 @@ export default function AdminCategoriesPage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             دسته جدید
           </Button>
         </div>
@@ -373,9 +390,6 @@ export default function AdminCategoriesPage() {
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت دسته‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
           </p>
           <Button
             type="button"
@@ -405,7 +419,6 @@ export default function AdminCategoriesPage() {
           }}
           density="compact"
           emptyTitle="دسته‌ای ثبت نشده"
-          emptyDescription="اولین دسته را برای ساختار فروشگاه بسازید."
           onRowClick={(row) => openEdit(row.original)}
           toolbarRight={
             <span className="text-xs tabular-nums text-muted-foreground">
@@ -415,155 +428,185 @@ export default function AdminCategoriesPage() {
         />
       )}
 
-      <Dialog
-        open={dialogOpen}
+      <AdminResponsiveSheet
+        open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestClose();
-          else setDialogOpen(true);
         }}
+        title={editing ? "ویرایش دسته" : "دسته جدید"}
+        description="نام و اسلاگ الزامی است"
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent dir="rtl" className="max-w-md sm:max-w-lg">
-          <DialogHeader className="p-3">
-            <DialogTitle>{editing ? "ویرایش دسته" : "دسته جدید"}</DialogTitle>
-            <DialogDescription>
-              نام، اسلاگ و والد اختیاری را تنظیم کنید.
-            </DialogDescription>
-          </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={nameId}>نام</Label>
+            <Input
+              id={nameId}
+              className="h-11 rounded-xl"
+              {...form.register("name")}
+              onChange={onNameChange}
+              disabled={saving}
+            />
+            {form.formState.errors.name ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.name.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>اسلاگ</Label>
+            <Input
+              id={slugId}
+              className="h-11 rounded-xl font-mono text-xs"
+              dir="ltr"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+              disabled={saving}
+            />
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>دسته والد</Label>
+            <Select
+              value={parentId?.trim() ? parentId : NONE_PARENT}
+              onValueChange={(v) =>
+                form.setValue("parentId", v === NONE_PARENT ? "" : v, {
+                  shouldDirty: true,
+                })
+              }
+              disabled={saving}
+            >
+              <SelectTrigger className="h-11 rounded-xl">
+                <SelectValue placeholder="بدون والد (ریشه)" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={NONE_PARENT}>بدون والد (ریشه)</SelectItem>
+                {parentOptions.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor={nameId}>نام</Label>
+              <Label>ترتیب نمایش</Label>
               <Input
-                id={nameId}
-                className="h-10"
-                {...form.register("name")}
-                onChange={handleNameChange}
-              />
-              {form.formState.errors.name ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.name.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={slugId}>اسلاگ</Label>
-              <Input
-                id={slugId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                {...form.register("slug", {
-                  onChange: () => setSlugTouched(true),
-                })}
-              />
-              {form.formState.errors.slug ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.slug.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>دسته والد</Label>
-              <Select
-                value={watchedParentId || "__none__"}
-                onValueChange={(v) =>
-                  form.setValue("parentId", v === "__none__" ? "" : v, {
-                    shouldDirty: true,
-                  })
-                }
-              >
-                <SelectTrigger className="h-10">
-                  <SelectValue placeholder="بدون والد (ریشه)" />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  <SelectItem value="__none__">بدون والد (ریشه)</SelectItem>
-                  {parentOptions.map((p) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor={sortId}>ترتیب</Label>
-                <Input
-                  id={sortId}
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("sortOrder", { valueAsNumber: true })}
-                />
-              </div>
-              <div className="flex items-end justify-between gap-2 pb-1">
-                <Label htmlFor="cat-active">فعال</Label>
-                <Switch
-                  id="cat-active"
-                  checked={Boolean(watchedIsActive)}
-                  onCheckedChange={(v) =>
-                    form.setValue("isActive", v, { shouldDirty: true })
-                  }
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={metaTitleId}>عنوان متا</Label>
-              <Input
-                id={metaTitleId}
-                className="h-10"
-                {...form.register("metaTitle")}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={metaDescId}>توضیحات متا</Label>
-              <Textarea
-                id={metaDescId}
-                rows={2}
-                className="resize-none"
-                {...form.register("metaDescription")}
-              />
-            </div>
-
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                {...form.register("sortOrder", { valueAsNumber: true })}
                 disabled={saving}
-                onClick={requestClose}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>آیکون (اختیاری)</Label>
+              <Input
+                className="h-11 rounded-xl"
+                placeholder="مثلا shirt"
+                {...form.register("icon")}
                 disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>عنوان متا</Label>
+            <Input
+              className="h-11 rounded-xl"
+              {...form.register("metaTitle")}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>توضیح متا</Label>
+            <Textarea
+              rows={2}
+              className="resize-none rounded-xl"
+              {...form.register("metaDescription")}
+              disabled={saving}
+            />
+          </div>
+
+          <Controller
+            control={form.control}
+            name="image"
+            render={({ field }) => (
+              <ImageUploadField
+                label="تصویر دسته"
+                value={field.value || null}
+                onChange={(url) => field.onChange(url ?? "")}
+                useCase="THUMBNAIL"
+                alt={form.getValues("name") || "دسته"}
+                disabled={saving}
+              />
+            )}
+          />
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2">
+            <Label htmlFor="cat-active">فعال</Label>
+            <Switch
+              id="cat-active"
+              checked={Boolean(isActive)}
+              onCheckedChange={(v) =>
+                form.setValue("isActive", v, { shouldDirty: true })
+              }
+              disabled={saving}
+            />
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف دسته؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{pendingDelete?.name}» حذف می‌شود. اگر زیردسته یا محصول داشته
-              باشد ممکن است سرور خطا بدهد.
+              «{deleteTarget?.name}» حذف می‌شود. اگر زیرمجموعه یا محصول داشته
+              باشد ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
@@ -575,9 +618,9 @@ export default function AdminCategoriesPage() {
               disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                if (!pendingDelete) return;
-                deleteMutation.mutate(pendingDelete.id, {
-                  onSettled: () => setPendingDelete(null),
+                if (!deleteTarget) return;
+                deleteMutation.mutate(deleteTarget.id, {
+                  onSettled: () => setDeleteTarget(null),
                 });
               }}
             >
@@ -607,7 +650,7 @@ export default function AdminCategoriesPage() {
               onClick={(e) => {
                 e.preventDefault();
                 setConfirmClose(false);
-                setDialogOpen(false);
+                setEditorOpen(false);
                 setEditing(null);
               }}
             >

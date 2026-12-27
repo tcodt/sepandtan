@@ -1,18 +1,23 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Admin Exercise — swagger CRUD /admin/exercise
+ * Sheet right/bottom · ImageUploadField · VideoUploadField · muscle + equipment multi-select
+ */
+
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
   Activity,
-  RefreshCw,
   AlertTriangle,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -23,12 +28,12 @@ import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -39,27 +44,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import { ImageUploadField } from "@/components/shared/image-upload-field";
 import { VideoUploadField } from "@/components/shared/video-upload-field";
-import {
-  useAdminExercises,
-  useCreateExercise,
-  useUpdateExercise,
-  useDeleteExercise,
-} from "@/features/admin/exercise/hooks/use-admin-exercise";
-import { useAdminMuscleGroups } from "@/features/admin/muscle-group/hooks/use-admin-muscle-group";
-import type {
-  ExerciseAdmin,
-  ExerciseLevel,
-} from "@/features/admin/exercise/types";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -67,6 +54,19 @@ import {
   createDataTableColumnHelper,
   type AppColumnDef,
 } from "@/components/shared/data-table";
+import {
+  useAdminExercises,
+  useCreateExercise,
+  useUpdateExercise,
+  useDeleteExercise,
+} from "@/features/admin/exercise/hooks/use-admin-exercise";
+import { useAdminMuscleGroups } from "@/features/admin/muscle-group/hooks/use-admin-muscle-group";
+import { useAdminEquipment } from "@/features/admin/equipment/hooks/use-admin-equipment";
+import type {
+  ExerciseAdmin,
+  ExerciseLevel,
+} from "@/features/admin/exercise/types";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
@@ -89,10 +89,14 @@ function toSlug(text: string): string {
   return text
     .trim()
     .toLowerCase()
-    .replace(/[\s_]+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
+    .replace(/\s+/g, "-")
+    .replace(/[^\p{L}\p{N}-]+/gu, "")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
+}
+
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
 }
 
 function linesToArray(text: string): string[] {
@@ -102,34 +106,24 @@ function linesToArray(text: string): string[] {
     .filter(Boolean);
 }
 
-function arrayToLines(arr: string[]): string {
+function arrayToLines(arr: string[] | null | undefined): string {
   return (arr ?? []).join("\n");
 }
 
-const optionalUrl = z.string().trim().optional().or(z.literal(""));
-
 const formSchema = z.object({
-  title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
-  slug: z
-    .string()
-    .trim()
-    .min(2, "slug الزامی است")
-    .max(120)
-    .regex(
-      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
-      "فقط حروف کوچک انگلیسی، عدد و خط تیره",
-    ),
-  description: z.string().max(2000).optional(),
-  noticText: z.string().optional(),
-  stepActionText: z.string().optional(),
+  title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(160),
+  slug: z.string().trim().min(2, "اسلاگ الزامی است").max(180),
+  description: z.string().max(4000).optional().or(z.literal("")),
+  noticText: z.string().max(4000).optional().or(z.literal("")),
+  stepActionText: z.string().max(4000).optional().or(z.literal("")),
   level: z.enum(["BEGINNER", "INTERMEDIATE", "ADVANCED"]),
   isActive: z.boolean(),
-  durationMin: z.number().int().min(0).nullable().optional(),
-  caloriesMin: z.number().int().min(0).nullable().optional(),
-  caloriesMax: z.number().int().min(0).nullable().optional(),
-  coverImg: optionalUrl,
-  gif: optionalUrl,
-  video: optionalUrl,
+  durationMin: z.coerce.number().min(0).max(600).nullable().optional(),
+  caloriesMin: z.coerce.number().min(0).max(5000).nullable().optional(),
+  caloriesMax: z.coerce.number().min(0).max(5000).nullable().optional(),
+  coverImg: z.string().optional().or(z.literal("")),
+  gif: z.string().optional().or(z.literal("")),
+  video: z.string().optional().or(z.literal("")),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -150,34 +144,30 @@ const EMPTY: FormValues = {
   video: "",
 };
 
-function fa(n: number) {
-  return n.toLocaleString("fa-IR");
-}
-
 const col = createDataTableColumnHelper<ExerciseAdmin>();
 
 export default function AdminExercisePage() {
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
   const [levelFilter, setLevelFilter] = useState<ExerciseLevel | "ALL">("ALL");
   const [activeFilter, setActiveFilter] = useState<"ALL" | "true" | "false">(
     "ALL",
   );
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(PAGE_SIZE);
-
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<ExerciseAdmin | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<ExerciseAdmin | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
   const [muscleIds, setMuscleIds] = useState<string[]>([]);
+  const [equipmentIds, setEquipmentIds] = useState<string[]>([]);
 
   const titleId = useId();
   const slugId = useId();
 
   const filters = useMemo(
     () => ({
-      search: search || undefined,
+      title: search || undefined,
       page,
       limit: pageSize,
       level: levelFilter,
@@ -187,19 +177,24 @@ export default function AdminExercisePage() {
     [search, page, pageSize, levelFilter, activeFilter],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useAdminExercises(filters);
   const { data: musclesData } = useAdminMuscleGroups({ limit: 100 });
+  const { data: equipmentData } = useAdminEquipment({ limit: 100 });
   const createMutation = useCreateExercise();
   const updateMutation = useUpdateExercise();
   const deleteMutation = useDeleteExercise();
 
   const items = data?.data ?? [];
   const muscles = useMemo(() => musclesData?.data ?? [], [musclesData?.data]);
+  const equipments = useMemo(
+    () => equipmentData?.data ?? [],
+    [equipmentData?.data],
+  );
   const total = data?.pagination.total ?? items.length;
   const saving = createMutation.isPending || updateMutation.isPending;
 
-  const form = useForm<FormValues>({
+  const form = useForm<z.input<typeof formSchema>, unknown, FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY,
   });
@@ -227,10 +222,12 @@ export default function AdminExercisePage() {
         video: editing.video ?? "",
       });
       setMuscleIds(editing.muscleIds ?? []);
+      setEquipmentIds(editing.equipmentIds ?? []);
       setSlugTouched(true);
     } else {
       form.reset(EMPTY);
       setMuscleIds([]);
+      setEquipmentIds([]);
       setSlugTouched(false);
     }
   }, [editorOpen, editing, form]);
@@ -255,7 +252,7 @@ export default function AdminExercisePage() {
     setEditing(null);
   }, [saving, isDirty]);
 
-  const handleTitleChange = useCallback(
+  const onTitleChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const title = e.target.value;
       form.setValue("title", title, {
@@ -271,12 +268,6 @@ export default function AdminExercisePage() {
     },
     [form, slugTouched],
   );
-
-  const toggleMuscle = useCallback((id: string) => {
-    setMuscleIds((prev) =>
-      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
-    );
-  }, []);
 
   const onSubmit = form.handleSubmit(async (values) => {
     const input = {
@@ -294,43 +285,28 @@ export default function AdminExercisePage() {
       gif: values.gif?.trim() || null,
       video: values.video?.trim() || null,
       muscleIds,
+      equipmentIds,
     };
-    try {
-      if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, input });
-      } else {
-        await createMutation.mutateAsync(input);
-      }
-      setEditorOpen(false);
-      setEditing(null);
-    } catch {
-      // hooks toast
+    if (editing) {
+      await updateMutation.mutateAsync({ id: editing.id, input });
+    } else {
+      await createMutation.mutateAsync(input);
     }
+    setEditorOpen(false);
+    setEditing(null);
   });
+
+  const toggleId = (
+    list: string[],
+    setList: (v: string[]) => void,
+    id: string,
+  ) => {
+    setList(list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  };
 
   const columns = useMemo(
     () =>
       col.columns([
-        col.display({
-          id: "thumb",
-          header: () => <span className="sr-only">رسانه</span>,
-          cell: ({ row }) => {
-            const e = row.original;
-            const src = e.gif || e.coverImg;
-            return (
-              <div className="size-11 overflow-hidden rounded-lg bg-muted">
-                {src ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={src} alt="" className="size-full object-cover" />
-                ) : (
-                  <div className="flex size-full items-center justify-center">
-                    <Activity className="size-4 text-muted-foreground/40" />
-                  </div>
-                )}
-              </div>
-            );
-          },
-        }),
         col.display({
           id: "exercise",
           header: ({ column }) => (
@@ -341,14 +317,18 @@ export default function AdminExercisePage() {
             return (
               <div className="min-w-0 max-w-56">
                 <p className="truncate text-sm font-medium">{e.title}</p>
-                <p className="truncate font-mono text-[11px] text-muted-foreground">
+                <p
+                  className="truncate font-mono text-[11px] text-muted-foreground"
+                  dir="ltr"
+                >
                   {e.slug}
                 </p>
               </div>
             );
           },
         }),
-        col.accessor("level", {
+        col.display({
+          id: "level",
           header: "سطح",
           cell: ({ row }) => (
             <Badge
@@ -360,22 +340,6 @@ export default function AdminExercisePage() {
           ),
         }),
         col.display({
-          id: "metrics",
-          header: "مدت / کالری",
-          cell: ({ row }) => {
-            const e = row.original;
-            return (
-              <span className="text-[11px] tabular-nums text-muted-foreground">
-                {e.durationMin != null ? `${fa(e.durationMin)} دقیقه` : "-"}
-                {" · "}
-                {e.caloriesMin != null || e.caloriesMax != null
-                  ? `${e.caloriesMin ?? "?"}–${e.caloriesMax ?? "?"} kcal`
-                  : "-"}
-              </span>
-            );
-          },
-        }),
-        col.display({
           id: "active",
           header: "وضعیت",
           cell: ({ row }) => (
@@ -384,8 +348,8 @@ export default function AdminExercisePage() {
               className={cn(
                 "text-[10px]",
                 row.original.isActive
-                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500",
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-muted-foreground/30 text-muted-foreground",
               )}
             >
               {row.original.isActive ? "فعال" : "غیرفعال"}
@@ -393,19 +357,35 @@ export default function AdminExercisePage() {
           ),
         }),
         col.display({
+          id: "media",
+          header: "رسانه",
+          cell: ({ row }) => {
+            const e = row.original;
+            const parts: string[] = [];
+            if (e.coverImg) parts.push("کاور");
+            if (e.gif) parts.push("گیف");
+            if (e.video) parts.push("ویدیو");
+            return (
+              <span className="text-[11px] text-muted-foreground">
+                {parts.length ? parts.join(" · ") : "-"}
+              </span>
+            );
+          },
+        }),
+        col.display({
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
             const item = row.original;
             return (
-              <div className="flex justify-end gap-1">
+              <div className="flex justify-end gap-0.5">
                 <Button
                   type="button"
                   size="icon"
                   variant="ghost"
                   className="size-8"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  onClick={(ev) => {
+                    ev.stopPropagation();
                     openEdit(item);
                   }}
                   aria-label={`ویرایش ${item.title}`}
@@ -416,9 +396,9 @@ export default function AdminExercisePage() {
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-8 text-destructive hover:text-destructive"
-                  onClick={(e) => {
-                    e.stopPropagation();
+                  className="size-8 text-destructive"
+                  onClick={(ev) => {
+                    ev.stopPropagation();
                     setDeleteTarget(item);
                   }}
                   aria-label={`حذف ${item.title}`}
@@ -436,19 +416,19 @@ export default function AdminExercisePage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
             <Activity className="size-5 text-primary" aria-hidden />
-            حرکات ورزشی
+            حرکات تمرینی
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            بانک حرکات برای برنامه‌های تمرینی
+            مدیریت کتابخانه حرکات با تصویر، گیف و ویدیو
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -465,7 +445,7 @@ export default function AdminExercisePage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             حرکت جدید
           </Button>
         </div>
@@ -476,9 +456,6 @@ export default function AdminExercisePage() {
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت حرکات ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
           </p>
           <Button
             type="button"
@@ -501,7 +478,7 @@ export default function AdminExercisePage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="عنوان یا اسلاگ…"
+          searchPlaceholder="جستجو بر اساس عنوان…"
           toolbarLeft={
             <div className="flex flex-wrap gap-1.5">
               <FilterChips
@@ -512,7 +489,7 @@ export default function AdminExercisePage() {
                 }}
                 size="xs"
                 options={[
-                  { id: "ALL", label: "همه سطح" },
+                  { id: "ALL", label: "همه سطوح" },
                   { id: "BEGINNER", label: "مبتدی" },
                   { id: "INTERMEDIATE", label: "متوسط" },
                   { id: "ADVANCED", label: "پیشرفته" },
@@ -526,7 +503,7 @@ export default function AdminExercisePage() {
                 }}
                 size="xs"
                 options={[
-                  { id: "ALL", label: "همه وضعیت" },
+                  { id: "ALL", label: "همه" },
                   { id: "true", label: "فعال" },
                   { id: "false", label: "غیرفعال" },
                 ]}
@@ -554,275 +531,284 @@ export default function AdminExercisePage() {
         />
       )}
 
-      <Dialog
+      <AdminResponsiveSheet
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestClose();
-          else setEditorOpen(true);
         }}
+        title={editing ? "ویرایش حرکت" : "حرکت جدید"}
+        description="عنوان، اسلاگ و سطح الزامی است"
+        desktopWidthClassName="sm:max-w-xl"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent
-          dir="rtl"
-          className={cn(
-            "flex max-h-[min(92vh,900px)] w-[calc(100vw-1.5rem)] max-w-lg flex-col gap-0 overflow-hidden p-0",
-            "sm:w-full sm:max-w-xl",
-          )}
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
         >
-          <DialogHeader className="shrink-0 space-y-1 border-b border-border/60 px-4 py-3 text-right sm:px-5">
-            <DialogTitle>{editing ? "ویرایش حرکت" : "حرکت جدید"}</DialogTitle>
-            <DialogDescription>
-              عنوان، سطح، رسانه و عضلات درگیر را تنظیم کنید.
-            </DialogDescription>
-          </DialogHeader>
-
-          <form
-            onSubmit={onSubmit}
-            className={cn(
-              "min-h-0 min-w-0 flex-1 space-y-4 overflow-x-hidden overflow-y-auto bg-background px-4 py-4 sm:px-5",
-              // Scrollbar (WebKit)
-              "[&::-webkit-scrollbar]:w-2",
-              "[&::-webkit-scrollbar-track]:bg-transparent",
-              "[&::-webkit-scrollbar-thumb]:rounded-full",
-              "[&::-webkit-scrollbar-thumb]:border-2",
-              "[&::-webkit-scrollbar-thumb]:border-solid",
-              "[&::-webkit-scrollbar-thumb]:border-transparent",
-              "[&::-webkit-scrollbar-thumb]:bg-clip-content",
-              "[&::-webkit-scrollbar-thumb]:bg-border",
-              "hover:[&::-webkit-scrollbar-thumb]:bg-muted-foreground/50",
-              // Scrollbar (Firefox)
-              "scrollbar-thin",
-              "[scrollbar-color:hsl(var(--border))_transparent]",
-            )}
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor={titleId}>عنوان</Label>
-              <Input
-                id={titleId}
-                className="h-10"
-                {...form.register("title")}
-                onChange={handleTitleChange}
-              />
-              {form.formState.errors.title ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.title.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={slugId}>اسلاگ</Label>
-              <Input
-                id={slugId}
-                className="h-10 min-w-0 max-w-full font-mono text-xs"
-                dir="ltr"
-                {...form.register("slug", {
-                  onChange: () => setSlugTouched(true),
-                })}
-              />
-              {form.formState.errors.slug ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.slug.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>سطح</Label>
-              <Select
-                value={levelValue}
-                onValueChange={(v) =>
-                  form.setValue("level", v as ExerciseLevel, {
-                    shouldDirty: true,
-                  })
-                }
-              >
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  <SelectItem value="BEGINNER">مبتدی</SelectItem>
-                  <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
-                  <SelectItem value="ADVANCED">پیشرفته</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>توضیح</Label>
-              <Textarea
-                rows={2}
-                className="resize-none"
-                {...form.register("description")}
-              />
-            </div>
-
-            <div className="grid grid-cols-3 gap-2">
-              <div className="space-y-1.5">
-                <Label>مدت (دقیقه)</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("durationMin", {
-                    setValueAs: (v) =>
-                      v === "" || v == null ? null : Number(v),
-                  })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>کالری حداقل</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("caloriesMin", {
-                    setValueAs: (v) =>
-                      v === "" || v == null ? null : Number(v),
-                  })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>کالری حداکثر</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("caloriesMax", {
-                    setValueAs: (v) =>
-                      v === "" || v == null ? null : Number(v),
-                  })}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>نکات (هر خط یک مورد)</Label>
-              <Textarea
-                rows={2}
-                className="resize-none"
-                {...form.register("noticText")}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>مراحل اجرا (هر خط یک مرحله)</Label>
-              <Textarea
-                rows={3}
-                className="resize-none"
-                {...form.register("stepActionText")}
-              />
-            </div>
-
-            {muscles.length > 0 ? (
-              <div className="space-y-2">
-                <Label>عضلات درگیر</Label>
-                <div className="max-h-32 min-w-0 space-y-1.5 overflow-x-hidden overflow-y-auto rounded-lg border border-border/70 p-2">
-                  {muscles.map(
-                    (m: { id: string; name?: string; title?: string }) => (
-                      <label
-                        key={m.id}
-                        className="flex cursor-pointer items-center gap-2 text-xs"
-                      >
-                        <Checkbox
-                          checked={muscleIds.includes(m.id)}
-                          onCheckedChange={() => toggleMuscle(m.id)}
-                        />
-                        {m.name ?? m.title ?? m.id}
-                      </label>
-                    ),
-                  )}
-                </div>
-              </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={titleId}>عنوان</Label>
+            <Input
+              id={titleId}
+              className="h-11 rounded-xl"
+              {...form.register("title")}
+              onChange={onTitleChange}
+              disabled={saving}
+            />
+            {form.formState.errors.title ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.title.message}
+              </p>
             ) : null}
+          </div>
 
-            <div className="space-y-4">
-              <Controller
-                control={form.control}
-                name="coverImg"
-                render={({ field }) => (
-                  <ImageUploadField
-                    label="تصویر کاور"
-                    value={field.value || null}
-                    onChange={(url) => field.onChange(url ?? "")}
-                    useCase="THUMBNAIL"
-                    alt={form.getValues("title") || "کاور حرکت"}
-                  />
-                )}
-              />
-              <Controller
-                control={form.control}
-                name="gif"
-                render={({ field }) => (
-                  <ImageUploadField
-                    label="گیف آموزشی"
-                    value={field.value || null}
-                    onChange={(url) => field.onChange(url ?? "")}
-                    useCase="THUMBNAIL"
-                    alt={form.getValues("title") || "گیف حرکت"}
-                  />
-                )}
-              />
-              <Controller
-                control={form.control}
-                name="video"
-                render={({ field }) => (
-                  <VideoUploadField
-                    label="ویدیو آموزشی"
-                    value={field.value || null}
-                    onChange={(url) => field.onChange(url ?? "")}
-                    useCase="ATTACHMENT"
-                    alt={form.getValues("title") || "ویدیو حرکت"}
-                  />
-                )}
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>اسلاگ</Label>
+            <Input
+              id={slugId}
+              className="h-11 rounded-xl font-mono text-xs"
+              dir="ltr"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+              disabled={saving}
+            />
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
 
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="ex-active">فعال</Label>
-              <Switch
-                id="ex-active"
-                checked={Boolean(isActive)}
-                onCheckedChange={(v) =>
-                  form.setValue("isActive", v, { shouldDirty: true })
-                }
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label>سطح</Label>
+            <Select
+              value={levelValue}
+              onValueChange={(v) =>
+                form.setValue("level", v as ExerciseLevel, {
+                  shouldDirty: true,
+                })
+              }
+              disabled={saving}
+            >
+              <SelectTrigger className="h-11 rounded-xl">
+                <SelectValue placeholder="انتخاب سطح" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="BEGINNER">مبتدی</SelectItem>
+                <SelectItem value="INTERMEDIATE">متوسط</SelectItem>
+                <SelectItem value="ADVANCED">پیشرفته</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
 
-            <div className="sticky bottom-0 -mx-4 mt-2 flex flex-col-reverse gap-2 border-t border-border/60 bg-background/95 px-4 py-3 backdrop-blur sm:-mx-5 sm:flex-row sm:justify-start sm:px-5">
-              <Button
-                type="button"
-                variant="outline"
-                className="h-11 w-full rounded-xl sm:w-auto"
+          <div className="space-y-1.5">
+            <Label>توضیح</Label>
+            <Textarea
+              rows={3}
+              className="resize-none rounded-xl"
+              {...form.register("description")}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <Label>مدت (دقیقه)</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                {...form.register("durationMin")}
                 disabled={saving}
-                onClick={requestClose}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="h-11 w-full rounded-xl sm:w-auto"
-                disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
+              />
             </div>
-          </form>
-        </DialogContent>
-      </Dialog>
+            <div className="space-y-1.5">
+              <Label>کالری حداقل</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                {...form.register("caloriesMin")}
+                disabled={saving}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>کالری حداکثر</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                {...form.register("caloriesMax")}
+                disabled={saving}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>نکات ایمنی (هر خط یک مورد)</Label>
+            <Textarea
+              rows={3}
+              className="resize-none rounded-xl"
+              {...form.register("noticText")}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>مراحل اجرا (هر خط یک مرحله)</Label>
+            <Textarea
+              rows={3}
+              className="resize-none rounded-xl"
+              {...form.register("stepActionText")}
+              disabled={saving}
+            />
+          </div>
+
+          {muscles.length ? (
+            <div className="space-y-2">
+              <Label>گروه‌های عضلانی</Label>
+              <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-border/50 p-2 sm:grid-cols-2">
+                {muscles.map(
+                  (m: { id: string; name?: string; title?: string }) => (
+                    <label
+                      key={m.id}
+                      className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
+                    >
+                      <Checkbox
+                        checked={muscleIds.includes(m.id)}
+                        onCheckedChange={() =>
+                          toggleId(muscleIds, setMuscleIds, m.id)
+                        }
+                        disabled={saving}
+                      />
+                      <span className="truncate">
+                        {m.name ?? m.title ?? m.id}
+                      </span>
+                    </label>
+                  ),
+                )}
+              </div>
+            </div>
+          ) : null}
+
+          {equipments.length ? (
+            <div className="space-y-2">
+              <Label>تجهیزات</Label>
+              <div className="grid max-h-40 grid-cols-1 gap-2 overflow-y-auto rounded-xl border border-border/50 p-2 sm:grid-cols-2">
+                {equipments.map((eq) => (
+                  <label
+                    key={eq.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm hover:bg-muted/40"
+                  >
+                    <Checkbox
+                      checked={equipmentIds.includes(eq.id)}
+                      onCheckedChange={() =>
+                        toggleId(equipmentIds, setEquipmentIds, eq.id)
+                      }
+                      disabled={saving}
+                    />
+                    <span className="truncate">{eq.title}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          <div className="space-y-4">
+            <Controller
+              control={form.control}
+              name="coverImg"
+              render={({ field }) => (
+                <ImageUploadField
+                  label="تصویر کاور"
+                  value={field.value || null}
+                  onChange={(url) => field.onChange(url ?? "")}
+                  useCase="THUMBNAIL"
+                  alt={form.getValues("title") || "کاور حرکت"}
+                  disabled={saving}
+                />
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="gif"
+              render={({ field }) => (
+                <ImageUploadField
+                  label="گیف آموزشی"
+                  value={field.value || null}
+                  onChange={(url) => field.onChange(url ?? "")}
+                  useCase="THUMBNAIL"
+                  alt={form.getValues("title") || "گیف حرکت"}
+                  disabled={saving}
+                />
+              )}
+            />
+            <Controller
+              control={form.control}
+              name="video"
+              render={({ field }) => (
+                <VideoUploadField
+                  label="ویدیو آموزشی"
+                  value={field.value || null}
+                  onChange={(url) => field.onChange(url ?? "")}
+                  useCase="ATTACHMENT"
+                  alt={form.getValues("title") || "ویدیو حرکت"}
+                  disabled={saving}
+                />
+              )}
+            />
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2">
+            <Label htmlFor="ex-active">فعال در کاتالوگ</Label>
+            <Switch
+              id="ex-active"
+              checked={Boolean(isActive)}
+              onCheckedChange={(v) =>
+                form.setValue("isActive", v, { shouldDirty: true })
+              }
+              disabled={saving}
+            />
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف حرکت؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{deleteTarget?.title}» حذف می‌شود. اگر در برنامه استفاده شده باشد
-              ممکن است سرور خطا بدهد.
+              «{deleteTarget?.title}» حذف می‌شود. اگر در برنامه مربی استفاده شده
+              باشد ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">

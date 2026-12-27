@@ -3,7 +3,11 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 
-import { fetchAdminCoaches, updateCoachByAdmin } from "../api";
+import {
+  deleteCoachByAdmin,
+  fetchAdminCoaches,
+  updateCoachByAdmin,
+} from "../api";
 import type { AdminCoachesFilters, UpdateCoachByAdminPayload } from "../types";
 import { getErrorMessage } from "@/lib/api/client";
 import { adminUsersKeys } from "@/features/admin/users/hooks/use-admin-users";
@@ -43,23 +47,31 @@ export function useUpdateCoachByAdmin() {
       const userId = vars.userId?.trim() || data.userId;
       const roleSynced = data.roleSynced === true;
       const roleError = data.roleError;
+      const reason = vars.payload.rejectionReason?.trim();
 
       if (status === "APPROVED") {
         if (userId) rememberAdminRoleLock(userId, "coach");
         if (roleSynced) {
-          toast.success("مربی تأیید شد — نقش COACH ثبت شد");
+          toast.success("مربی تأیید شد و نقش مربی برای کاربر ثبت شد");
         } else {
-          toast.success("وضعیت مربی APPROVED شد");
+          toast.success("وضعیت مربی به تأیید شده تغییر کرد");
           if (roleError) toast.warning(roleError);
         }
       } else if (status === "REJECTED") {
         if (userId) rememberAdminRoleLock(userId, "coach");
-        if (roleSynced) {
-          toast.success("رد شد — نقش USER شد");
-        } else {
-          toast.success("درخواست مربی رد شد");
-          if (roleError) toast.warning(roleError);
+        toast.success(
+          reason
+            ? `درخواست رد شد. دلیل برای کاربر ثبت شد`
+            : "درخواست مربی رد شد",
+        );
+        if (reason) {
+          toast.message("دلیل رد", { description: reason });
         }
+        if (!roleSynced && roleError) toast.warning(roleError);
+      } else if (status === "SUSPENDED") {
+        toast.success("مربی معلق شد");
+      } else if (status === "DELETED") {
+        toast.success("مربی حذف شد");
       } else {
         toast.success("وضعیت مربی به‌روزرسانی شد");
       }
@@ -72,6 +84,24 @@ export function useUpdateCoachByAdmin() {
 
     onError: (error) => {
       toast.error(getErrorMessage(error, "به‌روزرسانی وضعیت مربی ناموفق بود"));
+    },
+  });
+}
+
+export function useDeleteCoachByAdmin() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (coachId: string) => deleteCoachByAdmin(coachId),
+    onSuccess: async () => {
+      toast.success("مربی حذف شد");
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminCoachesKeys.all }),
+        queryClient.invalidateQueries({ queryKey: adminUsersKeys.all }),
+      ]);
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, "حذف مربی ناموفق بود"));
     },
   });
 }

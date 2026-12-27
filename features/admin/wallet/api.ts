@@ -297,19 +297,28 @@ function mapAdminTx(raw: unknown): AdminWalletTransaction | null {
   };
 }
 
-/** GET /wallet/admin/all */
+/** GET /wallet/admin/all — only page/limit/order/userId (swagger) */
 export async function fetchAdminWallets(
   filters: AdminWalletsFilters = {},
 ): Promise<PaginatedResult<AdminWalletItem>> {
-  const page = filters.page ?? 1;
-  const limit = filters.limit ?? 20;
+  const page = Math.max(1, Number(filters.page) || 1);
+  // backend 500 sometimes with large limit; keep a safe default
+  const limit = Math.min(50, Math.max(1, Number(filters.limit) || 20));
+  const order = filters.order === "asc" ? "asc" : "desc";
+
+  // Only UUID-like userId goes to server; free-text search is client-side
+  const rawUser = (filters.userId ?? filters.search ?? "").trim();
+  const looksLikeId =
+    rawUser.length >= 8 &&
+    /^[0-9a-fA-F-]{8,}$/.test(rawUser) &&
+    !rawUser.includes(" ");
 
   const { data } = await apiClient.get("/wallet/admin/all", {
     params: cleanParams({
       page,
       limit,
-      order: filters.order ?? "desc",
-      userId: filters.userId,
+      order,
+      userId: looksLikeId ? rawUser : undefined,
     }),
   });
 
@@ -318,8 +327,8 @@ export async function fetchAdminWallets(
     .map(mapAdminWallet)
     .filter((x): x is AdminWalletItem => x !== null);
 
-  if (filters.search?.trim()) {
-    const q = filters.search.trim().toLowerCase();
+  const q = (filters.search ?? filters.userId ?? "").trim().toLowerCase();
+  if (q && !looksLikeId) {
     items = items.filter((w) => {
       const hay = [w.userName, w.userPhone, w.userEmail, w.userId]
         .filter(Boolean)
@@ -336,18 +345,19 @@ export async function fetchAdminWallets(
 export async function fetchAdminTransactions(
   filters: AdminTransactionsFilters = {},
 ): Promise<PaginatedResult<AdminWalletTransaction>> {
-  const page = filters.page ?? 1;
-  const limit = filters.limit ?? 20;
+  const page = Math.max(1, Number(filters.page) || 1);
+  const limit = Math.min(50, Math.max(1, Number(filters.limit) || 20));
+  const order = filters.order === "asc" ? "asc" : "desc";
 
   const { data } = await apiClient.get("/wallet/admin/transactions", {
     params: cleanParams({
       page,
       limit,
-      order: filters.order ?? "desc",
+      order,
       type: filters.type,
       status: filters.status,
-      trackingCode: filters.trackingCode,
-      userId: filters.userId,
+      trackingCode: filters.trackingCode?.trim() || undefined,
+      userId: filters.userId?.trim() || undefined,
     }),
   });
 

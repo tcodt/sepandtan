@@ -67,7 +67,12 @@ export function GoogleAuthButton({ mode, disabled, className }: Props) {
       startGoogleRedirect({ mode, returnTo });
     } catch (e) {
       setBusy(false);
-      toast.error(e instanceof Error ? e.message : "شروع ورود گوگل ناموفق بود");
+      const raw = e instanceof Error ? e.message : "";
+      const safe =
+        raw && !/https?:\/\/|localhost|client_id|\/auth\//i.test(raw)
+          ? raw
+          : "ورود با گوگل انجام نشد. لطفاً دوباره تلاش کنید.";
+      toast.error(safe);
     }
   };
 

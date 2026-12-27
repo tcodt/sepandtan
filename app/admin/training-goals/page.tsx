@@ -5,29 +5,23 @@ import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
-  Target,
-  RefreshCw,
   AlertTriangle,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Target,
+  Trash2,
   ImageIcon,
 } from "lucide-react";
 
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -47,8 +41,8 @@ import {
 import {
   useAdminTrainingGoals,
   useCreateTrainingGoal,
-  useUpdateTrainingGoal,
   useDeleteTrainingGoal,
+  useUpdateTrainingGoal,
 } from "@/features/admin/training-goals/hooks/use-admin-training-goals";
 import type { TrainingGoalAdmin } from "@/features/admin/training-goals/types";
 
@@ -58,9 +52,6 @@ function fa(n: number) {
   return n.toLocaleString("fa-IR");
 }
 
-/**
- * All form values stay string/number without z.coerce — avoids Resolver mismatch.
- */
 const formSchema = z.object({
   title: z
     .string()
@@ -68,14 +59,7 @@ const formSchema = z.object({
     .min(2, "حداقل ۲ کاراکتر")
     .max(80, "حداکثر ۸۰ کاراکتر"),
   description: z.string().max(2000, "حداکثر ۲۰۰۰ کاراکتر").optional(),
-  logo: z
-    .string()
-    .trim()
-    .optional()
-    .refine(
-      (v) => !v || /^https?:\/\/.+/.test(v),
-      "آدرس باید با http:// یا https:// شروع شود",
-    ),
+  logo: z.string().trim().optional(),
   sortOrder: z.number().min(0, "حداقل ۰").max(9999, "حداکثر ۹۹۹۹"),
 });
 
@@ -113,9 +97,14 @@ function GoalThumb({
 const col = createDataTableColumnHelper<TrainingGoalAdmin>();
 
 export default function AdminTrainingGoalsPage() {
+  const titleId = useId();
+  const sortId = useId();
+  const descId = useId();
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
+
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<TrainingGoalAdmin | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<TrainingGoalAdmin | null>(
@@ -123,16 +112,11 @@ export default function AdminTrainingGoalsPage() {
   );
   const [confirmClose, setConfirmClose] = useState(false);
 
-  const titleId = useId();
-  const descId = useId();
-  const logoId = useId();
-  const sortId = useId();
-
   const filters = useMemo(
     () => ({
       page,
       limit: pageSize,
-      order: "desc" as const,
+      order: "asc" as const,
       search: search || undefined,
     }),
     [page, pageSize, search],
@@ -146,7 +130,6 @@ export default function AdminTrainingGoalsPage() {
 
   const items = data?.data ?? [];
   const total = data?.pagination.total ?? items.length;
-  const saving = createMutation.isPending || updateMutation.isPending;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
@@ -154,7 +137,7 @@ export default function AdminTrainingGoalsPage() {
   });
 
   const logoValue = useWatch({ control: form.control, name: "logo" });
-  const isDirty = form.formState.isDirty;
+  const pending = createMutation.isPending || updateMutation.isPending;
 
   useEffect(() => {
     if (!editorOpen) return;
@@ -181,20 +164,19 @@ export default function AdminTrainingGoalsPage() {
   }, []);
 
   const requestCloseEditor = useCallback(() => {
-    if (saving) return;
-    if (isDirty) {
+    if (form.formState.isDirty && !pending) {
       setConfirmClose(true);
       return;
     }
     setEditorOpen(false);
     setEditing(null);
-  }, [saving, isDirty]);
+  }, [form.formState.isDirty, pending]);
 
   const onSubmit = form.handleSubmit(async (values) => {
     const input = {
       title: values.title.trim(),
-      description: values.description?.trim() || null,
-      logo: values.logo?.trim() || null,
+      description: values.description?.trim() || undefined,
+      logo: values.logo?.trim() || undefined,
       sortOrder: values.sortOrder,
     };
     try {
@@ -206,7 +188,7 @@ export default function AdminTrainingGoalsPage() {
       setEditorOpen(false);
       setEditing(null);
     } catch {
-      // hooks toast
+      /* hooks toast */
     }
   });
 
@@ -289,7 +271,7 @@ export default function AdminTrainingGoalsPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -298,7 +280,7 @@ export default function AdminTrainingGoalsPage() {
             اهداف تمرینی
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            اهداف برای فیلتر برنامه و پروفایل کاربر
+            مدیریت اهداف کاتالوگ (عنوان، لوگو، ترتیب نمایش)
           </p>
         </div>
         <div className="flex gap-2">
@@ -381,109 +363,102 @@ export default function AdminTrainingGoalsPage() {
         />
       )}
 
-      <Dialog
+      <AdminResponsiveSheet
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestCloseEditor();
           else setEditorOpen(true);
         }}
+        title={editing ? "ویرایش هدف تمرینی" : "هدف تمرینی جدید"}
+        description="عنوان، ترتیب نمایش و لوگوی اختیاری را تنظیم کنید."
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={pending}
+              onClick={requestCloseEditor}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="submit"
+              form="training-goal-form"
+              className="h-11 w-full sm:w-auto"
+              disabled={pending}
+            >
+              {pending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent dir="rtl" className="max-w-md sm:max-w-lg">
-          <DialogHeader className="p-3">
-            <DialogTitle>
-              {editing ? "ویرایش هدف تمرینی" : "هدف تمرینی جدید"}
-            </DialogTitle>
-            <DialogDescription>
-              عنوان، ترتیب نمایش و لوگوی اختیاری را وارد کنید.
-            </DialogDescription>
-          </DialogHeader>
+        <form id="training-goal-form" onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor={titleId}>عنوان</Label>
+            <Input id={titleId} className="h-11" {...form.register("title")} />
+            {form.formState.errors.title ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.title.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={titleId}>عنوان</Label>
-              <Input
-                id={titleId}
-                className="h-10"
-                {...form.register("title")}
-              />
-              {form.formState.errors.title ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.title.message}
-                </p>
-              ) : null}
-            </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={descId}>توضیحات</Label>
+            <Textarea
+              id={descId}
+              rows={3}
+              maxLength={2000}
+              className="resize-none"
+              {...form.register("description")}
+            />
+            {form.formState.errors.description ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.description.message}
+              </p>
+            ) : null}
+          </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor={descId}>توضیح</Label>
-              <Textarea
-                id={descId}
-                rows={3}
-                className="resize-none"
-                {...form.register("description")}
-              />
-            </div>
+          <div className="space-y-1.5">
+            <Label>لوگو</Label>
+            <ImageUploadField
+              value={logoValue || null}
+              onChange={(url) =>
+                form.setValue("logo", url ?? "", {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              useCase="THUMBNAIL"
+              label="آپلود لوگو"
+              hint="اختیاری · حداکثر ۱۰ مگابایت"
+              disabled={pending}
+            />
+          </div>
 
-            <div className="space-y-1.5">
-              <Label htmlFor={logoId}>آدرس لوگو</Label>
-              <Input
-                id={logoId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                placeholder="https://…"
-                {...form.register("logo")}
-              />
-              {form.formState.errors.logo ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.logo.message}
-                </p>
-              ) : null}
-              {logoValue?.trim() ? (
-                <div className="mt-2 flex size-14 items-center justify-center overflow-hidden rounded-lg border border-border/60 bg-muted/30">
-                  <GoalThumb logo={logoValue.trim()} title="preview" />
-                </div>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={sortId}>ترتیب نمایش</Label>
-              <Input
-                id={sortId}
-                type="number"
-                className="h-10"
-                dir="ltr"
-                {...form.register("sortOrder", { valueAsNumber: true })}
-              />
-              {form.formState.errors.sortOrder ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.sortOrder.message}
-                </p>
-              ) : null}
-            </div>
-
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={saving}
-                onClick={requestCloseEditor}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          <div className="space-y-1.5">
+            <Label htmlFor={sortId}>ترتیب نمایش</Label>
+            <Input
+              id={sortId}
+              type="number"
+              inputMode="numeric"
+              className="h-11"
+              dir="ltr"
+              {...form.register("sortOrder", { valueAsNumber: true })}
+            />
+            {form.formState.errors.sortOrder ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.sortOrder.message}
+              </p>
+            ) : null}
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}

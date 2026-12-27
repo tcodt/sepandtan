@@ -72,7 +72,7 @@ const replySchema = z.object({
 type ReplyForm = z.infer<typeof replySchema>;
 
 function formatFaDate(iso: string) {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Date(iso).toLocaleString("fa-IR", {
       year: "numeric",

@@ -96,16 +96,16 @@ const dateFmt = new Intl.DateTimeFormat("fa-IR", {
 });
 
 function formatDate(iso?: string | null): string {
-  if (!iso) return "—";
+  if (!iso) return "·";
   try {
     return dateFmt.format(new Date(iso));
   } catch {
-    return "—";
+    return "·";
   }
 }
 
 function formatMoney(value: string | null | undefined): string {
-  if (value == null || value === "") return "—";
+  if (value == null || value === "") return "·";
   const n = Number(value);
   if (!Number.isFinite(n)) return value;
   return `${n.toLocaleString("fa-IR")} تومان`;
@@ -149,8 +149,8 @@ export default function AdminWalletPage() {
     [page, pageSize, statusFilter, typeFilter, search],
   );
 
-  const walletsQ = useAdminWallets(walletsFilters);
-  const txsQ = useAdminTransactions(txsFilters);
+  const walletsQ = useAdminWallets(walletsFilters, tab === "wallets");
+  const txsQ = useAdminTransactions(txsFilters, tab === "transactions");
 
   const completeMut = useCompleteTransaction();
   const failMut = useFailTransaction();
@@ -229,7 +229,7 @@ export default function AdminWalletPage() {
           id: "user",
           header: "کاربر",
           cell: ({ row }) => (
-            <span className="text-xs">{row.original.userName ?? "—"}</span>
+            <span className="text-xs">{row.original.userName ?? "·"}</span>
           ),
         }),
         txCol.display({
@@ -264,7 +264,7 @@ export default function AdminWalletPage() {
           header: "پیگیری",
           cell: ({ row }) => (
             <span className="font-mono text-[11px]" dir="ltr">
-              {row.original.trackingCode ?? "—"}
+              {row.original.trackingCode ?? "·"}
             </span>
           ),
         }),
@@ -375,7 +375,7 @@ export default function AdminWalletPage() {
             return (
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium">
-                  {w.userName ?? "—"}
+                  {w.userName ?? "·"}
                   {w.isPlatform ? (
                     <Badge variant="secondary" className="ms-1 text-[9px]">
                       پلتفرم
@@ -386,7 +386,7 @@ export default function AdminWalletPage() {
                   className="truncate text-[11px] text-muted-foreground"
                   dir="ltr"
                 >
-                  {w.userPhone || w.userEmail || "—"}
+                  {w.userPhone || w.userEmail || "·"}
                 </p>
               </div>
             );
@@ -520,7 +520,7 @@ export default function AdminWalletPage() {
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
-            دریافت اطلاعات ناموفق بود
+            بارگذاری داده‌ها ممکن نشد. کمی بعد دوباره تلاش کنید.
           </p>
           <p className="max-w-sm text-xs text-muted-foreground">
             {error instanceof Error ? error.message : "خطای ناشناخته"}

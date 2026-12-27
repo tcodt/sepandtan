@@ -31,7 +31,11 @@ function mapGoal(raw: unknown): TrainingGoalAdmin | null {
   return {
     id,
     title,
-    logo: asString(r.logo),
+    logo:
+      asString(r.logo) ??
+      (typeof r.logo === "object" && r.logo
+        ? asString((r.logo as Record<string, unknown>).url)
+        : null),
     description: asString(r.description),
     sortOrder: num(r.sortOrder, 0),
   };
@@ -74,13 +78,17 @@ export async function fetchAdminTrainingGoals(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 50;
 
-  const { data } = await apiClient.get("/admin/training-goal", {
-    params: {
-      page,
-      limit,
-      order: filters.order ?? "asc",
-    },
-  });
+  const params: Record<string, string | number> = {
+    page,
+    limit,
+    order: filters.order ?? "asc",
+  };
+  // Swagger: title query on GET /admin/training-goal
+  if (filters.search?.trim()) {
+    params.title = filters.search.trim();
+  }
+
+  const { data } = await apiClient.get("/admin/training-goal", { params });
 
   const root = (data ?? {}) as Record<string, unknown>;
   let items = extractList(root)

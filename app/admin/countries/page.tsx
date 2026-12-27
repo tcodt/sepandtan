@@ -1,30 +1,27 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Admin Countries — GET /country/admin, POST/PUT/DELETE /country
+ * AdminResponsiveSheet · ImageUploadField · DataTable · useWatch
+ */
+
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  AlertTriangle,
   Globe2,
   Loader2,
   Pencil,
   Plus,
   RefreshCw,
   Trash2,
-  AlertTriangle,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,95 +34,63 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import {
-  useAdminCountries,
-  useCreateCountry,
-  useDeleteCountry,
-  useUpdateCountry,
-} from "@/features/admin/countries/hooks/use-admin-countries";
-import type {
-  AdminCountry,
-  AdminCountriesFilters,
-  UpsertCountryInput,
-} from "@/features/admin/countries/types";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
 import {
   DataTable,
   DataTableColumnHeader,
   createDataTableColumnHelper,
   type AppColumnDef,
 } from "@/components/shared/data-table";
+import {
+  useAdminCountries,
+  useCreateCountry,
+  useUpdateCountry,
+  useDeleteCountry,
+} from "@/features/admin/countries/hooks/use-admin-countries";
+import type { AdminCountry } from "@/features/admin/countries/types";
 
 const PAGE_SIZE = 20;
 
-const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+function toSlug(text: string): string {
+  return text
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, "-")
+    .replace(/[^a-z0-9-]/g, "")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "");
+}
 
 const formSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "نام حداقل ۲ کاراکتر باشد")
-    .max(80, "نام بیش از حد طولانی است"),
+  name: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(80),
   slug: z
     .string()
     .trim()
-    .min(2, "اسلاگ حداقل ۲ کاراکتر باشد")
+    .min(2, "اسلاگ الزامی است")
     .max(80)
-    .regex(slugPattern, "فقط حروف انگلیسی کوچک، عدد و خط تیره"),
-  flag: z
-    .string()
-    .trim()
-    .optional()
-    .refine(
-      (v) => !v || /^https?:\/\/.+/.test(v),
-      "آدرس باید با http:// یا https:// شروع شود",
+    .regex(
+      /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
+      "فقط حروف کوچک انگلیسی، عدد و خط تیره",
     ),
+  flag: z.string().optional().or(z.literal("")),
 });
 
 type FormValues = z.infer<typeof formSchema>;
 
 const EMPTY: FormValues = { name: "", slug: "", flag: "" };
 
-function slugify(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[\u0600-\u06FF\s]+/g, "-")
-    .replace(/[^a-z0-9-]/g, "")
-    .replace(/-+/g, "-")
-    .replace(/^-|-$/g, "");
-}
-
 function fa(n: number) {
   return n.toLocaleString("fa-IR");
-}
-
-function FlagThumb({ flag, name }: { flag: string | null; name: string }) {
-  const [failed, setFailed] = useState(false);
-  if (!flag || failed) {
-    return (
-      <div className="flex size-9 items-center justify-center rounded-lg border border-border/70 bg-muted/40">
-        <Globe2 className="size-4 text-muted-foreground" />
-      </div>
-    );
-  }
-  return (
-    // eslint-disable-next-line @next/next/no-img-element
-    <img
-      src={flag}
-      alt={name}
-      className="size-9 rounded-lg border border-border/70 object-cover"
-      onError={() => setFailed(true)}
-    />
-  );
 }
 
 const col = createDataTableColumnHelper<AdminCountry>();
 
 export default function AdminCountriesPage() {
+  const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const [search, setSearch] = useState("");
-  const [formOpen, setFormOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<AdminCountry | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminCountry | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
@@ -133,37 +98,36 @@ export default function AdminCountriesPage() {
 
   const nameId = useId();
   const slugId = useId();
-  const flagId = useId();
 
-  const filters: AdminCountriesFilters = useMemo(
+  const filters = useMemo(
     () => ({
       page,
       limit: pageSize,
-      order: "asc",
+      order: "asc" as const,
       search: search || undefined,
     }),
     [page, pageSize, search],
   );
 
-  const listQ = useAdminCountries(filters);
-  const createMut = useCreateCountry();
-  const updateMut = useUpdateCountry();
-  const deleteMut = useDeleteCountry();
+  const { data, isLoading, isFetching, isError, refetch } =
+    useAdminCountries(filters);
+  const createMutation = useCreateCountry();
+  const updateMutation = useUpdateCountry();
+  const deleteMutation = useDeleteCountry();
 
-  const items = listQ.data?.data ?? [];
-  const total = listQ.data?.pagination.total ?? items.length;
-  const formPending = createMut.isPending || updateMut.isPending;
+  const countries = data?.data ?? [];
+  const total = data?.pagination?.total ?? countries.length;
+  const saving = createMutation.isPending || updateMutation.isPending;
 
   const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY,
   });
 
-  const flagValue = useWatch({ control: form.control, name: "flag" });
   const isDirty = form.formState.isDirty;
 
   useEffect(() => {
-    if (!formOpen) return;
+    if (!editorOpen) return;
     if (editing) {
       form.reset({
         name: editing.name,
@@ -175,58 +139,55 @@ export default function AdminCountriesPage() {
       form.reset(EMPTY);
       setSlugTouched(false);
     }
-  }, [formOpen, editing, form]);
+  }, [editorOpen, editing, form]);
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setFormOpen(true);
+    setEditorOpen(true);
   }, []);
 
-  const openEdit = useCallback((c: AdminCountry) => {
-    setEditing(c);
-    setFormOpen(true);
+  const openEdit = useCallback((item: AdminCountry) => {
+    setEditing(item);
+    setEditorOpen(true);
   }, []);
 
   const requestClose = useCallback(() => {
-    if (formPending) return;
+    if (saving) return;
     if (isDirty) {
       setConfirmClose(true);
       return;
     }
-    setFormOpen(false);
+    setEditorOpen(false);
     setEditing(null);
-  }, [formPending, isDirty]);
+  }, [saving, isDirty]);
 
-  const handleNameChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const name = e.target.value;
-      form.setValue("name", name, { shouldDirty: true, shouldValidate: true });
-      if (!slugTouched) {
-        form.setValue("slug", slugify(name), {
-          shouldDirty: true,
-          shouldValidate: true,
-        });
-      }
-    },
-    [form, slugTouched],
-  );
+  const onNameChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const name = e.target.value;
+    form.setValue("name", name, { shouldDirty: true, shouldValidate: true });
+    if (!slugTouched) {
+      form.setValue("slug", toSlug(name), {
+        shouldDirty: true,
+        shouldValidate: true,
+      });
+    }
+  };
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const input: UpsertCountryInput = {
+    const input = {
       name: values.name.trim(),
       slug: values.slug.trim(),
       flag: values.flag?.trim() || null,
     };
     try {
       if (editing) {
-        await updateMut.mutateAsync({ id: editing.id, input });
+        await updateMutation.mutateAsync({ id: editing.id, input });
       } else {
-        await createMut.mutateAsync(input);
+        await createMutation.mutateAsync(input);
       }
-      setFormOpen(false);
+      setEditorOpen(false);
       setEditing(null);
     } catch {
-      // hooks toast
+      /* hooks toast */
     }
   });
 
@@ -242,10 +203,24 @@ export default function AdminCountriesPage() {
             const c = row.original;
             return (
               <div className="flex items-center gap-2.5">
-                <FlagThumb flag={c.flag} name={c.name} />
-                <div className="min-w-0">
+                {c.flag ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={c.flag}
+                    alt=""
+                    className="size-9 shrink-0 rounded-lg border border-border/50 object-cover"
+                  />
+                ) : (
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/40">
+                    <Globe2 className="size-4 text-muted-foreground" />
+                  </span>
+                )}
+                <div className="min-w-0 max-w-48">
                   <p className="truncate text-sm font-medium">{c.name}</p>
-                  <p className="font-mono text-[11px] text-muted-foreground">
+                  <p
+                    className="truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                  >
                     {c.slug}
                   </p>
                 </div>
@@ -253,11 +228,12 @@ export default function AdminCountriesPage() {
             );
           },
         }),
-        col.accessor("productCount", {
+        col.display({
+          id: "products",
           header: "محصول",
-          cell: (info) => (
+          cell: ({ row }) => (
             <Badge variant="secondary" className="text-[10px] tabular-nums">
-              {fa(info.getValue() ?? 0)}
+              {fa(row.original.productCount ?? 0)}
             </Badge>
           ),
         }),
@@ -265,9 +241,9 @@ export default function AdminCountriesPage() {
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
-            const c = row.original;
+            const item = row.original;
             return (
-              <div className="flex justify-end gap-1">
+              <div className="flex justify-end gap-0.5">
                 <Button
                   type="button"
                   size="icon"
@@ -275,9 +251,9 @@ export default function AdminCountriesPage() {
                   className="size-8"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openEdit(c);
+                    openEdit(item);
                   }}
-                  aria-label={`ویرایش ${c.name}`}
+                  aria-label={`ویرایش ${item.name}`}
                 >
                   <Pencil className="size-3.5" />
                 </Button>
@@ -285,12 +261,12 @@ export default function AdminCountriesPage() {
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-8 text-destructive hover:text-destructive"
+                  className="size-8 text-destructive"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDeleteTarget(c);
+                    setDeleteTarget(item);
                   }}
-                  aria-label={`حذف ${c.name}`}
+                  aria-label={`حذف ${item.name}`}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -305,59 +281,52 @@ export default function AdminCountriesPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-3xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Globe2 className="size-5" aria-hidden />
-          </span>
-          <div>
-            <h1 className="text-xl font-bold sm:text-2xl">کشورها</h1>
-            <p className="mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
-              کشورهای سازنده محصولات برای فیلتر کاتالوگ
-            </p>
-          </div>
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <Globe2 className="size-5 text-primary" aria-hidden />
+            کشورها
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مدیریت کشورهای فروشگاه و محصولات
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
             size="icon"
             className="size-10"
-            onClick={() => void listQ.refetch()}
-            disabled={listQ.isFetching}
+            onClick={() => void refetch()}
+            disabled={isFetching}
             aria-label="به‌روزرسانی"
           >
-            {listQ.isFetching ? (
+            {isFetching ? (
               <Loader2 className="size-4 animate-spin" />
             ) : (
               <RefreshCw className="size-4" />
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             کشور جدید
           </Button>
         </div>
       </header>
 
-      {listQ.isError ? (
+      {isError ? (
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت کشورها ناموفق بود
           </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {listQ.error instanceof Error
-              ? listQ.error.message
-              : "خطای ناشناخته"}
-          </p>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => void listQ.refetch()}
+            onClick={() => void refetch()}
           >
             تلاش دوباره
           </Button>
@@ -365,16 +334,21 @@ export default function AdminCountriesPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={items}
+          data={countries}
           getRowId={(r) => r.id}
-          isLoading={listQ.isLoading}
-          isFetching={listQ.isFetching}
+          isLoading={isLoading}
+          isFetching={isFetching}
           searchValue={search}
           onSearchChange={(v) => {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="جستجوی نام کشور…"
+          searchPlaceholder="جستجو نام یا اسلاگ…"
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} کشور
+            </span>
+          }
           server={{
             page,
             pageSize,
@@ -388,139 +362,128 @@ export default function AdminCountriesPage() {
           density="compact"
           emptyTitle="کشوری ثبت نشده"
           onRowClick={(row) => openEdit(row.original)}
-          toolbarRight={
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {fa(total)} کشور
-            </span>
-          }
         />
       )}
 
-      <Dialog
-        open={formOpen}
+      <AdminResponsiveSheet
+        open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestClose();
-          else setFormOpen(true);
         }}
+        title={editing ? "ویرایش کشور" : "کشور جدید"}
+        description="نام و اسلاگ الزامی است"
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent dir="rtl" className="max-w-md">
-          <DialogHeader className="p-3">
-            <DialogTitle>{editing ? "ویرایش کشور" : "کشور جدید"}</DialogTitle>
-            <DialogDescription>
-              نام، اسلاگ و آدرس اختیاری پرچم را وارد کنید.
-            </DialogDescription>
-          </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={nameId}>نام</Label>
+            <Input
+              id={nameId}
+              className="h-11 rounded-xl"
+              {...form.register("name")}
+              onChange={onNameChange}
+              disabled={saving}
+            />
+            {form.formState.errors.name ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.name.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={nameId}>نام</Label>
-              <Input
-                id={nameId}
-                className="h-10"
-                {...form.register("name")}
-                onChange={handleNameChange}
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>اسلاگ</Label>
+            <Input
+              id={slugId}
+              className="h-11 rounded-xl font-mono text-xs"
+              dir="ltr"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+              disabled={saving}
+            />
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
+
+          <Controller
+            control={form.control}
+            name="flag"
+            render={({ field }) => (
+              <ImageUploadField
+                label="پرچم"
+                value={field.value || null}
+                onChange={(url) => field.onChange(url ?? "")}
+                useCase="THUMBNAIL"
+                alt={form.getValues("name") || "پرچم کشور"}
+                disabled={saving}
               />
-              {form.formState.errors.name ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.name.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={slugId}>اسلاگ</Label>
-              <Input
-                id={slugId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                {...form.register("slug", {
-                  onChange: () => setSlugTouched(true),
-                })}
-              />
-              {form.formState.errors.slug ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.slug.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={flagId}>آدرس پرچم</Label>
-              <Input
-                id={flagId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                placeholder="https://…"
-                {...form.register("flag")}
-              />
-              {form.formState.errors.flag ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.flag.message}
-                </p>
-              ) : null}
-              {flagValue?.trim() ? (
-                <div className="mt-2 flex items-center gap-2">
-                  <FlagThumb flag={flagValue.trim()} name="preview" />
-                  <span className="text-[11px] text-muted-foreground">
-                    پیش‌نمایش
-                  </span>
-                </div>
-              ) : null}
-            </div>
-
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={formPending}
-                onClick={requestClose}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={formPending}
-              >
-                {formPending ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+            )}
+          />
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف کشور؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{deleteTarget?.name}» حذف می‌شود. اگر محصولی به آن وصل باشد ممکن
-              است سرور خطا بدهد.
+              «{deleteTarget?.name}» حذف می‌شود. اگر محصولی به این کشور وصل باشد
+              ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-            <AlertDialogCancel disabled={deleteMut.isPending}>
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-              disabled={deleteMut.isPending}
+              disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
                 if (!deleteTarget) return;
-                deleteMut.mutate(deleteTarget.id, {
+                deleteMutation.mutate(deleteTarget.id, {
                   onSettled: () => setDeleteTarget(null),
                 });
               }}
             >
-              {deleteMut.isPending ? (
+              {deleteMutation.isPending ? (
                 <Loader2 className="me-2 size-4 animate-spin" />
               ) : (
                 <Trash2 className="me-2 size-4" />
@@ -546,7 +509,7 @@ export default function AdminCountriesPage() {
               onClick={(e) => {
                 e.preventDefault();
                 setConfirmClose(false);
-                setFormOpen(false);
+                setEditorOpen(false);
                 setEditing(null);
               }}
             >

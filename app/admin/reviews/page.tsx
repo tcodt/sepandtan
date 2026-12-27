@@ -17,14 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -67,11 +60,11 @@ const dateFmt = new Intl.DateTimeFormat("fa-IR", {
 });
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return dateFmt.format(new Date(iso));
   } catch {
-    return "—";
+    return "-";
   }
 }
 
@@ -233,10 +226,10 @@ export default function AdminReviewsPage() {
           cell: ({ row }) => (
             <div className="min-w-0 text-xs">
               <p className="truncate font-medium">
-                {row.original.productName ?? "—"}
+                {row.original.productName ?? "-"}
               </p>
               <p className="truncate text-muted-foreground">
-                {row.original.userName ?? "—"}
+                {row.original.userName ?? "-"}
               </p>
             </div>
           ),
@@ -371,7 +364,7 @@ export default function AdminReviewsPage() {
                   ) : null}
                 </div>
                 <p className="mt-0.5 line-clamp-2 text-[11px] text-muted-foreground">
-                  {r.body || "—"}
+                  {r.body || "-"}
                 </p>
               </div>
             );
@@ -383,12 +376,12 @@ export default function AdminReviewsPage() {
           cell: ({ row }) => (
             <div className="min-w-0 text-xs">
               <p className="truncate font-medium">
-                {row.original.coachName ?? "—"}
+                {row.original.coachName ?? "-"}
               </p>
               <p className="truncate text-muted-foreground">
                 {row.original.isAnonymous
                   ? "ناشناس"
-                  : (row.original.authorName ?? "—")}
+                  : (row.original.authorName ?? "-")}
               </p>
             </div>
           ),
@@ -653,7 +646,7 @@ export default function AdminReviewsPage() {
       )}
 
       {/* Answer product review */}
-      <Dialog
+      <AdminResponsiveSheet
         open={Boolean(answerTarget)}
         onOpenChange={(open) => {
           if (!open) {
@@ -661,30 +654,19 @@ export default function AdminReviewsPage() {
             setAnswerText("");
           }
         }}
-      >
-        <DialogContent dir="rtl" className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>پاسخ به نظر</DialogTitle>
-            <DialogDescription>
-              {answerTarget?.productName
-                ? `محصول: ${answerTarget.productName}`
-                : "پاسخ رسمی فروشگاه/پلتفرم"}
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="answer-body">متن پاسخ</Label>
-            <Textarea
-              id="answer-body"
-              rows={4}
-              value={answerText}
-              onChange={(e) => setAnswerText(e.target.value)}
-              className="resize-none"
-            />
-          </div>
-          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+        title="پاسخ به نظر"
+        description={
+          answerTarget?.productName
+            ? `محصول: ${answerTarget.productName}`
+            : "پاسخ رسمی به نظر کاربر"
+        }
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
             <Button
               type="button"
               variant="outline"
+              className="h-11 w-full sm:w-auto"
               disabled={answerMutation.isPending}
               onClick={() => {
                 setAnswerTarget(null);
@@ -695,7 +677,10 @@ export default function AdminReviewsPage() {
             </Button>
             <Button
               type="button"
-              disabled={answerMutation.isPending || !answerText.trim()}
+              className="h-11 w-full sm:w-auto"
+              disabled={
+                answerMutation.isPending || answerText.trim().length < 2
+              }
               onClick={() => void submitAnswer()}
             >
               {answerMutation.isPending ? (
@@ -703,9 +688,22 @@ export default function AdminReviewsPage() {
               ) : null}
               ارسال پاسخ
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </>
+        }
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor="review-answer">متن پاسخ</Label>
+          <Textarea
+            id="review-answer"
+            rows={5}
+            className="resize-none rounded-xl"
+            value={answerText}
+            onChange={(e) => setAnswerText(e.target.value)}
+            disabled={answerMutation.isPending}
+            placeholder="پاسخ خود را بنویسید…"
+          />
+        </div>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteProduct)}

@@ -7,14 +7,7 @@ import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import { Skeleton } from "@/components/ui/skeleton";
 import { apiClient } from "@/lib/api/client";
 import type { AdminCoachItem } from "@/features/admin/coaches/types";
@@ -160,7 +153,7 @@ function Field({
   mono?: boolean;
 }) {
   const display =
-    value === null || value === undefined || value === "" ? "—" : String(value);
+    value === null || value === undefined || value === "" ? "-" : String(value);
 
   return (
     <div className="space-y-0.5 rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
@@ -170,13 +163,13 @@ function Field({
           className={cn(
             "text-sm font-medium break-all",
             mono && "font-mono text-xs",
-            display === "—" && "text-muted-foreground font-normal",
+            display === "-" && "text-muted-foreground font-normal",
           )}
           dir={mono ? "ltr" : undefined}
         >
           {display}
         </p>
-        {copyable && display !== "—" ? (
+        {copyable && display !== "-" ? (
           <button
             type="button"
             className="shrink-0 rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -195,7 +188,7 @@ function Field({
 }
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       dateStyle: "medium",
@@ -259,149 +252,34 @@ export function CoachDetailDialog({
   const isRejected = status === "REJECTED";
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent
-        className="flex h-[88dvh] max-h-[88dvh] flex-col gap-0 overflow-hidden p-4 sm:max-w-lg"
-        dir="rtl"
-      >
-        <DialogHeader className="shrink-0 space-y-2 border-b border-border/60 px-4 py-4 text-right sm:px-5">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge
-              variant="outline"
-              className={cn(
-                "h-5 text-[10px]",
-                STATUS_STYLE[status] ?? STATUS_STYLE.PENDING,
-              )}
-            >
-              {STATUS_LABEL[status] ?? status}
-            </Badge>
-            {loadingDetail ? (
-              <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
-            ) : null}
-          </div>
-          <DialogTitle className="text-start text-base sm:text-lg">
-            {d.title || d.name || "مربی"}
-          </DialogTitle>
-          <DialogDescription className="text-start text-xs">
-            {d.headline || d.email || d.phone || "جزئیات درخواست مربیگری"}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div
-          className={cn(
-            "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5",
-            "scrollbar-thin [scrollbar-color:transparent_transparent]",
-            "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5",
-            "[&::-webkit-scrollbar-track]:bg-transparent",
-            "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
-          )}
-        >
-          <div className="space-y-4">
-            {loadingDetail && !detail ? (
-              <div className="space-y-2">
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-16 w-full" />
-              </div>
-            ) : (
-              <>
-                <section className="grid gap-2 sm:grid-cols-2">
-                  <Field label="نام کاربر" value={d.name} />
-                  <Field label="عنوان مربی" value={d.title} />
-                  <Field label="ایمیل" value={d.email} mono />
-                  <Field label="موبایل" value={d.phone} mono />
-                  <Field label="کد ملی" value={d.nationalId} mono copyable />
-                  <Field label="اسلاگ" value={d.slug} mono copyable />
-                  <Field label="اینستاگرام" value={d.instagram} mono />
-                  <Field
-                    label="شروع فعالیت"
-                    value={
-                      d.experienceYears ? formatDate(d.experienceYears) : null
-                    }
-                  />
-                  <Field label="استان" value={d.provinceName || d.provinceId} />
-                  <Field label="شهر" value={d.cityName || d.cityId} />
-                  <Field
-                    label="سقف شاگرد"
-                    value={
-                      d.maxClients != null
-                        ? d.maxClients.toLocaleString("fa-IR")
-                        : null
-                    }
-                  />
-                  <Field
-                    label="کمیسیون"
-                    value={
-                      d.commissionRate != null ? `${d.commissionRate}٪` : null
-                    }
-                  />
-                  <Field
-                    label="پذیرش شاگرد"
-                    value={
-                      d.isAcceptingClients == null
-                        ? null
-                        : d.isAcceptingClients
-                          ? "بله"
-                          : "خیر"
-                    }
-                  />
-                  <Field label="ثبت" value={formatDate(d.createdAt)} />
-                  <Field label="شناسه مربی" value={d.coachId} mono copyable />
-                  <Field label="شناسه کاربر" value={d.userId} mono copyable />
-                </section>
-
-                {d.bio ? (
-                  <section className="rounded-xl border border-border/60 bg-muted/15 px-3 py-2.5">
-                    <p className="mb-1 text-[11px] text-muted-foreground">
-                      بیو
-                    </p>
-                    <p className="text-sm leading-relaxed whitespace-pre-wrap">
-                      {d.bio}
-                    </p>
-                  </section>
-                ) : null}
-
-                {d.rejectionReason ? (
-                  <section className="rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 py-2.5">
-                    <p className="mb-1 text-[11px] text-rose-700 dark:text-rose-300">
-                      دلیل رد
-                    </p>
-                    <p className="text-sm leading-relaxed">
-                      {d.rejectionReason}
-                    </p>
-                  </section>
-                ) : null}
-
-                {d.banners?.length ? (
-                  <section className="space-y-2">
-                    <p className="text-xs font-medium text-muted-foreground">
-                      بنرها
-                    </p>
-                    <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                      {d.banners.map((src) => (
-                        <a
-                          key={src}
-                          href={src}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="overflow-hidden rounded-lg border border-border/60"
-                        >
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={src}
-                            alt=""
-                            className="h-24 w-full object-cover"
-                          />
-                        </a>
-                      ))}
-                    </div>
-                  </section>
-                ) : null}
-              </>
+    <AdminResponsiveSheet
+      open={open}
+      onOpenChange={(o) => {
+        if (!o) onClose();
+      }}
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          <span>{d.name || d.title || "جزئیات مربی"}</span>
+          <Badge
+            variant="outline"
+            className={cn(
+              "h-5 text-[10px] font-normal",
+              STATUS_STYLE[status] ?? STATUS_STYLE.PENDING,
             )}
-          </div>
-        </div>
-
-        <DialogFooter className="shrink-0 flex-col gap-2 border-t border-border/60 px-4 py-3 sm:flex-row sm:justify-between sm:px-5">
+          >
+            {STATUS_LABEL[status] ?? status}
+          </Badge>
+          {loadingDetail ? (
+            <Loader2 className="size-3.5 animate-spin text-muted-foreground" />
+          ) : null}
+        </span>
+      }
+      description={
+        d.phone ? `موبایل: ${d.phone}` : d.email ? d.email : undefined
+      }
+      desktopWidthClassName="sm:max-w-lg"
+      footer={
+        <>
           <Button
             type="button"
             variant="outline"
@@ -436,8 +314,118 @@ export function CoachDetailDialog({
               </Button>
             ) : null}
           </div>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </>
+      }
+    >
+      <div
+        className={cn(
+          "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-5",
+          "scrollbar-thin [scrollbar-color:transparent_transparent]",
+          "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5",
+          "[&::-webkit-scrollbar-track]:bg-transparent",
+          "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
+        )}
+      >
+        <div className="space-y-4">
+          {loadingDetail && !detail ? (
+            <div className="space-y-2">
+              <Skeleton className="h-16 w-full" />
+              <Skeleton className="h-16 w-full" />
+            </div>
+          ) : (
+            <>
+              <section className="grid gap-2 sm:grid-cols-2">
+                <Field label="نام کاربر" value={d.name} />
+                <Field label="عنوان مربی" value={d.title} />
+                <Field label="ایمیل" value={d.email} mono />
+                <Field label="موبایل" value={d.phone} mono />
+                <Field label="کد ملی" value={d.nationalId} mono copyable />
+                <Field label="اسلاگ" value={d.slug} mono copyable />
+                <Field label="اینستاگرام" value={d.instagram} mono />
+                <Field
+                  label="شروع فعالیت"
+                  value={
+                    d.experienceYears ? formatDate(d.experienceYears) : null
+                  }
+                />
+                <Field label="استان" value={d.provinceName || d.provinceId} />
+                <Field label="شهر" value={d.cityName || d.cityId} />
+                <Field
+                  label="سقف شاگرد"
+                  value={
+                    d.maxClients != null
+                      ? d.maxClients.toLocaleString("fa-IR")
+                      : null
+                  }
+                />
+                <Field
+                  label="کمیسیون"
+                  value={
+                    d.commissionRate != null ? `${d.commissionRate}٪` : null
+                  }
+                />
+                <Field
+                  label="پذیرش شاگرد"
+                  value={
+                    d.isAcceptingClients == null
+                      ? null
+                      : d.isAcceptingClients
+                        ? "بله"
+                        : "خیر"
+                  }
+                />
+                <Field label="ثبت" value={formatDate(d.createdAt)} />
+                <Field label="شناسه مربی" value={d.coachId} mono copyable />
+                <Field label="شناسه کاربر" value={d.userId} mono copyable />
+              </section>
+
+              {d.bio ? (
+                <section className="rounded-xl border border-border/60 bg-muted/15 px-3 py-2.5">
+                  <p className="mb-1 text-[11px] text-muted-foreground">بیو</p>
+                  <p className="text-sm leading-relaxed whitespace-pre-wrap">
+                    {d.bio}
+                  </p>
+                </section>
+              ) : null}
+
+              {d.rejectionReason ? (
+                <section className="rounded-xl border border-rose-500/25 bg-rose-500/5 px-3 py-2.5">
+                  <p className="mb-1 text-[11px] text-rose-700 dark:text-rose-300">
+                    دلیل رد
+                  </p>
+                  <p className="text-sm leading-relaxed">{d.rejectionReason}</p>
+                </section>
+              ) : null}
+
+              {d.banners?.length ? (
+                <section className="space-y-2">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    بنرها
+                  </p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {d.banners.map((src) => (
+                      <a
+                        key={src}
+                        href={src}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="overflow-hidden rounded-lg border border-border/60"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={src}
+                          alt=""
+                          className="h-24 w-full object-cover"
+                        />
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              ) : null}
+            </>
+          )}
+        </div>
+      </div>
+    </AdminResponsiveSheet>
   );
 }

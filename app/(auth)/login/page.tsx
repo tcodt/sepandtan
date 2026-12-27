@@ -169,7 +169,7 @@ export default function LoginPage() {
             ) : null}
             {contactType === "phone" ? (
               <p className="text-[11px] text-muted-foreground">
-                فعلاً ورود با موبایل در دسترس نیست — ایمیل یا گوگل را انتخاب کن.
+                فعلاً ورود با موبایل در دسترس نیست · ایمیل یا گوگل را انتخاب کن.
               </p>
             ) : null}
           </div>

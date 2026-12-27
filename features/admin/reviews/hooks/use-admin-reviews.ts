@@ -7,6 +7,7 @@ import {
   answerProductReview,
   approveCoachReview,
   deleteCoachReview,
+  rebuildCoachReviewScore,
   deleteProductReview,
   fetchAdminCoachReviews,
   fetchAdminProductReviews,
@@ -121,5 +122,19 @@ export function useDeleteCoachReview() {
       await qc.invalidateQueries({ queryKey: reviewsAdminKeys.all });
     },
     onError: (e) => toast.error(getErrorMessage(e, "حذف ناموفق بود")),
+  });
+}
+
+export function useRebuildCoachReviewScore() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (coachId: string) => rebuildCoachReviewScore(coachId),
+    onSuccess: async () => {
+      toast.success("امتیاز مربی دوباره محاسبه شد");
+      await qc.invalidateQueries({ queryKey: reviewsAdminKeys.all });
+    },
+    onError: (error) => {
+      toast.error(getErrorMessage(error, "محاسبه مجدد امتیاز ناموفق بود"));
+    },
   });
 }
