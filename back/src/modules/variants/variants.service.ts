@@ -15,15 +15,22 @@ const VARIANT_SELECT = {
 
 @Injectable()
 export class VariantsService {
-  constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) {}
+  constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) { }
+
+  private async ownStoreId(user: AuthUser): Promise<string> {
+    const storeId = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true } } } })
+    if (!storeId?.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
+    return storeId?.store?.id;
+  }
 
   private assertUniqueAttrs(attrs: { attributeId: string }[]) {
     if (new Set(attrs.map((a) => a.attributeId)).size !== attrs.length) throw new BadRequestException('ویژگی تکراری ارسال شده است');
   }
 
-  private assertCanEditCatalog(user: AuthUser, p: { status: StatusProduct; createdByStoreId: string | null }) {
+  private async assertCanEditCatalog(user: AuthUser, p: { status: StatusProduct; createdByStoreId: string | null }) {
     if (isStaff(user)) return;
-    if (user.store?.id && p.createdByStoreId === user.store.id && p.status === 'PENDING') return;
+    const storeId = await this.ownStoreId(user)
+    if (storeId && p.createdByStoreId === storeId && p.status === 'PENDING') return;
     throw new ForbiddenException('ویرایش/حذف تنوع فقط توسط ادمین (یا سازنده‌ی محصول قبل از تأیید) ممکن است');
   }
 
@@ -32,7 +39,8 @@ export class VariantsService {
    * پس دو فروشنده هیچ‌وقت تنوع تکراری نمی‌سازند؛ فقط Offerشان جدا می‌شود.
    */
   async createVariant(user: AuthUser, dto: CreateProductVariantDto) {
-    if (!isStaff(user) && (user.store?.status !== 'APPROVED' || !user.store.isActive))
+    const store = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true, isActive: true, status: true } } } })
+    if (!isStaff(user) && (store?.store?.status !== 'APPROVED' || !store.store.isActive))
       throw new ForbiddenException('فروشگاه شما هنوز تأیید یا فعال نشده است');
 
     const product = await this.prisma.product.findUnique({ where: { id: dto.productId }, select: { id: true, status: true } });

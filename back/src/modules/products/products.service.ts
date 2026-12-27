@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { CreateProductDto, ProductFilterDto, UpdateProductDto } from './dto/product.dto.js';
+import { CreateProductDto, ProductFilterDto, SetStatusDto, UpdateProductDto } from './dto/product.dto.js';
 import { Prisma, ProductCondition, StatusProduct } from '../../generated/prisma/client.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { AuthUser, isStaff } from '../../common/types/auth-user.js';
@@ -33,6 +33,16 @@ const SORT_ADMIN: Record<string, Prisma.ProductOrderByWithRelationInput> = {
 export class ProductsService {
   constructor(private readonly prisma: PrismaService, private readonly configService: ConfigService) { }
 
+  private async ownStoreId(user: AuthUser): Promise<string> {
+    const result = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { store: { select: { id: true } } },
+    });
+    const storeId = result?.store?.id;
+    if (!storeId) throw new ForbiddenException('شما فروشگاه ندارید');
+    return storeId;
+  }
+
   private limitOf(limit?: number | string) {
     return Math.min(Number(limit) || Number(this.configService.get('limit.product')) || 10, 100);
   }
@@ -64,7 +74,7 @@ export class ProductsService {
       this.prisma.product.findMany({ where, select: productSelector, skip: (page - 1) * limitPage, take: limitPage, orderBy }),
       this.prisma.product.count({ where }),
     ]);
-    return { products, pagination: { page, limit: limitPage, total, totalPages: Math.ceil(total / limitPage) } };
+    return { products, pagination: pagination(total, page, limitPage) };
   }
 
   /** لیست پنل: ادمین همه؛ فروشنده فقط محصولاتی که پیشنهاد یا ثبت اولیه‌شان مال خودش است */
@@ -76,7 +86,7 @@ export class ProductsService {
     let mineId: string | undefined;
     if (isStaff(user)) mineId = params.sellerId || undefined;
     else {
-      mineId = user.store?.id;
+      mineId = await this.ownStoreId(user);
       if (!mineId) throw new ForbiddenException('شما فروشگاه ندارید');
     }
 
@@ -139,8 +149,8 @@ export class ProductsService {
     return { message: 'محصول تأیید شد' };
   }
 
-  async setStatus(id: string, status: StatusProduct) {
-    if (!['pending', 'approved', 'inactive'].includes(status)) throw new BadRequestException('وضعیت نامعتبر است');
+  async setStatus(id: string, body: SetStatusDto) {
+    const { status } = body
     try {
       await this.prisma.product.update({ where: { id }, data: { status } });
     } catch (e) {
@@ -192,7 +202,7 @@ export class ProductsService {
                  o.id AS best_id
           FROM offers o
           JOIN stores s ON s.id = o.store_id AND s.is_active
-          WHERE o.product_id = p2.id AND o.status = 'active' AND o.quantity > 0
+          WHERE o.product_id = p2.id AND o.status = 'ACTIVE' AND o.quantity > 0
           ORDER BY o.effective_price ASC, o.sale_count DESC
           LIMIT 1
         ) x ON TRUE
@@ -258,7 +268,7 @@ export class ProductsService {
 
   /** جزئیات برای پنل. فروشنده فقط پیشنهادهای خودش را می‌بیند (قیمت/موجودی رقبا لو نمی‌رود) */
   async findOne(id: string, user: AuthUser) {
-    const mine = isStaff(user) ? undefined : user.store?.id ?? '-';
+    const mine = isStaff(user) ? undefined : await this.ownStoreId(user) ?? '-';
     const product = await this.prisma.product.findUnique({
       where: { id },
       include: {
@@ -293,9 +303,9 @@ export class ProductsService {
     let createdByStoreId: string | null;
     if (staff) createdByStoreId = dto.storeId ?? null;
     else {
-      const s = user.store;
-      if (!s || s.status !== 'APPROVED' || !s.isActive) throw new ForbiddenException('فروشگاه شما هنوز تأیید یا فعال نشده است');
-      createdByStoreId = s.id;
+      const s = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true, isActive: true, status: true } } } })
+      if (!s || !s.store || s.store.status !== 'APPROVED' || !s.store.isActive) throw new ForbiddenException('فروشگاه شما هنوز تأیید یا فعال نشده است');
+      createdByStoreId = s.store.id;
     }
 
     const dup = await this.prisma.product.findFirst({
@@ -336,9 +346,10 @@ export class ProductsService {
   /** محتوای کاتالوگ مشترک است: فروشنده فقط تا قبل از تأیید و فقط ثبت‌کننده‌ی اولیه می‌تواند ویرایش کند */
   async update(user: AuthUser, id: string, dto: UpdateProductDto) {
     const staff = isStaff(user);
+    const storeId = await this.ownStoreId(user)
     const cur = await this.prisma.product.findUnique({ where: { id }, select: { id: true, status: true, createdByStoreId: true } });
     if (!cur) throw new NotFoundException('محصول یافت نشد');
-    if (!staff && !(user.store?.id && cur.createdByStoreId === user.store.id && cur.status === 'PENDING')) {
+    if (!staff && !(storeId && cur.createdByStoreId === storeId && cur.status === 'PENDING')) {
       throw new ForbiddenException('ویرایش محتوای کاتالوگ فقط توسط ادمین (یا سازنده قبل از تأیید) ممکن است');
     }
 
@@ -354,6 +365,7 @@ export class ProductsService {
       ...(staff && dto.slug !== undefined && { slug: dto.slug }),
       ...(staff && dto.gtin !== undefined && { gtin: dto.gtin }),
       ...(dto.images !== undefined && { images: { set: dto.images.map((url) => ({ url })) } }),
+      status: 'PENDING',
     };
     try {
       return await this.prisma.product.update({ where: { id }, data, select: { id: true, slug: true, status: true } });
@@ -370,7 +382,7 @@ export class ProductsService {
     const cur = await this.prisma.product.findUnique({ where: { id }, select: { id: true, status: true, createdByStoreId: true } });
     if (!cur) throw new NotFoundException('محصول یافت نشد');
     if (!isStaff(user)) {
-      const sid = user.store?.id;
+      const sid = await this.ownStoreId(user);
       if (!sid || cur.createdByStoreId !== sid || cur.status !== 'PENDING') throw new ForbiddenException('اجازه‌ی حذف ندارید');
       const others = await this.prisma.offer.count({ where: { productId: id, storeId: { not: sid } } });
       if (others) throw new ConflictException('فروشندگان دیگر روی این محصول پیشنهاد دارند');

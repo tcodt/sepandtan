@@ -172,6 +172,39 @@ export class StoreService {
     }
   }
 
+  async getStoreProfile(userId: string) {
+    const store = await this.prisma.user.findUnique({
+      where: {
+        id: userId,
+      },
+      select: {
+        store: {
+          include: {
+            city: true,
+            province: true,
+            rating: true,
+          }
+        }
+      }
+    })
+    return {
+      ...store?.store
+    }
+  }
+
+  async getStoreProfileAdmin(storeId: string) {
+    const store = await this.prisma.store.findUnique({
+      where: { id: storeId }, include: {
+        city: true,
+        province: true,
+        rating: true,
+      }
+    })
+    return {
+      ...store
+    }
+  }
+
   async getStoreUsers(query: SearchUserStore) {
     const {
       search,

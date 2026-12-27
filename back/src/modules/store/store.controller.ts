@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBody, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiOkResponse, ApiOperation, ApiParam, ApiResponse, ApiTags } from '@nestjs/swagger';
 import { StoreService } from './store.service.js';
 import { AnswerStoreReviewDto, CreateStoreDto, CreateStoreReviewDto, SearchAdminStore, SearchAdminStoreReview, SearchUserStore, UpdateStoreDto, UpdateStoreStatusDto } from './dto/store.dto.js';
 import { AccessTokenGuard } from '../auth/guard/access-token.guard.js';
@@ -7,6 +7,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator.js';
 import { Roles } from '../auth/decorators/roles.decorator.js';
 import { PaginatedResponse } from '../../common/dtos/pagination-response.dto.js';
 import { StoreEntity, StorePublicEntity, StoreReviewEntity, StoreReviewPublicEntity } from './entities/store.entities.js';
+import { StaffOnly, StoreOnly } from '../../common/decorators/authed.decorattors.js';
 
 
 @ApiTags('Stores')
@@ -15,8 +16,7 @@ export class StoreController {
   constructor(private readonly storeService: StoreService) { }
 
   @Post()
-  @UseGuards(AccessTokenGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @StaffOnly()
   @ApiOperation({ summary: 'Create store (Admin)', description: 'ساخت فروشنده توسط ادمین برای زمانی که کاربر دسترسی ندارد یا توانایی شو ندارد پس از ساخت وضعیت در حالت معلق قرار میگیرد کاربرانی که رول فرشنده یا مربی نیستن اجازه دارن که فروشنده بشن' })
   @ApiBody({ type: CreateStoreDto })
   @ApiResponse({ status: 200, description: 'Store created successfully.' })
@@ -32,14 +32,29 @@ export class StoreController {
     return this.storeService.getStoreUsers(query);
   }
 
+  @Get('/profile')
+  @StoreOnly()
+  @ApiOkResponse({ type: StoreEntity })
+  @ApiOperation({ summary: 'نمایش اطلاعات فروشنده (Store)', description: 'دریافت پروفایل فروشنده' })
+  async getStoreProfile(@CurrentUser('id') userId: string) {
+    return this.storeService.getStoreProfile(userId);
+  }
+
   @Get('/admin')
-  @UseGuards(AccessTokenGuard)
-  @Roles('ADMIN', 'SUPERADMIN')
+  @StaffOnly()
   @ApiOkResponse({ type: PaginatedResponse(StoreEntity, 'stores') })
   @ApiOperation({ summary: 'Get stores (Admin)', description: 'Search, filter and sort stores for the admin panel.' })
   @ApiResponse({ status: 200, description: 'Paginated list of stores.' })
   async getStoreAdmin(@Query() query: SearchAdminStore) {
     return this.storeService.getStoreAdmin(query);
+  }
+
+  @Get('/admin/profile/:id')
+  @StaffOnly()
+  @ApiOkResponse({ type: StoreEntity })
+  @ApiOperation({ summary: 'نمایش اطلاعات فروشنده (Admin)', description: 'دریافت پروفایل فروشنده' })
+  async getStoreProfileAdmin(@Param('id') query: string) {
+    return this.storeService.getStoreProfileAdmin(query);
   }
 
   @Get('reviews/:storeId')
@@ -51,9 +66,8 @@ export class StoreController {
   }
 
   @Get('reviews-admin/')
-  @UseGuards(AccessTokenGuard)
+  @StaffOnly()
   @ApiOkResponse({ type: PaginatedResponse(StoreReviewEntity, 'storesReview') })
-  @Roles('ADMIN', 'SUPERADMIN')
   @ApiOperation({ summary: 'Get Admin store review (Admin)' })
   async getStoreReviewAdmin(@Query() query: SearchAdminStoreReview) {
     return this.storeService.getStoreReviewAdmin(query);
@@ -87,7 +101,7 @@ export class StoreController {
   }
 
   @Put('reviews/:reviewId/approve')
-  @UseGuards(AccessTokenGuard)
+  @UseGuards(AccessTokenGuard)  
   @Roles('ADMIN', 'SUPERADMIN')
   @ApiOperation({ summary: 'Approve store review (Admin)', description: 'تایید نظرات فروشنده توسط ادمین فروشنده نمیتونه تایید بکنه فقط ادمین میتونه پاسخ بده' })
   @ApiParam({ name: 'reviewId', description: 'Store review ID' })

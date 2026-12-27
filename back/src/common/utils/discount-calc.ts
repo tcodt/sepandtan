@@ -9,7 +9,7 @@ export const R = (v: Dec) => v.toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
 /** سقف‌دار کردن تخفیف: هیچ‌وقت منفی یا بیشتر از مبنا نمی‌شود؛ به پایین گرد می‌شود */
 export function cap(base: Dec, type: string, value: Dec, max: Dec | null): Dec {
   if (base.lte(0)) return D(0);
-  let amount = String(type).toLowerCase() === 'percentage' ? base.mul(value).div(100) : value;
+  let amount = String(type).toLowerCase() === 'PERCENTAGE' ? base.mul(value).div(100) : value;
   if (max?.gt(0)) amount = Prisma.Decimal.min(amount, max);
   return Prisma.Decimal.min(Prisma.Decimal.max(amount, D(0)), base).toDecimalPlaces(0, Prisma.Decimal.ROUND_FLOOR);
 }

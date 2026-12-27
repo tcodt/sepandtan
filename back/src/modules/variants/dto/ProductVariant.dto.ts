@@ -24,7 +24,7 @@ export class CreateProductVariantDto {
   @IsString()
   productId!: string;
 
-  @ApiPropertyOptional({ description: 'شناسه رنگ' })
+  @ApiPropertyOptional({ description: 'شناسه رنگ', example: 'id-qwd154-...' })
   @IsOptional()
   @Transform(({ value }) => (value === '' ? null : value))
   @IsString()
@@ -44,4 +44,4 @@ export class CreateProductVariantDto {
   attributes?: CreateAttributeValueDto[];
 }
 
-export class UpdateProductVariantDto extends PartialType(OmitType(CreateProductVariantDto, ['productId'] as const)) {}
+export class UpdateProductVariantDto extends PartialType(OmitType(CreateProductVariantDto, ['productId'] as const)) { }

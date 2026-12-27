@@ -10,6 +10,7 @@ import { SetCookie } from './provider/set.cookie.js';
 @Module({
   imports: [
     JwtModule.registerAsync({
+      global: true,
       inject: [ConfigService],
       useFactory: (configService: ConfigService) => ({
         secret: configService.get('jwt.secret'),

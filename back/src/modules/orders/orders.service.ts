@@ -58,6 +58,16 @@ export class OrdersService {
     return Math.min(Number(limit) || Number(this.config.get('limit.orders')) || 10, 100);
   }
 
+  private async ownStoreId(user: AuthUser): Promise<string> {
+    const result = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { store: { select: { id: true } } },
+    });
+    const storeId = result?.store?.id;
+    if (!storeId) throw new ForbiddenException('شما فروشگاه ندارید');
+    return storeId;
+  }
+
   // ════════════════════════════════════════════════════════════
   // محاسبه‌ی سفارش (همه‌چیز سروری؛ هیچ مبلغی از کلاینت نمی‌آید)
   // ════════════════════════════════════════════════════════════
@@ -521,7 +531,7 @@ export class OrdersService {
 
   async updateOrderStatus(user: AuthUser, orderId: string, dto: UpdateOrderStatusDto) {
     const staff = isStaff(user);
-    const storeScope = staff ? undefined : user.store?.id;
+    const storeScope = staff ? undefined : await this.ownStoreId(user);
     if (!staff && !storeScope) throw new ForbiddenException('شما فروشگاه ندارید');
 
     return this.prisma.$transaction(async (tx) => {
@@ -688,10 +698,11 @@ export class OrdersService {
 
   /** جزئیات یک سفارش فروشگاه: خریدار، همان فروشنده، یا ادمین */
   async getOrderDetail(user: AuthUser, id: string) {
+    const storeid = await this.ownStoreId(user)
     const data = await this.prisma.order.findFirst({
       where: {
         id,
-        ...(!isStaff(user) && { OR: [{ userId: user.id }, ...(user.store?.id ? [{ storeId: user.store.id }] : [])] }),
+        ...(!isStaff(user) && { OR: [{ userId: user.id }, ...(storeid ? [{ storeId: storeid }] : [])] }),
       },
       include: {
         items: true,

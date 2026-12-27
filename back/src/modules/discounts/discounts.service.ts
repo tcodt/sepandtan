@@ -25,10 +25,18 @@ export class DiscountsService {
 
   // ───────────── helpers ─────────────
   /** فروشنده فقط تخفیف‌های فروشگاه خودش را می‌بیند/تغییر می‌دهد */
-  private ownerWhere(user: AuthUser): Prisma.DiscountCodeWhereInput {
+
+  private async ownerWhere(user: AuthUser): Promise<Prisma.DiscountCodeWhereInput> {
     if (isStaff(user)) return {};
-    if (!user.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
-    return { storeId: user.store.id };
+    const storeId = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true } } } })
+    if (!storeId?.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
+    return { storeId: storeId?.store?.id };
+  }
+
+  private async ownStoreId(user: AuthUser): Promise<string> {
+    const storeId = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true } } } })
+    if (!storeId?.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
+    return storeId?.store?.id;
   }
 
   /** خطای Redis نباید درخواست را fail کند؛ reconcile هر ۱۰ دقیقه جبران می‌کند */
@@ -91,15 +99,15 @@ export class DiscountsService {
     const staff = isStaff(user);
     const startsAt = new Date(dto.startsAt);
     const endsAt = new Date(dto.endsAt);
+    const storeId = await this.ownStoreId(user)
     this.assertRules({ startsAt, endsAt, type: dto.type, value: dto.value, status: dto.status });
 
     let ownerStoreId: string | null = null;
     let storeIds: string[] = [];
     if (!staff) {
-      if (!user.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
       if (dto.status !== 'PRODUCT' && dto.status !== 'STORE')
         throw new ForbiddenException('فروشنده فقط می‌تواند تخفیف «محصول» یا «فروشگاه» بسازد');
-      ownerStoreId = user.store.id;
+      ownerStoreId = storeId;
       storeIds = [ownerStoreId];
     } else {
       storeIds = dto.storeIds ?? [];
@@ -248,7 +256,7 @@ export class DiscountsService {
 
     const D = (v: any) => new Prisma.Decimal(v || 0);
     const R = (v: Decimal) => v.toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
-    const isPercent = (t: any) => String(t).toLowerCase() === 'percentage';
+    const isPercent = (t: any) => String(t).toLowerCase() === 'PERCENTAGE';
     const cap = (base: Decimal, type: any, value: Decimal, max: Decimal | null) => {
       if (base.lte(0)) return D(0);
       let amount = isPercent(type) ? base.mul(value).div(100) : value;

@@ -22,7 +22,7 @@ const OFFER_SELECT = {
 /** قیمت نهایی بعد از تخفیف، مستقیم در SQL (برای آپدیت دسته‌جمعی). باید با pricing.util یکی باشد */
 const EFFECTIVE_PRICE_SQL = Prisma.sql`GREATEST(0, o.price - CASE
   WHEN d.is_active AND d.starts_at <= now() AND d.ends_at >= now() THEN
-    CASE WHEN d.type::text = 'percentage'
+    CASE WHEN d.type::text = 'PERCENTAGE'
          THEN LEAST(o.price, floor(o.price * d.value / 100))
          ELSE LEAST(o.price, d.value) END
   ELSE 0 END)`;
@@ -32,9 +32,20 @@ export class OffersService {
   constructor(private readonly prisma: PrismaService, private readonly products: ProductsService) { }
 
   // ───────────── helpers ─────────────
-  private ownStoreId(user: AuthUser): string {
-    if (!user.store?.id) throw new ForbiddenException('شما فروشگاه ندارید');
-    return user.store.id;
+  private async ownStoreId(user: AuthUser): Promise<string> {
+    const result = await this.prisma.user.findUnique({
+      where: { id: user.id },
+      select: { store: { select: { id: true } } },
+    });
+    const storeId = result?.store?.id;
+    if (!storeId) throw new ForbiddenException('شما فروشگاه ندارید');
+    return storeId;
+  }
+
+  private buildAutoSku(storeId: string, variantId: string): string {
+    const s = storeId.replace(/-/g, '').slice(0, 6).toUpperCase();
+    const v = variantId.replace(/-/g, '').slice(0, 6).toUpperCase();
+    return `ST-${s}-V-${v}`;
   }
 
   /** storeId هرگز از کلاینت (برای فروشنده) نمی‌آید */
@@ -45,9 +56,9 @@ export class OffersService {
       if (!s) throw new NotFoundException('فروشگاه یافت نشد');
       return s.id;
     }
-    const s = user.store;
-    if (!s || s.status !== 'APPROVED' || !s.isActive) throw new ForbiddenException('فروشگاه شما هنوز تأیید یا فعال نشده است');
-    return s.id;
+    const s = await this.prisma.user.findUnique({ where: { id: user.id }, select: { store: { select: { id: true, status: true, isActive: true } } } });
+    if (!s || !s.store || s?.store.status !== 'APPROVED' || !s.store.isActive) throw new ForbiddenException('فروشگاه شما هنوز تأیید یا فعال نشده است');
+    return s.store.id;
   }
 
   private async loadDiscount(tx: Tx, discountId: string | null | undefined, storeId: string) {
@@ -89,7 +100,7 @@ export class OffersService {
           data: {
             productId: variant.productId, variantId: variant.id, storeId,
             price: dto.price, effectivePrice, quantity: dto.quantity,
-            sellerSku: dto.sellerSku ?? null, discountId: dto.discountId ?? null,
+            sellerSku: this.buildAutoSku(storeId, variant.id), discountId: dto.discountId ?? null,
             status: dto.status ?? 'ACTIVE',
           },
           select: OFFER_SELECT,
@@ -107,7 +118,7 @@ export class OffersService {
 
   async update(user: AuthUser, id: string, dto: UpdateOfferDto) {
     const staff = isStaff(user);
-    const storeScope = staff ? undefined : this.ownStoreId(user);
+    const storeScope = staff ? undefined : await this.ownStoreId(user);
     if (dto.status === 'SUSPENDED' && !staff) throw new ForbiddenException();
 
     return this.prisma.$transaction(async (tx) => {
@@ -145,7 +156,7 @@ export class OffersService {
   }
 
   async remove(user: AuthUser, id: string) {
-    const storeScope = isStaff(user) ? undefined : this.ownStoreId(user);
+    const storeScope = isStaff(user) ? undefined : await this.ownStoreId(user);
     return this.prisma.$transaction(async (tx) => {
       const cur = await tx.offer.findFirst({
         where: { id, ...(storeScope && { storeId: storeScope }) },
@@ -160,7 +171,7 @@ export class OffersService {
   }
 
   async listMine(user: AuthUser, q: SearchMyOffersDto) {
-    const storeId = isStaff(user) ? q.storeId : this.ownStoreId(user);
+    const storeId = isStaff(user) ? q.storeId : await this.ownStoreId(user);
     const page = q.page ?? 1;
     const limit = Math.min(q.limit ?? 20, 100);
     const where: Prisma.OfferWhereInput = {
@@ -200,7 +211,7 @@ export class OffersService {
     const text = q.q?.trim();
     if (!gtin && (!text || text.length < 2)) throw new BadRequestException('عنوان (حداقل ۲ حرف) یا بارکد را وارد کنید');
 
-    const storeId = isStaff(user) ? q.storeId : this.ownStoreId(user);
+    const storeId = isStaff(user) ? q.storeId : await this.ownStoreId(user);
     const and: Prisma.ProductWhereInput[] = [
       { OR: [{ status: 'ACTIVE' }, ...(storeId ? [{ status: 'PENDING' as const, createdByStoreId: storeId }] : [])] },
     ];
@@ -267,48 +278,67 @@ export class OffersService {
   async sell(user: AuthUser, dto: SellOnProductDto) {
     const storeId = await this.resolveStoreId(user, dto.storeId);
 
-    // قانون دید کاتالوگ: approved، یا pending مال خودِ ثبت‌کننده. (قبلاً فقط inactive رد می‌شد)
     const product = await this.prisma.product.findUnique({
-      where: { id: dto.productId }, select: { id: true, status: true, createdByStoreId: true },
+      where: { id: dto.productId },
+      select: { id: true, status: true, createdByStoreId: true },
     });
     const visible = product && (isStaff(user) || product.status === 'ACTIVE' ||
       (product.status === 'PENDING' && product.createdByStoreId === storeId));
     if (!visible) throw new NotFoundException('محصول یافت نشد');
 
-    // ردیف‌ها: هرکدام یا variantId دارد یا (رنگ + ویژگی‌ها) → variantKey
     const rows = dto.items.map((it) => {
       const attrs = (it.attributes ?? []).map((a) => ({ attributeId: a.attributeId, value: a.value.trim() }));
-      if (new Set(attrs.map((a) => a.attributeId)).size !== attrs.length) throw new BadRequestException('ویژگی تکراری ارسال شده است');
+      if (new Set(attrs.map((a) => a.attributeId)).size !== attrs.length)
+        throw new BadRequestException('ویژگی تکراری ارسال شده است');
       const colorId = it.colorId || null;
-      return { ...it, attrs, colorId, key: it.variantId ? null : buildVariantKey(colorId, attrs) };
+      return {
+        ...it,
+        attrs,
+        colorId,
+        key: it.variantId ? null : buildVariantKey(colorId, attrs),
+        // ✅ تخفیف مخصوص همین آیتم
+        discountId: it.discountId ?? null,
+      };
     });
     const keys = [...new Set(rows.filter((r) => r.key).map((r) => r.key!))];
     const givenIds = rows.filter((r) => r.variantId).map((r) => r.variantId!);
-    if (new Set([...givenIds, ...keys]).size !== rows.length) throw new BadRequestException('تنوع تکراری در درخواست');
+    if (new Set([...givenIds, ...keys]).size !== rows.length)
+      throw new BadRequestException('تنوع تکراری در درخواست');
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const discount = await this.loadDiscount(tx, dto.discountId, storeId);
+        // ✅ کش تخفیف‌ها در طول تراکنش (هر discountId فقط یک بار load می‌شود)
+        const discountCache = new Map<string, Awaited<ReturnType<typeof this.loadDiscount>>>();
+        const getDiscount = async (id: string | null | undefined) => {
+          if (!id) return null;
+          if (!discountCache.has(id)) {
+            discountCache.set(id, await this.loadDiscount(tx, id, storeId));
+          }
+          return discountCache.get(id)!;
+        };
 
-        // ۱) تنوع‌های موجود: یک کوئری برای همه
+        // ۱) تنوع‌های موجود
         const existing = await tx.productVariant.findMany({
           where: { productId: dto.productId, OR: [{ variantKey: { in: keys } }, { id: { in: givenIds } }] },
           select: { id: true, variantKey: true },
         });
-        if (givenIds.some((id) => !existing.some((e) => e.id === id))) throw new BadRequestException('تنوع معتبر نیست');
+        if (givenIds.some((id) => !existing.some((e) => e.id === id)))
+          throw new BadRequestException('تنوع معتبر نیست');
         const haveKey = new Set(existing.map((e) => e.variantKey));
 
-        // ۲) ساخت تنوع‌های جدید. INSERT ... ON CONFLICT DO NOTHING چون در PostgreSQL
-        //    خطای P2002 داخل تراکنش، تراکنش را abort می‌کند (fallback با find ممکن نیست)
+        // ۲) ساخت تنوع‌های جدید
         for (const r of rows) {
           if (!r.key || haveKey.has(r.key)) continue;
           const id = randomUUID();
           const name = r.name ?? (r.attrs.map((a) => a.value).join(' - ') || 'پیش‌فرض');
           const n = await tx.$executeRaw`
-          INSERT INTO product_variants (id, product_id, color_id, name, variant_key, created_at, updated_at)
-          VALUES (${id}, ${dto.productId}, ${r.colorId}, ${name}, ${r.key}, now(), now())
-          ON CONFLICT (product_id, variant_key) DO NOTHING`;
-          if (n && r.attrs.length) await tx.variantAttributeValue.createMany({ data: r.attrs.map((a) => ({ variantId: id, attributeId: a.attributeId, value: a.value })) });
+        INSERT INTO product_variants (id, product_id, color_id, name, variant_key, created_at, updated_at)
+        VALUES (${id}, ${dto.productId}, ${r.colorId}, ${name}, ${r.key}, now(), now())
+        ON CONFLICT (product_id, variant_key) DO NOTHING`;
+          if (n && r.attrs.length)
+            await tx.variantAttributeValue.createMany({
+              data: r.attrs.map((a) => ({ variantId: id, attributeId: a.attributeId, value: a.value })),
+            });
         }
         const all = await tx.productVariant.findMany({
           where: { productId: dto.productId, OR: [{ variantKey: { in: keys } }, { id: { in: givenIds } }] },
@@ -316,39 +346,60 @@ export class OffersService {
         });
         const idByKey = new Map(all.map((v) => [v.variantKey, v.id]));
 
-        // ۳) upsert همه‌ی Offerها در «یک» statement (به‌جای N کوئری)
-        const vIds: string[] = [], prices: string[] = [], effs: string[] = [], qtys: number[] = [], skus: (string | null)[] = [];
+        // ۳) upsert همه‌ی Offerها در یک statement
+        const vIds: string[] = [];
+        const prices: string[] = [];
+        const effs: string[] = [];
+        const qtys: number[] = [];
+        const skus: (string | null)[] = [];
+        const discounts: (string | null)[] = [];
+
         for (const r of rows) {
           const vid = r.variantId ?? idByKey.get(r.key!);
           if (!vid) throw new BadRequestException('ساخت تنوع ناموفق بود');
+          const discount = await getDiscount(r.discountId); // ✅ تخفیف مخصوص همین آیتم
           vIds.push(vid);
           prices.push(String(r.price));
           effs.push(priceWithDiscount(r.price, discount).price.toString());
           qtys.push(r.quantity);
-          skus.push(r.sellerSku ?? null);
+          skus.push(r.sellerSku?.trim() || this.buildAutoSku(storeId, vid)); // ✅ SKU خودکار در صورت خالی بودن
+          discounts.push(r.discountId ?? null);
         }
-        await tx.$executeRaw`
-        INSERT INTO offers (id, product_id, variant_id, store_id, seller_sku, price, effective_price, quantity, status, discount_id, created_at, updated_at)
-        SELECT gen_random_uuid()::text, ${dto.productId}, v.vid, ${storeId}, v.sku, v.price, v.eff, v.qty,
-               'active'::"OfferStatus", ${dto.discountId ?? null}::text, now(), now()
-        FROM unnest(${vIds}::text[], ${prices}::numeric[], ${effs}::numeric[], ${qtys}::int[], ${skus}::text[])
-             AS v(vid, price, eff, qty, sku)
-        ON CONFLICT (variant_id, store_id) DO UPDATE SET
-          price = EXCLUDED.price, effective_price = EXCLUDED.effective_price, quantity = EXCLUDED.quantity,
-          seller_sku = EXCLUDED.seller_sku, discount_id = EXCLUDED.discount_id, updated_at = now()
-        WHERE offers.status <> 'suspended'`; // Offer مسدودشده توسط مدیریت دست نمی‌خورد
 
-        // ۴) شمارنده با «recount» خوداصلاح‌گر (به‌جای increment که می‌تواند drift کند)
         await tx.$executeRaw`
-        UPDATE store_ratings SET product_count =
-          (SELECT count(*) FROM offers WHERE store_id = ${storeId} AND status = 'active'::"OfferStatus")::int,
-          updated_at = now()
-        WHERE store_id = ${storeId}`;
-        await this.products.recomputeProducts([dto.productId], tx); // فقط یک‌بار برای کل batch
+      INSERT INTO offers (id, product_id, variant_id, store_id, seller_sku, price, effective_price, quantity, status, discount_id, created_at, updated_at)
+      SELECT gen_random_uuid()::text, ${dto.productId}, v.vid, ${storeId}, v.sku, v.price, v.eff, v.qty,
+             'ACTIVE'::"OfferStatus", v.discount_id, now(), now()
+      FROM unnest(
+        ${vIds}::text[],
+        ${prices}::numeric[],
+        ${effs}::numeric[],
+        ${qtys}::int[],
+        ${skus}::text[],
+        ${discounts}::text[]
+      ) AS v(vid, price, eff, qty, sku, discount_id)
+      ON CONFLICT (variant_id, store_id) DO UPDATE SET
+        price = EXCLUDED.price,
+        effective_price = EXCLUDED.effective_price,
+        quantity = EXCLUDED.quantity,
+        seller_sku = COALESCE(EXCLUDED.seller_sku, offers.seller_sku),
+        discount_id = EXCLUDED.discount_id,
+        updated_at = now()
+      WHERE offers.status <> 'SUSPENDED'::"OfferStatus"`;
+
+        // ۴) شمارنده با recount خوداصلاح‌گر
+        await tx.$executeRaw`
+      UPDATE store_ratings SET product_count =
+        (SELECT count(*) FROM offers WHERE store_id = ${storeId} AND status = 'ACTIVE'::"OfferStatus")::int,
+        updated_at = now()
+      WHERE store_id = ${storeId}`;
+
+        await this.products.recomputeProducts([dto.productId], tx);
         return { success: true, count: rows.length };
       });
     } catch (e) {
-      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003') throw new BadRequestException('رنگ یا ویژگی انتخاب‌شده معتبر نیست');
+      if (e instanceof Prisma.PrismaClientKnownRequestError && e.code === 'P2003')
+        throw new BadRequestException('رنگ یا ویژگی انتخاب‌شده معتبر نیست');
       throw e;
     }
   }

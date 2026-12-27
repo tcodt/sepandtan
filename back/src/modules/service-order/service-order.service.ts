@@ -15,7 +15,7 @@ const DAY_MS = 24 * 3600 * 1000;
 const ZERO = new Prisma.Decimal(0);
 const D = (v?: Prisma.Decimal | number | string | null) => new Prisma.Decimal(v ?? 0);
 const R0 = (v: Dec) => v.toDecimalPlaces(0, Prisma.Decimal.ROUND_HALF_UP);
-const isPercent = (t: unknown) => String(t).toLowerCase() === 'percentage';
+const isPercent = (t: unknown) => String(t).toLowerCase() === 'PERCENTAGE';
 /** سقف تخفیف: هرگز بیشتر از base و بیشتر از maxDiscount نمی‌شود */
 const cap = (base: Dec, type: unknown, value: Dec, max: Dec | null) => {
   if (base.lte(0)) return ZERO;
