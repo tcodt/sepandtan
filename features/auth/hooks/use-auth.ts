@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname, useRouter } from "next/navigation";
 
 import { getMyProfile, logoutRequest } from "@/lib/api/auth";
 import { mapProfileResponseToUser } from "@/lib/api/mappers/user";
 import { useUserStore } from "@/lib/store/user-store";
-import { getAccessToken } from "@/lib/api/client";
+import { AUTH_EXPIRED_EVENT, getAccessToken } from "@/lib/api/client";
 import {
   clearClientSession,
   loginPathForReason,
@@ -19,22 +19,44 @@ export const PROFILE_QUERY_KEY = ["auth", "me"] as const;
 export function useAuthHydration() {
   const setAuthFromBackend = useUserStore((s) => s.setAuthFromBackend);
   const hasHydrated = useUserStore((s) => s._hasHydrated);
+  const isAuthenticated = useUserStore((s) => s.isAuthenticated);
   const queryClient = useQueryClient();
   const router = useRouter();
   const pathname = usePathname();
   const prevRoleRef = useRef<string | null>(null);
   const pathnameRef = useRef(pathname);
+  const [tokenTick, setTokenTick] = useState(0);
 
   useEffect(() => {
     pathnameRef.current = pathname;
   }, [pathname]);
 
+  // Global 401 from apiClient → clear client session once
+  useEffect(() => {
+    const onExpired = () => {
+      clearClientSession();
+      queryClient.removeQueries({ queryKey: PROFILE_QUERY_KEY });
+      setTokenTick((n) => n + 1);
+      router.replace(loginPathForReason("session"));
+    };
+    window.addEventListener(AUTH_EXPIRED_EVENT, onExpired);
+    return () => window.removeEventListener(AUTH_EXPIRED_EVENT, onExpired);
+  }, [queryClient, router]);
+
   const token = typeof window !== "undefined" ? getAccessToken() : null;
+  void tokenTick;
+
+  /**
+   * Profile fetch:
+   * - Bearer token in localStorage, OR
+   * - cookie session (withCredentials) when UI already marked authenticated
+   */
+  const canFetchProfile = Boolean(hasHydrated && (token || isAuthenticated));
 
   const { data, isError, isFetched, refetch } = useQuery({
     queryKey: PROFILE_QUERY_KEY,
     queryFn: getMyProfile,
-    enabled: Boolean(hasHydrated && token),
+    enabled: canFetchProfile,
     retry: false,
     staleTime: 8_000,
     refetchInterval: 10_000,
@@ -43,7 +65,7 @@ export function useAuthHydration() {
   });
 
   useEffect(() => {
-    if (!hasHydrated || !token) return;
+    if (!canFetchProfile) return;
     const bounce = () => {
       if (document.visibilityState === "visible") void refetch();
     };
@@ -53,11 +75,11 @@ export function useAuthHydration() {
       document.removeEventListener("visibilitychange", bounce);
       window.removeEventListener("focus", bounce);
     };
-  }, [hasHydrated, token, refetch]);
+  }, [canFetchProfile, refetch]);
 
   useEffect(() => {
     if (!hasHydrated) return;
-    if (!getAccessToken()) return;
+    if (!canFetchProfile) return;
     if (!isFetched) return;
 
     if (isError || !data) {
@@ -91,6 +113,7 @@ export function useAuthHydration() {
     }
   }, [
     hasHydrated,
+    canFetchProfile,
     isFetched,
     isError,
     data,

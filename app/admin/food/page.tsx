@@ -1,17 +1,22 @@
 "use client";
 
+/**
+ * Admin Food — GET/POST /admin/food, PUT/DELETE /admin/food/{id}
+ * Sheet · DataTable · useWatch · AlertDialog · server name/isActive filters
+ */
+
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
-  RefreshCw,
-  Apple,
   AlertTriangle,
+  Apple,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -19,14 +24,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -37,7 +34,14 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import {
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 import {
   useAdminFoods,
   useCreateFood,
@@ -45,30 +49,20 @@ import {
   useDeleteFood,
 } from "@/features/admin/food/hooks/use-admin-food";
 import type { FoodAdmin } from "@/features/admin/food/types";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  createDataTableColumnHelper,
-  type AppColumnDef,
-} from "@/components/shared/data-table";
+import { cn } from "@/lib/utils";
 
-const PAGE_SIZE = 30;
+const PAGE_SIZE = 20;
 
 const formSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(2, "حداقل ۲ کاراکتر")
-    .max(120, "حداکثر ۱۲۰ کاراکتر"),
-  caloriesPer100g: z.number().positive("کالری باید بزرگ‌تر از صفر باشد"),
-  proteinPer100g: z.number().min(0).default(0),
-  carbsPer100g: z.number().min(0).default(0),
-  fatPer100g: z.number().min(0).default(0),
+  name: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
+  caloriesPer100g: z.number().min(0, "نامعتبر"),
+  proteinPer100g: z.number().min(0),
+  carbsPer100g: z.number().min(0),
+  fatPer100g: z.number().min(0),
   isActive: z.boolean(),
 });
 
 type FormValues = z.infer<typeof formSchema>;
-type FormInput = z.input<typeof formSchema>;
 
 const EMPTY: FormValues = {
   name: "",
@@ -89,23 +83,29 @@ export default function AdminFoodPage() {
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
+  const [activeFilter, setActiveFilter] = useState<"ALL" | "true" | "false">(
+    "ALL",
+  );
   const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<FoodAdmin | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<FoodAdmin | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
 
   const nameId = useId();
-  const calId = useId();
-  const proId = useId();
-  const carbId = useId();
-  const fatId = useId();
 
   const filters = useMemo(
-    () => ({ search: search || undefined, page, limit: pageSize }),
-    [search, page, pageSize],
+    () => ({
+      page,
+      limit: pageSize,
+      order: "desc" as const,
+      name: search || undefined,
+      isActive:
+        activeFilter === "ALL" ? ("ALL" as const) : activeFilter === "true",
+    }),
+    [page, pageSize, search, activeFilter],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useAdminFoods(filters);
   const createMutation = useCreateFood();
   const updateMutation = useUpdateFood();
@@ -115,7 +115,7 @@ export default function AdminFoodPage() {
   const total = data?.pagination.total ?? items.length;
   const saving = createMutation.isPending || updateMutation.isPending;
 
-  const form = useForm<FormInput, unknown, FormValues>({
+  const form = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: EMPTY,
   });
@@ -163,64 +163,51 @@ export default function AdminFoodPage() {
     const input = {
       name: values.name.trim(),
       caloriesPer100g: values.caloriesPer100g,
-      proteinPer100g: values.proteinPer100g,
-      carbsPer100g: values.carbsPer100g,
-      fatPer100g: values.fatPer100g,
+      proteinPer100g: values.proteinPer100g ?? 0,
+      carbsPer100g: values.carbsPer100g ?? 0,
+      fatPer100g: values.fatPer100g ?? 0,
       isActive: values.isActive,
     };
-    try {
-      if (editing) {
-        await updateMutation.mutateAsync({ id: editing.id, input });
-      } else {
-        await createMutation.mutateAsync(input);
-      }
-      setEditorOpen(false);
-      setEditing(null);
-    } catch {
-      // hooks toast
+    if (editing) {
+      await updateMutation.mutateAsync({ id: editing.id, input });
+    } else {
+      await createMutation.mutateAsync(input);
     }
+    setEditorOpen(false);
+    setEditing(null);
   });
 
   const columns = useMemo(
     () =>
       col.columns([
-        col.accessor("name", {
+        col.display({
+          id: "food",
           header: ({ column }) => (
-            <DataTableColumnHeader column={column as never} title="غذا" />
+            <DataTableColumnHeader column={column} title="غذا" />
           ),
-          cell: (info) => (
-            <span className="font-medium">{info.getValue()}</span>
-          ),
-        }),
-        col.accessor("caloriesPer100g", {
-          header: "کالری",
-          cell: (info) => (
-            <span className="tabular-nums text-xs">{fa(info.getValue())}</span>
+          cell: ({ row }) => (
+            <p className="max-w-56 truncate text-sm font-medium">
+              {row.original.name}
+            </p>
           ),
         }),
-        col.accessor("proteinPer100g", {
-          header: "پروتئین",
-          cell: (info) => (
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {fa(info.getValue())}
-            </span>
-          ),
-        }),
-        col.accessor("carbsPer100g", {
-          header: "کربو",
-          cell: (info) => (
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {fa(info.getValue())}
-            </span>
-          ),
-        }),
-        col.accessor("fatPer100g", {
-          header: "چربی",
-          cell: (info) => (
-            <span className="tabular-nums text-xs text-muted-foreground">
-              {fa(info.getValue())}
-            </span>
-          ),
+        col.display({
+          id: "macros",
+          header: "در ۱۰۰ گرم",
+          cell: ({ row }) => {
+            const f = row.original;
+            return (
+              <div className="text-[11px] tabular-nums text-muted-foreground">
+                <span className="font-medium text-foreground">
+                  {fa(f.caloriesPer100g)} کالری
+                </span>
+                <span className="ms-2">
+                  پ {fa(f.proteinPer100g)} · ک {fa(f.carbsPer100g)} · چ{" "}
+                  {fa(f.fatPer100g)}
+                </span>
+              </div>
+            );
+          },
         }),
         col.display({
           id: "active",
@@ -231,8 +218,8 @@ export default function AdminFoodPage() {
               className={cn(
                 "text-[10px]",
                 row.original.isActive
-                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500",
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                  : "border-muted-foreground/30 text-muted-foreground",
               )}
             >
               {row.original.isActive ? "فعال" : "غیرفعال"}
@@ -245,7 +232,7 @@ export default function AdminFoodPage() {
           cell: ({ row }) => {
             const item = row.original;
             return (
-              <div className="flex justify-end gap-1">
+              <div className="flex justify-end gap-0.5">
                 <Button
                   type="button"
                   size="icon"
@@ -263,7 +250,7 @@ export default function AdminFoodPage() {
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-8 text-destructive hover:text-destructive"
+                  className="size-8 text-destructive"
                   onClick={(e) => {
                     e.stopPropagation();
                     setDeleteTarget(item);
@@ -283,19 +270,19 @@ export default function AdminFoodPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
             <Apple className="size-5 text-primary" aria-hidden />
-            مواد غذایی
+            بانک غذایی
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            بانک غذایی برنامه‌های تغذیه (در هر ۱۰۰ گرم)
+            مدیریت غذاها و مقادیر تغذیه‌ای برای برنامه‌های تغذیه
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -312,7 +299,7 @@ export default function AdminFoodPage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             غذای جدید
           </Button>
         </div>
@@ -322,10 +309,7 @@ export default function AdminFoodPage() {
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
-            دریافت مواد غذایی ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
+            دریافت غذاها ناموفق بود
           </p>
           <Button
             type="button"
@@ -348,7 +332,27 @@ export default function AdminFoodPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="جستجوی نام غذا…"
+          searchPlaceholder="جستجو بر اساس نام…"
+          toolbarLeft={
+            <FilterChips
+              value={activeFilter}
+              onChange={(v) => {
+                setActiveFilter(v as "ALL" | "true" | "false");
+                setPage(1);
+              }}
+              size="xs"
+              options={[
+                { id: "ALL", label: "همه" },
+                { id: "true", label: "فعال" },
+                { id: "false", label: "غیرفعال" },
+              ]}
+            />
+          }
+          toolbarRight={
+            <span className="text-xs tabular-nums text-muted-foreground">
+              {fa(total)} مورد
+            </span>
+          }
           server={{
             page,
             pageSize,
@@ -359,142 +363,143 @@ export default function AdminFoodPage() {
               setPage(1);
             },
           }}
-          pageSizeOptions={[10, 30, 50, 100]}
           density="compact"
           emptyTitle="غذایی ثبت نشده"
           onRowClick={(row) => openEdit(row.original)}
-          toolbarRight={
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {fa(total)} مورد
-            </span>
-          }
         />
       )}
 
-      <Dialog
+      <AdminResponsiveSheet
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestClose();
-          else setEditorOpen(true);
         }}
+        title={editing ? "ویرایش غذا" : "غذای جدید"}
+        description="مقادیر در هر ۱۰۰ گرم وارد شود"
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent dir="rtl" className="max-w-md">
-          <DialogHeader className="p-3">
-            <DialogTitle>{editing ? "ویرایش غذا" : "غذای جدید"}</DialogTitle>
-            <DialogDescription>
-              مقادیر در هر ۱۰۰ گرم وارد شود.
-            </DialogDescription>
-          </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={nameId}>نام</Label>
+            <Input
+              id={nameId}
+              className="h-11 rounded-xl"
+              {...form.register("name")}
+              disabled={saving}
+            />
+            {form.formState.errors.name ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.name.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label htmlFor={nameId}>نام</Label>
-              <Input id={nameId} className="h-10" {...form.register("name")} />
-              {form.formState.errors.name ? (
+              <Label>کالری</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                className="h-11 rounded-xl"
+                {...form.register("caloriesPer100g", { valueAsNumber: true })}
+                disabled={saving}
+              />
+              {form.formState.errors.caloriesPer100g ? (
                 <p className="text-xs text-destructive">
-                  {form.formState.errors.name.message}
+                  {form.formState.errors.caloriesPer100g.message}
                 </p>
               ) : null}
             </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label htmlFor={calId}>کالری</Label>
-                <Input
-                  id={calId}
-                  type="number"
-                  step="any"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("caloriesPer100g", { valueAsNumber: true })}
-                />
-                {form.formState.errors.caloriesPer100g ? (
-                  <p className="text-xs text-destructive">
-                    {form.formState.errors.caloriesPer100g.message}
-                  </p>
-                ) : null}
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor={proId}>پروتئین (g)</Label>
-                <Input
-                  id={proId}
-                  type="number"
-                  step="any"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("proteinPer100g", { valueAsNumber: true })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor={carbId}>کربوهیدرات (g)</Label>
-                <Input
-                  id={carbId}
-                  type="number"
-                  step="any"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("carbsPer100g", { valueAsNumber: true })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label htmlFor={fatId}>چربی (g)</Label>
-                <Input
-                  id={fatId}
-                  type="number"
-                  step="any"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("fatPer100g", { valueAsNumber: true })}
-                />
-              </div>
-            </div>
-
-            <div className="flex items-center justify-between gap-2">
-              <Label htmlFor="food-active">فعال</Label>
-              <Switch
-                id="food-active"
-                checked={Boolean(isActive)}
-                onCheckedChange={(v) =>
-                  form.setValue("isActive", v, { shouldDirty: true })
-                }
+            <div className="space-y-1.5">
+              <Label>پروتئین (گرم)</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                className="h-11 rounded-xl"
+                {...form.register("proteinPer100g", { valueAsNumber: true })}
+                disabled={saving}
               />
             </div>
+            <div className="space-y-1.5">
+              <Label>کربوهیدرات (گرم)</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                className="h-11 rounded-xl"
+                {...form.register("carbsPer100g", { valueAsNumber: true })}
+                disabled={saving}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>چربی (گرم)</Label>
+              <Input
+                type="number"
+                inputMode="decimal"
+                step="any"
+                className="h-11 rounded-xl"
+                {...form.register("fatPer100g", { valueAsNumber: true })}
+                disabled={saving}
+              />
+            </div>
+          </div>
 
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={saving}
-                onClick={requestClose}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2">
+            <Label htmlFor="food-active">فعال در کاتالوگ</Label>
+            <Switch
+              id="food-active"
+              checked={Boolean(isActive)}
+              onCheckedChange={(v) =>
+                form.setValue("isActive", v, { shouldDirty: true })
+              }
+              disabled={saving}
+            />
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف غذا؟</AlertDialogTitle>
             <AlertDialogDescription>
               «{deleteTarget?.name}» حذف می‌شود. اگر در برنامه تغذیه استفاده شده
-              باشد ممکن است سرور خطا بدهد.
+              باشد ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">

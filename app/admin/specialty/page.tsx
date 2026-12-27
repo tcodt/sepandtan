@@ -2,30 +2,23 @@
 "use client";
 
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { useForm } from "react-hook-form";
+import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
-  Sparkles,
-  RefreshCw,
   AlertTriangle,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Trash2,
+  Tags,
 } from "lucide-react";
 
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -52,6 +45,7 @@ import type { SpecialtyAdmin } from "@/features/admin/specialty/types";
 
 const PAGE_SIZE = 20;
 
+/** Dynamic slug from title (latin). Persian titles leave slug for manual edit. */
 function toSlug(text: string): string {
   return text
     .trim()
@@ -67,9 +61,9 @@ function fa(n: number) {
 }
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "—";
+  if (Number.isNaN(d.getTime())) return "-";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       year: "numeric",
@@ -105,6 +99,9 @@ const EMPTY_FORM: FormValues = { title: "", slug: "" };
 const col = createDataTableColumnHelper<SpecialtyAdmin>();
 
 export default function AdminSpecialtyPage() {
+  const titleId = useId();
+  const slugId = useId();
+
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
   const [search, setSearch] = useState("");
@@ -113,9 +110,6 @@ export default function AdminSpecialtyPage() {
   const [deleteTarget, setDeleteTarget] = useState<SpecialtyAdmin | null>(null);
   const [confirmClose, setConfirmClose] = useState(false);
   const [slugTouched, setSlugTouched] = useState(false);
-
-  const titleId = useId();
-  const slugId = useId();
 
   const filters = useMemo(
     () => ({
@@ -142,7 +136,18 @@ export default function AdminSpecialtyPage() {
     defaultValues: EMPTY_FORM,
   });
 
+  const titleWatch = useWatch({ control: form.control, name: "title" });
   const isDirty = form.formState.isDirty;
+
+  // Dynamic slug while user has not manually edited it
+  useEffect(() => {
+    if (!editorOpen || slugTouched) return;
+    const next = toSlug(titleWatch ?? "");
+    if (!next) return;
+    const current = form.getValues("slug");
+    if (current === next) return;
+    form.setValue("slug", next, { shouldValidate: true, shouldDirty: true });
+  }, [titleWatch, slugTouched, editorOpen, form]);
 
   useEffect(() => {
     if (!editorOpen) return;
@@ -175,23 +180,6 @@ export default function AdminSpecialtyPage() {
     setEditing(null);
   }, [saving, isDirty]);
 
-  const handleTitleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const title = e.target.value;
-      form.setValue("title", title, {
-        shouldDirty: true,
-        shouldValidate: true,
-      });
-      if (!slugTouched) {
-        form.setValue("slug", toSlug(title), {
-          shouldDirty: true,
-          shouldValidate: true,
-        });
-      }
-    },
-    [form, slugTouched],
-  );
-
   const onSubmit = form.handleSubmit(async (values) => {
     const input = {
       title: values.title.trim(),
@@ -206,7 +194,7 @@ export default function AdminSpecialtyPage() {
       setEditorOpen(false);
       setEditing(null);
     } catch {
-      // hooks toast
+      /* hooks toast */
     }
   });
 
@@ -218,22 +206,26 @@ export default function AdminSpecialtyPage() {
             <DataTableColumnHeader column={column as never} title="عنوان" />
           ),
           cell: (info) => (
-            <span className="font-medium">{info.getValue()}</span>
+            <span className="text-sm font-medium">{info.getValue()}</span>
           ),
         }),
         col.accessor("slug", {
-          header: "اسلاگ",
+          header: "slug",
           cell: (info) => (
-            <span className="font-mono text-xs" dir="ltr">
+            <span
+              className="font-mono text-[11px] text-muted-foreground"
+              dir="ltr"
+            >
               {info.getValue()}
             </span>
           ),
         }),
-        col.accessor("createdAt", {
-          header: "تاریخ",
-          cell: (info) => (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {formatDate(info.getValue())}
+        col.display({
+          id: "createdAt",
+          header: "ایجاد",
+          cell: ({ row }) => (
+            <span className="text-[11px] text-muted-foreground">
+              {formatDate(row.original.createdAt)}
             </span>
           ),
         }),
@@ -281,16 +273,16 @@ export default function AdminSpecialtyPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-4xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
-            <Sparkles className="size-5 text-primary" aria-hidden />
+            <Tags className="size-5 text-primary" aria-hidden />
             تخصص‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            تخصص‌های مربی برای پروفایل و فیلتر
+            مدیریت تخصص مربیان (عنوان و شناسه یکتا)
           </p>
         </div>
         <div className="flex gap-2">
@@ -346,7 +338,7 @@ export default function AdminSpecialtyPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="جستجوی عنوان یا اسلاگ…"
+          searchPlaceholder="جستجوی عنوان…"
           server={{
             page,
             pageSize,
@@ -358,11 +350,9 @@ export default function AdminSpecialtyPage() {
             },
           }}
           density="compact"
-          emptyTitle={search ? "نتیجه‌ای پیدا نشد" : "تخصصی ثبت نشده"}
+          emptyTitle={search ? "نتیجه‌ای پیدا نشد" : "هنوز تخصص ثبت نشده"}
           emptyDescription={
-            search
-              ? "عبارت جستجو را تغییر دهید."
-              : "اولین تخصص مربی را تعریف کنید."
+            search ? "عبارت جستجو را تغییر دهید." : "اولین تخصص را اضافه کنید."
           }
           onRowClick={(row) => openEdit(row.original)}
           toolbarRight={
@@ -373,78 +363,81 @@ export default function AdminSpecialtyPage() {
         />
       )}
 
-      <Dialog
+      <AdminResponsiveSheet
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestCloseEditor();
           else setEditorOpen(true);
         }}
+        title={editing ? "ویرایش تخصص" : "تخصص جدید"}
+        description="عنوان فارسی و slug یکتا (لاتین). با تغییر عنوان، slug به‌صورت پویا ساخته می‌شود تا دستی ویرایش کنید."
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestCloseEditor}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="submit"
+              form="admin-slug-entity-form"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent dir="rtl" className="max-w-md">
-          <DialogHeader className="p-3">
-            <DialogTitle>{editing ? "ویرایش تخصص" : "تخصص جدید"}</DialogTitle>
-            <DialogDescription>
-              عنوان فارسی و اسلاگ لاتین را وارد کنید.
-            </DialogDescription>
-          </DialogHeader>
+        <form
+          id="admin-slug-entity-form"
+          onSubmit={onSubmit}
+          className="space-y-4"
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={titleId}>عنوان</Label>
+            <Input
+              id={titleId}
+              className="h-11"
+              autoComplete="off"
+              {...form.register("title")}
+            />
+            {form.formState.errors.title ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.title.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <Label htmlFor={titleId}>عنوان</Label>
-              <Input
-                id={titleId}
-                className="h-10"
-                {...form.register("title")}
-                onChange={handleTitleChange}
-              />
-              {form.formState.errors.title ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.title.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label htmlFor={slugId}>اسلاگ</Label>
-              <Input
-                id={slugId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                {...form.register("slug", {
-                  onChange: () => setSlugTouched(true),
-                })}
-              />
-              {form.formState.errors.slug ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.slug.message}
-                </p>
-              ) : null}
-            </div>
-
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
-                disabled={saving}
-                onClick={requestCloseEditor}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
-                disabled={saving}
-              >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>slug</Label>
+            <Input
+              id={slugId}
+              className="h-11 font-mono text-sm lowercase"
+              dir="ltr"
+              autoComplete="off"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+            />
+            <p className="text-[11px] text-muted-foreground">
+              یکتا · فقط a-z و عدد و خط تیره. برای عنوان فارسی، slug را دستی
+              وارد کنید.
+            </p>
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}
@@ -454,8 +447,8 @@ export default function AdminSpecialtyPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>حذف تخصص؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{deleteTarget?.title}» حذف می‌شود. اگر به مربی وصل باشد ممکن است
-              سرور خطا بدهد.
+              «{deleteTarget?.title}» حذف می‌شود. اگر به برنامه یا مربی وصل باشد
+              ممکن است سرور خطا بدهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">

@@ -1,4 +1,10 @@
+/* eslint-disable react-hooks/set-state-in-effect */
 "use client";
+
+/**
+ * Color create/edit sheet — AdminResponsiveSheet + ColorPicker presets
+ * Swagger: POST /colors, PUT /colors/{id} (name, slug, hexCode)
+ */
 
 import { useEffect, useState } from "react";
 import { useForm, useWatch } from "react-hook-form";
@@ -12,46 +18,31 @@ import type {
   UpdateColorInput,
 } from "@/features/catalog/types";
 import { toSlug } from "@/features/catalog/utils";
-import { useMediaQuery } from "@/hooks/use-media-query";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { cn } from "@/lib/utils";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 
 import { ColorPicker } from "./color-picker";
 import { PresetSwatches } from "./preset-swatches";
 import { HEX_RE, normalizeHex } from "./color-math";
 
-/* -------------------------------------------------------------------------- */
-/* Schema                                                                     */
-/* -------------------------------------------------------------------------- */
-
 const colorSchema = z.object({
-  name: z.string().min(2, "نام حداقل ۲ کاراکتر"),
+  name: z.string().trim().min(2, "نام حداقل ۲ کاراکتر").max(80),
   slug: z
     .string()
-    .min(2, "اسلاگ لازم است")
-    .regex(/^[a-z0-9-]+$/, "فقط حروف لاتین، عدد و -"),
+    .trim()
+    .min(2, "اسلاگ الزامی است")
+    .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "فقط حروف لاتین کوچک، عدد و خط تیره"),
   hexCode: z
     .string()
-    .min(4, "کد رنگ لازم است")
+    .trim()
+    .min(4, "کد رنگ الزامی است")
     .regex(HEX_RE, "فرمت معتبر: #RGB یا #RRGGBB"),
 });
 
 type ColorFormValues = z.infer<typeof colorSchema>;
-
-/* -------------------------------------------------------------------------- */
-/* Component                                                                  */
-/* -------------------------------------------------------------------------- */
 
 export function ColorFormSheet({
   open,
@@ -68,8 +59,6 @@ export function ColorFormSheet({
   onUpdate: (id: string, payload: UpdateColorInput) => void;
   isPending: boolean;
 }) {
-  const isMobile = useMediaQuery("(max-width: 767px)");
-
   const form = useForm<ColorFormValues>({
     resolver: zodResolver(colorSchema),
     defaultValues: { name: "", slug: "", hexCode: "#1587eb" },
@@ -89,28 +78,28 @@ export function ColorFormSheet({
       form.reset({
         name: editing.name,
         slug: editing.slug,
-        hexCode: editing.hexCode,
+        hexCode: normalizeHex(editing.hexCode) || "#1587eb",
       });
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setSlugTouched(true);
     } else {
       form.reset({ name: "", slug: "", hexCode: "#1587eb" });
       setSlugTouched(false);
     }
-  }, [editing, open, form]);
+  }, [open, editing, form]);
 
+  // Dynamic slug from name
   useEffect(() => {
-    if (slugTouched || editing) return;
+    if (!open || slugTouched || editing) return;
     if (!name?.trim()) return;
     form.setValue("slug", toSlug(name), { shouldValidate: true });
-  }, [name, slugTouched, editing, form]);
+  }, [name, open, slugTouched, editing, form]);
 
-  const handleSubmit = form.handleSubmit((values) => {
-    const hex = normalizeHex(values.hexCode);
+  const onSubmit = form.handleSubmit((values) => {
+    const hex = normalizeHex(values.hexCode) || values.hexCode;
     if (editing) {
       onUpdate(editing.id, {
-        slug: values.slug.trim(),
         name: values.name.trim(),
+        slug: values.slug.trim(),
         hexCode: hex,
       });
     } else {
@@ -123,144 +112,104 @@ export function ColorFormSheet({
   });
 
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side={isMobile ? "bottom" : "right"}
-        dir="rtl"
-        className={cn(
-          "flex flex-col overflow-hidden p-3",
-          isMobile
-            ? "h-[85vh] max-h-[85vh] w-full rounded-t-2xl"
-            : "w-full sm:max-w-md",
-        )}
+    <AdminResponsiveSheet
+      open={open}
+      onOpenChange={onOpenChange}
+      title={editing ? "ویرایش رنگ" : "رنگ جدید"}
+      description="نام، اسلاگ و کد رنگ الزامی است"
+      desktopWidthClassName="sm:max-w-md"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full sm:w-auto"
+            disabled={isPending}
+            onClick={() => onOpenChange(false)}
+          >
+            انصراف
+          </Button>
+          <Button
+            type="button"
+            className="h-11 w-full sm:w-auto"
+            disabled={isPending}
+            onClick={() => void onSubmit()}
+          >
+            {isPending ? (
+              <Loader2 className="me-2 size-4 animate-spin" />
+            ) : null}
+            {editing ? "ذخیره" : "ایجاد"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void onSubmit();
+        }}
       >
-        {isMobile && (
-          <div
-            className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30"
-            aria-hidden="true"
+        <div className="space-y-1.5">
+          <Label htmlFor="color-name">نام</Label>
+          <Input
+            id="color-name"
+            className="h-11 rounded-xl"
+            {...form.register("name")}
+            disabled={isPending}
           />
-        )}
+          {errors.name ? (
+            <p className="text-xs text-destructive">{errors.name.message}</p>
+          ) : null}
+        </div>
 
-        <SheetHeader className={cn(isMobile ? "px-4 pt-3" : "p-6 pb-2")}>
-          <SheetTitle>{editing ? "ویرایش رنگ" : "رنگ جدید"}</SheetTitle>
-          <SheetDescription>
-            {editing
-              ? "اطلاعات رنگ را ویرایش کنید. تغییرات پس از ذخیره اعمال می‌شود."
-              : "برای ساخت یک رنگ جدید، اطلاعات زیر را تکمیل کنید."}
-          </SheetDescription>
-        </SheetHeader>
+        <div className="space-y-1.5">
+          <Label htmlFor="color-slug">اسلاگ</Label>
+          <Input
+            id="color-slug"
+            className="h-11 rounded-xl font-mono text-xs"
+            dir="ltr"
+            {...form.register("slug", {
+              onChange: () => setSlugTouched(true),
+            })}
+            disabled={isPending}
+          />
+          {errors.slug ? (
+            <p className="text-xs text-destructive">{errors.slug.message}</p>
+          ) : null}
+        </div>
 
-        <form
-          onSubmit={handleSubmit}
-          className={cn(
-            "flex min-h-0 flex-1 flex-col",
-            isMobile ? "px-4" : "px-6",
-          )}
-        >
-          <div
-            className={cn(
-              "min-h-0 flex-1 space-y-4 overflow-y-auto pb-4",
-              "[scrollbar-width:thin] [scrollbar-color:transparent_transparent]",
-              "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
-              "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
-              "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
-              "hover:[&::-webkit-scrollbar-thumb]:bg-zinc-400/30",
-            )}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="color-name">نام</Label>
-              <Input id="color-name" {...form.register("name")} />
-              {errors.name && (
-                <p className="text-xs text-destructive">
-                  {errors.name.message}
-                </p>
-              )}
-            </div>
+        <div className="space-y-2">
+          <Label>کد رنگ</Label>
+          <ColorPicker
+            value={hexCode || "#1587eb"}
+            onChange={(hex) =>
+              form.setValue("hexCode", hex, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+            disabled={isPending}
+          />
+          {errors.hexCode ? (
+            <p className="text-xs text-destructive">{errors.hexCode.message}</p>
+          ) : null}
+        </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="color-slug">اسلاگ (انگلیسی)</Label>
-              <Input
-                id="color-slug"
-                dir="ltr"
-                className="font-mono text-sm"
-                {...form.register("slug")}
-                onChange={(e) => {
-                  setSlugTouched(true);
-                  form.setValue("slug", e.target.value, {
-                    shouldValidate: true,
-                  });
-                }}
-              />
-              {errors.slug && (
-                <p className="text-xs text-destructive">
-                  {errors.slug.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label>رنگ</Label>
-              <ColorPicker
-                value={hexCode ?? "#000000"}
-                onChange={(next) =>
-                  form.setValue("hexCode", next, { shouldValidate: true })
-                }
-                disabled={isPending}
-              />
-              {errors.hexCode && (
-                <p className="text-xs text-destructive">
-                  {errors.hexCode.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label>رنگ‌های آماده</Label>
-              <PresetSwatches
-                value={hexCode ?? "#000000"}
-                onChange={(next) =>
-                  form.setValue("hexCode", next, { shouldValidate: true })
-                }
-                disabled={isPending}
-              />
-            </div>
-          </div>
-
-          <SheetFooter
-            className={cn(
-              "flex-col-reverse gap-2 pt-4 sm:flex-row sm:justify-end",
-              isMobile &&
-                "border-t border-border bg-background/95 px-4 py-3 backdrop-blur",
-            )}
-          >
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="w-full sm:w-auto"
-              disabled={isPending}
-            >
-              انصراف
-            </Button>
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="w-full sm:w-auto"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                  در حال ذخیره…
-                </>
-              ) : editing ? (
-                "ذخیره تغییرات"
-              ) : (
-                "ایجاد رنگ"
-              )}
-            </Button>
-          </SheetFooter>
-        </form>
-      </SheetContent>
-    </Sheet>
+        <div className="space-y-2">
+          <Label>پیش‌فرض‌های سریع</Label>
+          <PresetSwatches
+            value={hexCode || "#1587eb"}
+            onChange={(hex) =>
+              form.setValue("hexCode", hex, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+            disabled={isPending}
+          />
+        </div>
+      </form>
+    </AdminResponsiveSheet>
   );
 }

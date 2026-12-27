@@ -46,6 +46,8 @@ export type SubscriptionPlanFilters = {
   limit?: number;
   order?: "asc" | "desc";
   search?: string;
+  /** swagger query: USER | COACH | STORE */
+  type?: PlanAudienceType;
 };
 
 export type SubscriptionPlansResponse = {

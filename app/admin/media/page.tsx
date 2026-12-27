@@ -1,16 +1,21 @@
 "use client";
 
+/**
+ * Admin Media library
+ * GET /media (useCase required, includes ALL)
+ * DELETE /media/{url} — path is media url key, not id
+ */
+
 import { useMemo, useState } from "react";
 import {
-  FileIcon,
+  AlertTriangle,
+  File,
   Film,
   ImageIcon,
   Loader2,
   Music,
   RefreshCw,
   Trash2,
-  Images,
-  AlertTriangle,
 } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
@@ -26,6 +31,13 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
+import {
   useAdminMedia,
   useDeleteAdminMedia,
 } from "@/features/admin/media/hooks/use-admin-media";
@@ -34,67 +46,56 @@ import type {
   AdminMediaItem,
   MediaUseCase,
 } from "@/features/admin/media/types";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  FilterChips,
-  createDataTableColumnHelper,
-  type AppColumnDef,
-} from "@/components/shared/data-table";
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 24;
 
-const USE_CASE_FA: Record<string, string> = {
-  ALL: "همه",
-  PRODUCT: "محصول",
-  AVATAR: "آواتار",
-  THUMBNAIL: "بند انگشتی",
-  POST: "پست",
-  ATTACHMENT: "پیوست",
-  REPORTS: "گزارش",
-  REVIEW: "نظر",
-  MAINS: "اصلی",
-  WATERMARK: "واترمارک",
-};
-
-const USE_CASE_OPTIONS = [
+const USE_CASE_OPTIONS: { id: MediaUseCase; label: string }[] = [
   { id: "ALL", label: "همه" },
-  { id: "PRODUCT", label: "محصول" },
   { id: "AVATAR", label: "آواتار" },
-  { id: "THUMBNAIL", label: "بند انگشتی" },
+  { id: "PRODUCT", label: "محصول" },
   { id: "POST", label: "پست" },
   { id: "ATTACHMENT", label: "پیوست" },
-  { id: "REPORTS", label: "گزارش" },
-  { id: "REVIEW", label: "نظر" },
-  { id: "MAINS", label: "اصلی" },
+  { id: "THUMBNAIL", label: "بندانگشتی" },
   { id: "WATERMARK", label: "واترمارک" },
-] as const;
-
-function formatDate(iso: string): string {
-  if (!iso) return "—";
-  try {
-    return new Intl.DateTimeFormat("fa-IR", {
-      dateStyle: "medium",
-    }).format(new Date(iso));
-  } catch {
-    return "—";
-  }
-}
+  { id: "REPORTS", label: "گزارش" },
+  { id: "MAINS", label: "اصلی" },
+  { id: "REVIEW", label: "نظر" },
+];
 
 function TypeIcon({ type }: { type: string }) {
   const t = type.toUpperCase();
-  if (t === "VIDEO") return <Film className="size-4" />;
-  if (t === "VOICE") return <Music className="size-4" />;
-  if (t === "FILE") return <FileIcon className="size-4" />;
-  return <ImageIcon className="size-4" />;
+  if (t.includes("VIDEO")) return <Film className="size-3.5" />;
+  if (t.includes("VOICE") || t.includes("AUDIO"))
+    return <Music className="size-3.5" />;
+  if (t.includes("IMAGE") || t.includes("IMG"))
+    return <ImageIcon className="size-3.5" />;
+  return <File className="size-3.5" />;
+}
+
+function formatDate(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  try {
+    return new Intl.DateTimeFormat("fa-IR", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(iso));
+  } catch {
+    return "-";
+  }
+}
+
+function fa(n: number) {
+  return n.toLocaleString("fa-IR");
 }
 
 function MediaThumb({ item }: { item: AdminMediaItem }) {
   const [broken, setBroken] = useState(false);
-  const isImage = String(item.type).toUpperCase() === "IMAGE";
   const src = item.previewUrl || item.url;
+  const isImage =
+    String(item.type).toUpperCase().includes("IMAGE") ||
+    /\.(jpe?g|png|gif|webp|avif|svg)(\?|$)/i.test(src);
 
-  if (!isImage || broken || !src) {
+  if (broken || !src || !isImage) {
     return (
       <div className="flex size-10 items-center justify-center rounded-lg border border-border/70 bg-muted/40 text-muted-foreground">
         <TypeIcon type={String(item.type)} />
@@ -113,10 +114,6 @@ function MediaThumb({ item }: { item: AdminMediaItem }) {
   );
 }
 
-function fa(n: number) {
-  return n.toLocaleString("fa-IR");
-}
-
 const col = createDataTableColumnHelper<AdminMediaItem>();
 
 export default function AdminMediaPage() {
@@ -130,7 +127,8 @@ export default function AdminMediaPage() {
       page,
       limit: pageSize,
       order: "desc",
-      useCase: useCase === "ALL" ? undefined : useCase,
+      // swagger requires useCase; ALL is a valid enum value
+      useCase,
     }),
     [page, pageSize, useCase],
   );
@@ -154,9 +152,9 @@ export default function AdminMediaPage() {
             return (
               <div className="flex items-center gap-2.5">
                 <MediaThumb item={m} />
-                <div className="min-w-0 max-w-48">
+                <div className="min-w-0 max-w-52">
                   <p className="truncate text-xs font-medium">
-                    {m.alt || m.id.slice(0, 8)}
+                    {m.alt || "بدون عنوان"}
                   </p>
                   <p className="truncate text-[11px] text-muted-foreground">
                     {formatDate(m.createdAt)}
@@ -179,41 +177,73 @@ export default function AdminMediaPage() {
         col.display({
           id: "useCase",
           header: "کاربرد",
-          cell: ({ row }) => (
-            <Badge variant="outline" className="text-[10px]">
-              {USE_CASE_FA[String(row.original.useCase)] ??
-                row.original.useCase}
-            </Badge>
-          ),
+          cell: ({ row }) => {
+            const u = String(row.original.useCase);
+            const label = USE_CASE_OPTIONS.find((o) => o.id === u)?.label ?? u;
+            return (
+              <Badge variant="secondary" className="text-[10px]">
+                {label}
+              </Badge>
+            );
+          },
         }),
         col.display({
           id: "main",
           header: "اصلی",
-          cell: ({ row }) => (
-            <span className="text-[11px] text-muted-foreground">
-              {row.original.isMain ? "بله" : "—"}
-            </span>
-          ),
+          cell: ({ row }) =>
+            row.original.isMain ? (
+              <Badge
+                variant="outline"
+                className="border-emerald-500/30 bg-emerald-500/10 text-[10px] text-emerald-700 dark:text-emerald-400"
+              >
+                بله
+              </Badge>
+            ) : (
+              <span className="text-xs text-muted-foreground">-</span>
+            ),
         }),
         col.display({
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
-          cell: ({ row }) => (
-            <Button
-              type="button"
-              size="icon"
-              variant="ghost"
-              className="size-8 text-destructive hover:text-destructive"
-              disabled={deleteMut.isPending}
-              onClick={(e) => {
-                e.stopPropagation();
-                setDeleteTarget(row.original);
-              }}
-              aria-label="حذف رسانه"
-            >
-              <Trash2 className="size-3.5" />
-            </Button>
-          ),
+          cell: ({ row }) => {
+            const item = row.original;
+            return (
+              <div className="flex justify-end gap-0.5">
+                {item.previewUrl ? (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 px-2 text-xs"
+                    asChild
+                  >
+                    <a
+                      href={item.previewUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      مشاهده
+                    </a>
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive"
+                  disabled={deleteMut.isPending}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(item);
+                  }}
+                  aria-label="حذف رسانه"
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
+            );
+          },
         }),
       ]) as AppColumnDef<AdminMediaItem>[],
     [deleteMut.isPending],
@@ -222,19 +252,17 @@ export default function AdminMediaPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-5xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex items-start gap-3">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary">
-            <Images className="size-5" aria-hidden />
-          </span>
-          <div>
-            <h1 className="text-xl font-bold sm:text-2xl">رسانه‌ها</h1>
-            <p className="mt-1 max-w-md text-xs text-muted-foreground sm:text-sm">
-              فایل‌ها و تصاویر آپلودشده — حذف دائمی است
-            </p>
-          </div>
+        <div>
+          <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
+            <ImageIcon className="size-5 text-primary" aria-hidden />
+            رسانه
+          </h1>
+          <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
+            مدیریت فایل‌های آپلود‌شده در پلتفرم
+          </p>
         </div>
         <Button
           type="button"
@@ -257,12 +285,7 @@ export default function AdminMediaPage() {
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
-            دریافت رسانه‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {listQ.error instanceof Error
-              ? listQ.error.message
-              : "خطای ناشناخته"}
+            دریافت رسانه ناموفق بود
           </p>
           <Button
             type="button"
@@ -316,13 +339,15 @@ export default function AdminMediaPage() {
 
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMut.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف دائمی رسانه؟</AlertDialogTitle>
             <AlertDialogDescription>
-              این فایل برای همیشه حذف می‌شود و ممکن است در محصول یا پروفایل
+              این فایل برای همیشه حذف می‌شود و ممکن است در محصول یا پروفایل دیگر
               نمایش داده نشود.
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -335,8 +360,9 @@ export default function AdminMediaPage() {
               disabled={deleteMut.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                if (!deleteTarget) return;
-                deleteMut.mutate(deleteTarget.id, {
+                if (!deleteTarget?.url) return;
+                // swagger: DELETE /media/{url}
+                deleteMut.mutate(deleteTarget.url, {
                   onSettled: () => setDeleteTarget(null),
                 });
               }}

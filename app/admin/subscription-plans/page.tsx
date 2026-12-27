@@ -1,22 +1,28 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
+/**
+ * Admin Subscription Plans
+ * GET/POST /subscription/admin/plan · PUT/DELETE /subscription/admin/plan/{id}
+ * AdminResponsiveSheet · PriceInput · ImageUploadField · DataTable
+ */
+
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
-  Loader2,
-  Plus,
-  Pencil,
-  Trash2,
-  CreditCard,
-  RefreshCw,
   AlertTriangle,
-  Users,
-  UserCheck,
-  Store,
+  CreditCard,
+  Loader2,
+  Pencil,
+  Plus,
+  RefreshCw,
   Sparkles,
+  Store,
+  Trash2,
+  UserCheck,
+  Users,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -26,13 +32,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,14 +48,16 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
+import { PriceInput } from "@/components/ui/price-input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { cn } from "@/lib/utils";
+  DataTable,
+  DataTableColumnHeader,
+  FilterChips,
+  createDataTableColumnHelper,
+  type AppColumnDef,
+} from "@/components/shared/data-table";
 import {
   useAdminSubscriptionPlans,
   useCreateSubscriptionPlan,
@@ -60,42 +67,17 @@ import {
 import type {
   PlanAudienceType,
   SubscriptionPlanAdmin,
+  SubscriptionPlanInput,
 } from "@/features/admin/subscription-plans/types";
-import {
-  DataTable,
-  DataTableColumnHeader,
-  FilterChips,
-  createDataTableColumnHelper,
-  type AppColumnDef,
-} from "@/components/shared/data-table";
+import { cn } from "@/lib/utils";
 
-const PAGE_SIZE = 50;
-
-const AUDIENCE_LABEL: Record<PlanAudienceType, string> = {
-  USER: "کاربر",
-  COACH: "مربی",
-  STORE: "فروشنده",
-};
-
-const AUDIENCE_ICON: Record<PlanAudienceType, typeof Users> = {
-  USER: Users,
-  COACH: UserCheck,
-  STORE: Store,
-};
-
-const AUDIENCE_STYLES: Record<PlanAudienceType, string> = {
-  USER: "border-sky-500/25 bg-sky-500/10 text-sky-700 dark:text-sky-400",
-  COACH:
-    "border-violet-500/25 bg-violet-500/10 text-violet-700 dark:text-violet-400",
-  STORE:
-    "border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-};
+const PAGE_SIZE = 20;
 
 function toSlug(text: string): string {
   return text
     .trim()
     .toLowerCase()
-    .replace(/[\s_]+/g, "-")
+    .replace(/\s+/g, "-")
     .replace(/[^a-z0-9-]/g, "")
     .replace(/-+/g, "-")
     .replace(/^-|-$/g, "");
@@ -112,29 +94,16 @@ function arrayToLines(arr: string[]): string {
   return (arr ?? []).join("\n");
 }
 
-function formatPrice(n: number) {
-  return n.toLocaleString("fa-IR");
-}
-
 function fa(n: number) {
   return n.toLocaleString("fa-IR");
 }
-
-const optionalUrl = z
-  .string()
-  .trim()
-  .optional()
-  .refine(
-    (v) => !v || /^https?:\/\/.+/.test(v),
-    "آدرس باید با http:// یا https:// شروع شود",
-  );
 
 const formSchema = z.object({
   title: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(80),
   slug: z
     .string()
     .trim()
-    .min(2, "slug الزامی است")
+    .min(2, "اسلاگ الزامی است")
     .max(80)
     .regex(
       /^[a-z0-9]+(?:-[a-z0-9]+)*$/,
@@ -143,31 +112,18 @@ const formSchema = z.object({
   type: z.enum(["USER", "COACH", "STORE"]),
   description: z.string().max(2000).optional(),
   featuresText: z.string().min(1, "حداقل یک ویژگی"),
-  price: z.number({ error: "قیمت الزامی است" }).int().min(0, "حداقل ۰"),
+  price: z.number().int().min(0, "حداقل ۰"),
   originalPrice: z.number().int().min(0).nullable().optional(),
-  durationDays: z
-    .number({ error: "مدت الزامی است" })
-    .int()
-    .min(1, "حداقل ۱ روز"),
+  durationDays: z.number().int().min(1, "حداقل ۱ روز"),
   trialDays: z.number().int().min(0).nullable().optional(),
   aiPlanLimitPerMonth: z.number().int().min(0).nullable().optional(),
-  aiChatLimitPerDay: z
-    .number({ error: "عدد معتبر" })
-    .int()
-    .min(0)
-    .nullable()
-    .optional(),
+  aiChatLimitPerDay: z.number().int().min(0).nullable().optional(),
   canRequestCoach: z.boolean(),
   canTrackProgress: z.boolean(),
   isPopular: z.boolean(),
   isActive: z.boolean(),
-  sortOrder: z
-    .number({ error: "عدد معتبر" })
-    .int()
-    .min(0)
-    .nullable()
-    .optional(),
-  coverImg: optionalUrl,
+  sortOrder: z.number().int().min(0).nullable().optional(),
+  coverImg: z.string().optional().or(z.literal("")),
 });
 
 type FormValues = z.infer<typeof formSchema>;
@@ -190,6 +146,15 @@ const EMPTY: FormValues = {
   isActive: true,
   sortOrder: null,
   coverImg: "",
+};
+
+const TYPE_META: Record<
+  PlanAudienceType,
+  { label: string; icon: typeof Users }
+> = {
+  USER: { label: "کاربر", icon: Users },
+  COACH: { label: "مربی", icon: UserCheck },
+  STORE: { label: "فروشگاه", icon: Store },
 };
 
 const col = createDataTableColumnHelper<SubscriptionPlanAdmin>();
@@ -215,23 +180,19 @@ export default function AdminSubscriptionPlansPage() {
       limit: pageSize,
       order: "asc" as const,
       search: search || undefined,
+      type: audience === "ALL" ? undefined : audience,
     }),
-    [page, pageSize, search],
+    [page, pageSize, search, audience],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useAdminSubscriptionPlans(filters);
   const createMutation = useCreateSubscriptionPlan();
   const updateMutation = useUpdateSubscriptionPlan();
   const deleteMutation = useDeleteSubscriptionPlan();
 
-  const rawItems = useMemo(() => data?.data ?? [], [data?.data]);
-  const items = useMemo(() => {
-    if (audience === "ALL") return rawItems;
-    return rawItems.filter((p) => p.type === audience);
-  }, [rawItems, audience]);
-
-  const total = data?.pagination.total ?? items.length;
+  const items = data?.data ?? [];
+  const total = data?.pagination?.total ?? items.length;
   const saving = createMutation.isPending || updateMutation.isPending;
 
   const form = useForm<FormValues>({
@@ -258,7 +219,7 @@ export default function AdminSubscriptionPlansPage() {
       form.reset({
         title: editing.title,
         slug: editing.slug,
-        type: editing.type ?? "USER",
+        type: (editing.type as PlanAudienceType) || "USER",
         description: editing.description ?? "",
         featuresText: arrayToLines(editing.features),
         price: editing.price,
@@ -286,8 +247,8 @@ export default function AdminSubscriptionPlansPage() {
     setEditorOpen(true);
   }, []);
 
-  const openEdit = useCallback((plan: SubscriptionPlanAdmin) => {
-    setEditing(plan);
+  const openEdit = useCallback((item: SubscriptionPlanAdmin) => {
+    setEditing(item);
     setEditorOpen(true);
   }, []);
 
@@ -301,30 +262,19 @@ export default function AdminSubscriptionPlansPage() {
     setEditing(null);
   }, [saving, isDirty]);
 
-  const handleTitleChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const title = e.target.value;
-      form.setValue("title", title, {
+  const onTitleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const title = e.target.value;
+    form.setValue("title", title, { shouldDirty: true, shouldValidate: true });
+    if (!slugTouched) {
+      form.setValue("slug", toSlug(title), {
         shouldDirty: true,
         shouldValidate: true,
       });
-      if (!slugTouched) {
-        form.setValue("slug", toSlug(title), {
-          shouldDirty: true,
-          shouldValidate: true,
-        });
-      }
-    },
-    [form, slugTouched],
-  );
-
-  const nullableNumber = (v: unknown) => {
-    if (v === "" || v == null || Number.isNaN(Number(v))) return null;
-    return Number(v);
+    }
   };
 
   const onSubmit = form.handleSubmit(async (values) => {
-    const input = {
+    const input: SubscriptionPlanInput = {
       title: values.title.trim(),
       slug: values.slug.trim(),
       type: values.type,
@@ -367,82 +317,100 @@ export default function AdminSubscriptionPlansPage() {
           cell: ({ row }) => {
             const p = row.original;
             return (
-              <div className="min-w-0 max-w-56">
-                <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-2.5">
+                {p.coverImg ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={p.coverImg}
+                    alt=""
+                    className="size-10 shrink-0 rounded-lg border border-border/50 object-cover"
+                  />
+                ) : (
+                  <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+                    <CreditCard className="size-4 text-primary" />
+                  </span>
+                )}
+                <div className="min-w-0 max-w-52">
                   <p className="truncate text-sm font-medium">{p.title}</p>
-                  {p.isPopular ? (
-                    <Sparkles
-                      className="size-3.5 shrink-0 text-amber-500"
-                      aria-label="محبوب"
-                    />
-                  ) : null}
+                  <p
+                    className="truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {p.slug}
+                  </p>
                 </div>
-                <p className="truncate font-mono text-[11px] text-muted-foreground">
-                  {p.slug}
-                </p>
               </div>
             );
           },
         }),
         col.display({
-          id: "audience",
+          id: "type",
           header: "مخاطب",
           cell: ({ row }) => {
-            const t = row.original.type;
-            if (!t)
-              return <span className="text-xs text-muted-foreground">—</span>;
-            const Icon = AUDIENCE_ICON[t];
+            const t = row.original.type as PlanAudienceType | null;
+            if (!t || !TYPE_META[t]) {
+              return <span className="text-xs text-muted-foreground">-</span>;
+            }
+            const meta = TYPE_META[t];
+            const Icon = meta.icon;
             return (
-              <Badge
-                variant="outline"
-                className={cn("gap-1 text-[10px]", AUDIENCE_STYLES[t])}
-              >
-                <Icon className="size-3" aria-hidden />
-                {AUDIENCE_LABEL[t]}
+              <Badge variant="secondary" className="gap-1 text-[10px]">
+                <Icon className="size-3" />
+                {meta.label}
               </Badge>
             );
           },
         }),
-        col.accessor("price", {
+        col.display({
+          id: "price",
           header: "قیمت",
-          cell: (info) => (
-            <span className="text-xs font-medium tabular-nums">
-              {formatPrice(info.getValue())}
-            </span>
-          ),
-        }),
-        col.accessor("durationDays", {
-          header: "مدت",
-          cell: (info) => (
-            <span className="text-xs tabular-nums text-muted-foreground">
-              {fa(info.getValue())} روز
-            </span>
+          cell: ({ row }) => (
+            <div className="text-xs tabular-nums">
+              <p className="font-medium">{fa(row.original.price)} تومان</p>
+              <p className="text-muted-foreground">
+                {fa(row.original.durationDays)} روز
+              </p>
+            </div>
           ),
         }),
         col.display({
-          id: "active",
+          id: "flags",
           header: "وضعیت",
-          cell: ({ row }) => (
-            <Badge
-              variant="outline"
-              className={cn(
-                "text-[10px]",
-                row.original.isActive
-                  ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
-                  : "border-zinc-500/20 bg-zinc-500/10 text-zinc-500",
-              )}
-            >
-              {row.original.isActive ? "فعال" : "غیرفعال"}
-            </Badge>
-          ),
+          cell: ({ row }) => {
+            const p = row.original;
+            return (
+              <div className="flex flex-wrap gap-1">
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "text-[10px]",
+                    p.isActive
+                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {p.isActive ? "فعال" : "غیرفعال"}
+                </Badge>
+                {p.isPopular ? (
+                  <Badge
+                    variant="outline"
+                    className="border-amber-500/30 bg-amber-500/10 text-[10px] text-amber-700 dark:text-amber-400"
+                  >
+                    <Sparkles className="me-0.5 size-3" />
+                    محبوب
+                  </Badge>
+                ) : null}
+              </div>
+            );
+          },
         }),
         col.display({
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
-            const p = row.original;
+            const item = row.original;
             return (
-              <div className="flex justify-end gap-1">
+              <div className="flex justify-end gap-0.5">
                 <Button
                   type="button"
                   size="icon"
@@ -450,9 +418,9 @@ export default function AdminSubscriptionPlansPage() {
                   className="size-8"
                   onClick={(e) => {
                     e.stopPropagation();
-                    openEdit(p);
+                    openEdit(item);
                   }}
-                  aria-label={`ویرایش ${p.title}`}
+                  aria-label={`ویرایش ${item.title}`}
                 >
                   <Pencil className="size-3.5" />
                 </Button>
@@ -460,12 +428,12 @@ export default function AdminSubscriptionPlansPage() {
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-8 text-destructive hover:text-destructive"
+                  className="size-8 text-destructive"
                   onClick={(e) => {
                     e.stopPropagation();
-                    setDeleteTarget(p);
+                    setDeleteTarget(item);
                   }}
-                  aria-label={`حذف ${p.title}`}
+                  aria-label={`حذف ${item.title}`}
                 >
                   <Trash2 className="size-3.5" />
                 </Button>
@@ -480,7 +448,7 @@ export default function AdminSubscriptionPlansPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -489,10 +457,10 @@ export default function AdminSubscriptionPlansPage() {
             پلن‌های اشتراک
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            تعریف پلن برای کاربر، مربی و فروشنده
+            تعریف پلن‌های دسترسی کاربر، مربی و فروشگاه
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -509,7 +477,7 @@ export default function AdminSubscriptionPlansPage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             پلن جدید
           </Button>
         </div>
@@ -519,10 +487,7 @@ export default function AdminSubscriptionPlansPage() {
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
-            دریافت پلن‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
+            بارگذاری پلن‌ها ممکن نشد. کمی بعد دوباره تلاش کنید.
           </p>
           <Button
             type="button"
@@ -545,7 +510,7 @@ export default function AdminSubscriptionPlansPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="عنوان یا اسلاگ…"
+          searchPlaceholder="جستجو بر اساس عنوان یا اسلاگ…"
           toolbarLeft={
             <FilterChips
               value={audience}
@@ -558,7 +523,7 @@ export default function AdminSubscriptionPlansPage() {
                 { id: "ALL", label: "همه" },
                 { id: "USER", label: "کاربر" },
                 { id: "COACH", label: "مربی" },
-                { id: "STORE", label: "فروشنده" },
+                { id: "STORE", label: "فروشگاه" },
               ]}
             />
           }
@@ -583,278 +548,313 @@ export default function AdminSubscriptionPlansPage() {
         />
       )}
 
-      <Dialog
+      <AdminResponsiveSheet
         open={editorOpen}
         onOpenChange={(open) => {
           if (!open) requestClose();
-          else setEditorOpen(true);
         }}
+        title={editing ? "ویرایش پلن" : "پلن جدید"}
+        description="عنوان، اسلاگ، قیمت، مدت و حداقل یک ویژگی الزامی است"
+        desktopWidthClassName="sm:max-w-lg"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
       >
-        <DialogContent
-          dir="rtl"
-          className="max-h-[90vh] max-w-lg overflow-y-auto sm:max-w-xl"
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
         >
-          <DialogHeader className="p-3">
-            <DialogTitle>{editing ? "ویرایش پلن" : "پلن جدید"}</DialogTitle>
-            <DialogDescription>
-              قیمت، مدت و امکانات دسترسی را تنظیم کنید.
-            </DialogDescription>
-          </DialogHeader>
+          <div className="space-y-1.5">
+            <Label htmlFor={titleId}>عنوان</Label>
+            <Input
+              id={titleId}
+              className="h-11 rounded-xl"
+              {...form.register("title")}
+              onChange={onTitleChange}
+              disabled={saving}
+            />
+            {form.formState.errors.title ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.title.message}
+              </p>
+            ) : null}
+          </div>
 
-          <form onSubmit={onSubmit} className="space-y-4">
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>اسلاگ</Label>
+            <Input
+              id={slugId}
+              className="h-11 rounded-xl font-mono text-xs"
+              dir="ltr"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+              disabled={saving}
+            />
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>مخاطب</Label>
+            <Select
+              value={typeValue}
+              onValueChange={(v) =>
+                form.setValue("type", v as PlanAudienceType, {
+                  shouldDirty: true,
+                })
+              }
+              disabled={saving}
+            >
+              <SelectTrigger className="h-11 rounded-xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="USER">کاربر</SelectItem>
+                <SelectItem value="COACH">مربی</SelectItem>
+                <SelectItem value="STORE">فروشگاه</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor={titleId}>عنوان</Label>
-              <Input
-                id={titleId}
-                className="h-10"
-                {...form.register("title")}
-                onChange={handleTitleChange}
+              <Label>قیمت (تومان)</Label>
+              <Controller
+                control={form.control}
+                name="price"
+                render={({ field }) => (
+                  <PriceInput
+                    value={field.value ?? 0}
+                    onChange={field.onChange}
+                    disabled={saving}
+                    showWords
+                  />
+                )}
               />
-              {form.formState.errors.title ? (
+              {form.formState.errors.price ? (
                 <p className="text-xs text-destructive">
-                  {form.formState.errors.title.message}
+                  {form.formState.errors.price.message}
                 </p>
               ) : null}
             </div>
-
             <div className="space-y-1.5">
-              <Label htmlFor={slugId}>اسلاگ</Label>
-              <Input
-                id={slugId}
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                {...form.register("slug", {
-                  onChange: () => setSlugTouched(true),
-                })}
-              />
-              {form.formState.errors.slug ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.slug.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>مخاطب</Label>
-              <Select
-                value={typeValue}
-                onValueChange={(v) =>
-                  form.setValue("type", v as PlanAudienceType, {
-                    shouldDirty: true,
-                  })
-                }
-              >
-                <SelectTrigger className="h-10">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  <SelectItem value="USER">کاربر</SelectItem>
-                  <SelectItem value="COACH">مربی</SelectItem>
-                  <SelectItem value="STORE">فروشنده</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>قیمت (تومان)</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("price", { valueAsNumber: true })}
-                />
-                {form.formState.errors.price ? (
-                  <p className="text-xs text-destructive">
-                    {form.formState.errors.price.message}
-                  </p>
-                ) : null}
-              </div>
-              <div className="space-y-1.5">
-                <Label>قیمت قبلی</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("originalPrice", {
-                    setValueAs: nullableNumber,
-                  })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>مدت (روز)</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("durationDays", { valueAsNumber: true })}
-                />
-                {form.formState.errors.durationDays ? (
-                  <p className="text-xs text-destructive">
-                    {form.formState.errors.durationDays.message}
-                  </p>
-                ) : null}
-              </div>
-              <div className="space-y-1.5">
-                <Label>دوره آزمایشی (روز)</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("trialDays", {
-                    setValueAs: nullableNumber,
-                  })}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label>سقف AI پلن / ماه</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("aiPlanLimitPerMonth", {
-                    setValueAs: nullableNumber,
-                  })}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label>سقف چت AI / روز</Label>
-                <Input
-                  type="number"
-                  className="h-10"
-                  dir="ltr"
-                  {...form.register("aiChatLimitPerDay", {
-                    setValueAs: nullableNumber,
-                  })}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>توضیح</Label>
-              <Textarea
-                rows={2}
-                className="resize-none"
-                {...form.register("description")}
+              <Label>قیمت قبلی (اختیاری)</Label>
+              <Controller
+                control={form.control}
+                name="originalPrice"
+                render={({ field }) => (
+                  <PriceInput
+                    value={field.value ?? 0}
+                    onChange={(n) => field.onChange(n || null)}
+                    disabled={saving}
+                    showWords={false}
+                  />
+                )}
               />
             </div>
+          </div>
 
+          <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <Label>ویژگی‌ها (هر خط یک مورد)</Label>
-              <Textarea
-                rows={4}
-                className="resize-none"
-                {...form.register("featuresText")}
-              />
-              {form.formState.errors.featuresText ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.featuresText.message}
-                </p>
-              ) : null}
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>Cover URL</Label>
-              <Input
-                className="h-10 font-mono text-xs"
-                dir="ltr"
-                {...form.register("coverImg")}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label>ترتیب نمایش</Label>
+              <Label>مدت (روز)</Label>
               <Input
                 type="number"
-                className="h-10"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
                 dir="ltr"
-                {...form.register("sortOrder", {
-                  setValueAs: nullableNumber,
-                })}
+                {...form.register("durationDays", { valueAsNumber: true })}
+                disabled={saving}
               />
             </div>
-
-            <div className="space-y-3 rounded-lg border border-border/70 p-3">
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="sp-active">فعال</Label>
-                <Switch
-                  id="sp-active"
-                  checked={Boolean(isActive)}
-                  onCheckedChange={(v) =>
-                    form.setValue("isActive", v, { shouldDirty: true })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="sp-popular">محبوب</Label>
-                <Switch
-                  id="sp-popular"
-                  checked={Boolean(isPopular)}
-                  onCheckedChange={(v) =>
-                    form.setValue("isPopular", v, { shouldDirty: true })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="sp-coach">درخواست مربی</Label>
-                <Switch
-                  id="sp-coach"
-                  checked={Boolean(canRequestCoach)}
-                  onCheckedChange={(v) =>
-                    form.setValue("canRequestCoach", v, { shouldDirty: true })
-                  }
-                />
-              </div>
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="sp-progress">پیگیری پیشرفت</Label>
-                <Switch
-                  id="sp-progress"
-                  checked={Boolean(canTrackProgress)}
-                  onCheckedChange={(v) =>
-                    form.setValue("canTrackProgress", v, { shouldDirty: true })
-                  }
-                />
-              </div>
+            <div className="space-y-1.5">
+              <Label>آزمایشی (روز)</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                dir="ltr"
+                {...form.register("trialDays", {
+                  setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+                })}
+                disabled={saving}
+              />
             </div>
+          </div>
 
-            <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-              <Button
-                type="button"
-                variant="outline"
-                className="w-full sm:w-auto"
+          <div className="grid grid-cols-2 gap-3">
+            <div className="space-y-1.5">
+              <Label>سقف AI پلن / ماه</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                dir="ltr"
+                {...form.register("aiPlanLimitPerMonth", {
+                  setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+                })}
                 disabled={saving}
-                onClick={requestClose}
-              >
-                انصراف
-              </Button>
-              <Button
-                type="submit"
-                className="w-full sm:w-auto"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label>سقف چت AI / روز</Label>
+              <Input
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                dir="ltr"
+                {...form.register("aiChatLimitPerDay", {
+                  setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+                })}
                 disabled={saving}
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>توضیح</Label>
+            <Textarea
+              rows={2}
+              className="resize-none rounded-xl"
+              {...form.register("description")}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>ویژگی‌ها (هر خط یک مورد)</Label>
+            <Textarea
+              rows={4}
+              className="resize-none rounded-xl"
+              {...form.register("featuresText")}
+              disabled={saving}
+              placeholder={"مربی اختصاصی\nپشتیبانی روزانه"}
+            />
+            {form.formState.errors.featuresText ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.featuresText.message}
+              </p>
+            ) : null}
+          </div>
+
+          <Controller
+            control={form.control}
+            name="coverImg"
+            render={({ field }) => (
+              <ImageUploadField
+                label="تصویر کاور"
+                value={field.value || null}
+                onChange={(url) => field.onChange(url ?? "")}
+                useCase="THUMBNAIL"
+                alt={form.getValues("title") || "کاور پلن"}
+                disabled={saving}
+              />
+            )}
+          />
+
+          <div className="space-y-1.5">
+            <Label>ترتیب نمایش</Label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              className="h-11 rounded-xl"
+              dir="ltr"
+              {...form.register("sortOrder", {
+                setValueAs: (v) => (v === "" || v == null ? null : Number(v)),
+              })}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="space-y-2">
+            {(
+              [
+                {
+                  id: "isActive",
+                  label: "فعال",
+                  value: isActive,
+                  onChange: (v: boolean) =>
+                    form.setValue("isActive", v, { shouldDirty: true }),
+                },
+                {
+                  id: "isPopular",
+                  label: "محبوب",
+                  value: isPopular,
+                  onChange: (v: boolean) =>
+                    form.setValue("isPopular", v, { shouldDirty: true }),
+                },
+                {
+                  id: "canRequestCoach",
+                  label: "امکان درخواست مربی",
+                  value: canRequestCoach,
+                  onChange: (v: boolean) =>
+                    form.setValue("canRequestCoach", v, { shouldDirty: true }),
+                },
+                {
+                  id: "canTrackProgress",
+                  label: "پیگیری پیشرفت",
+                  value: canTrackProgress,
+                  onChange: (v: boolean) =>
+                    form.setValue("canTrackProgress", v, {
+                      shouldDirty: true,
+                    }),
+                },
+              ] as const
+            ).map((row) => (
+              <div
+                key={row.id}
+                className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2.5"
               >
-                {saving ? (
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                ) : null}
-                {editing ? "ذخیره" : "ایجاد"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+                <Label htmlFor={row.id}>{row.label}</Label>
+                <Switch
+                  id={row.id}
+                  checked={Boolean(row.value)}
+                  onCheckedChange={row.onChange}
+                  disabled={saving}
+                />
+              </div>
+            ))}
+          </div>
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
         open={Boolean(deleteTarget)}
-        onOpenChange={(open) => !open && setDeleteTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
             <AlertDialogTitle>حذف پلن؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{deleteTarget?.title}» حذف می‌شود. اگر اشتراک فعالی به آن وصل
-              باشد ممکن است سرور خطا بدهد.
+              «{deleteTarget?.title}» حذف می‌شود. اگر اشتراک فعالی به این پلن
+              وصل باشد ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">

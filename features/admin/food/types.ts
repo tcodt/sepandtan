@@ -23,7 +23,11 @@ export type FoodFilters = {
   page?: number;
   limit?: number;
   order?: "asc" | "desc";
+  /** server query */
+  name?: string;
+  /** @deprecated use name */
   search?: string;
+  isActive?: boolean | "ALL";
 };
 
 export type FoodResponse = {

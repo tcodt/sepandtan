@@ -239,7 +239,6 @@ export default function AdminReportsPage() {
         report={
           detailQuery.data ?? items.find((i) => i.id === selectedId) ?? null
         }
-        isLoadingDetail={detailQuery.isLoading}
         updating={statusMutation.isPending}
         onChangeStatus={(status: ReportStatus) => {
           if (!selectedId) return;

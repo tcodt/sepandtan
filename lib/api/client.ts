@@ -5,12 +5,14 @@ import axios, {
 } from "axios";
 import type { ApiErrorBody } from "@/lib/types/api";
 
-const BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") ||
-  "http://localhost:3001";
+/**
+ * API base URL only from env (never hardcode host/domain).
+ * Empty string → same-origin relative requests (production proxy-friendly).
+ */
+const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "").replace(/\/$/, "");
 
 export const apiClient: AxiosInstance = axios.create({
-  baseURL: BASE_URL,
+  baseURL: BASE_URL || undefined,
   timeout: 20_000,
   headers: {
     "Content-Type": "application/json",
@@ -21,7 +23,7 @@ export const apiClient: AxiosInstance = axios.create({
 
 const TOKEN_KEY = "sepandtan_access_token";
 
-/** Public routes must never send a stale Bearer token (causes 401 before AuthController). */
+/** Public routes must never send a stale Bearer token. */
 const PUBLIC_AUTH_PATHS = [
   "/auth/login",
   "/auth/register",
@@ -30,82 +32,206 @@ const PUBLIC_AUTH_PATHS = [
   "/auth/refresh",
 ];
 
+export const AUTH_EXPIRED_EVENT = "sepandtan:auth-expired";
+
 function isPublicAuthRequest(config: InternalAxiosRequestConfig): boolean {
   const url = (config.url || "").split("?")[0];
   if (!url) return false;
-  // url may be absolute or relative
   return PUBLIC_AUTH_PATHS.some(
-    (p) => url === p || url.endsWith(p) || url.includes(`${p}`),
+    (p) => url === p || url.endsWith(p) || url.includes(p),
   );
+}
+
+function normalizeToken(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const t = raw.trim();
+  if (!t) return null;
+  if (t === "null" || t === "undefined" || t === "Bearer") return null;
+  if (t.toLowerCase().startsWith("bearer ")) {
+    const inner = t.slice(7).trim();
+    return inner || null;
+  }
+  return t;
 }
 
 export function getAccessToken(): string | null {
   if (typeof window === "undefined") return null;
-  return localStorage.getItem(TOKEN_KEY);
+  try {
+    return normalizeToken(localStorage.getItem(TOKEN_KEY));
+  } catch {
+    return null;
+  }
 }
 
 export function setAccessToken(token: string | null): void {
   if (typeof window === "undefined") return;
-  if (token) localStorage.setItem(TOKEN_KEY, token);
-  else localStorage.removeItem(TOKEN_KEY);
+  try {
+    const normalized = normalizeToken(token);
+    if (normalized) localStorage.setItem(TOKEN_KEY, normalized);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch {
+    // private mode / blocked storage
+  }
+}
+
+function setAuthHeader(
+  config: InternalAxiosRequestConfig,
+  token: string,
+): void {
+  const headers = config.headers;
+  if (!headers) {
+    config.headers = { Authorization: `Bearer ${token}` } as never;
+    return;
+  }
+  if (typeof (headers as { set?: unknown }).set === "function") {
+    (headers as { set: (k: string, v: string) => void }).set(
+      "Authorization",
+      `Bearer ${token}`,
+    );
+  } else {
+    (headers as Record<string, string>).Authorization = `Bearer ${token}`;
+  }
+}
+
+function clearAuthHeader(config: InternalAxiosRequestConfig): void {
+  const headers = config.headers;
+  if (!headers) return;
+  if (typeof (headers as { delete?: unknown }).delete === "function") {
+    (headers as { delete: (k: string) => void }).delete("Authorization");
+  } else {
+    delete (headers as Record<string, unknown>).Authorization;
+    delete (headers as Record<string, unknown>).authorization;
+  }
 }
 
 apiClient.interceptors.request.use((config: InternalAxiosRequestConfig) => {
   if (isPublicAuthRequest(config)) {
-    // Ensure no leftover Authorization from a previous session
-    if (config.headers) {
-      delete config.headers.Authorization;
-      delete (config.headers as Record<string, unknown>)["authorization"];
-    }
+    clearAuthHeader(config);
     return config;
   }
 
   const token = getAccessToken();
   if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+    setAuthHeader(config, token);
   }
+  // Cookie session still sent via withCredentials when no Bearer
   return config;
 });
+
+/** Single-flight 401 so parallel calls do not race-clear session. */
+let authExpiredNotified = false;
+
+function notifyAuthExpired(): void {
+  if (typeof window === "undefined") return;
+  if (authExpiredNotified) return;
+  authExpiredNotified = true;
+  setAccessToken(null);
+  try {
+    window.dispatchEvent(new CustomEvent(AUTH_EXPIRED_EVENT));
+  } catch {
+    // ignore
+  }
+  window.setTimeout(() => {
+    authExpiredNotified = false;
+  }, 2_000);
+}
 
 apiClient.interceptors.response.use(
   (response) => response,
   (error: AxiosError<ApiErrorBody>) => {
     const status = error.response?.status;
-    const url = error.config?.url || "";
-    const isPublic = PUBLIC_AUTH_PATHS.some((p) => url.includes(p));
+    const config = error.config;
+    const isPublic = config ? isPublicAuthRequest(config) : false;
 
-    // Only wipe token on 401 for protected routes — not on failed login itself
     if (status === 401 && !isPublic) {
-      setAccessToken(null);
+      notifyAuthExpired();
     }
     return Promise.reject(error);
   },
 );
 
+function isUnsafeUserMessage(text: string): boolean {
+  const t = text.trim();
+  if (!t) return true;
+  const lower = t.toLowerCase();
+  if (/https?:\/\//i.test(t)) return true;
+  if (/localhost|\b\d{1,3}(\.\d{1,3}){3}\b/.test(lower)) return true;
+  if (/\/auth\/|\/user\/|\/workout\/|\/diet\/|\/admin\/|\/api\//i.test(t))
+    return true;
+  if (/google_client_id|client_id|api[_-]?key|bearer|authorization/i.test(t))
+    return true;
+  if (/\b(ECONNREFUSED|ENOTFOUND|ETIMEDOUT|Network Error)\b/i.test(t))
+    return true;
+  if (/axios|fetch failed|request failed|status code/i.test(t)) return true;
+  if (/\(\s*40[0-9]\s*\)/.test(t)) return true;
+  if (/without user|payload|dto|swagger/i.test(t)) return true;
+  return false;
+}
+
+function pickServerMessage(data: unknown): string | null {
+  if (!data) return null;
+  if (typeof data === "string") {
+    const t = data.trim();
+    return t && !isUnsafeUserMessage(t) ? t.slice(0, 220) : null;
+  }
+  if (typeof data !== "object") return null;
+  const r = data as Record<string, unknown>;
+  for (const key of ["message", "error", "msg", "detail", "description"]) {
+    const v = r[key];
+    if (typeof v === "string" && v.trim()) {
+      const t = v.trim();
+      if (!isUnsafeUserMessage(t)) return t.slice(0, 220);
+    }
+    if (Array.isArray(v)) {
+      const parts = v
+        .map((x) => (typeof x === "string" ? x.trim() : ""))
+        .filter((x) => x && !isUnsafeUserMessage(x));
+      if (parts.length) return parts.join("، ").slice(0, 220);
+    }
+  }
+  return null;
+}
+
 export function getErrorMessage(
   error: unknown,
-  fallback = "خطایی رخ داد",
+  fallback = "خطایی رخ داد. لطفاً دوباره تلاش کنید.",
 ): string {
   if (!axios.isAxiosError(error)) {
-    if (error instanceof Error) return error.message;
+    if (error instanceof Error) {
+      const t = error.message?.trim() || "";
+      if (t && !isUnsafeUserMessage(t)) return t.slice(0, 220);
+    }
     return fallback;
   }
 
-  const data = error.response?.data as Record<string, unknown> | undefined;
-  if (!data) {
-    if (error.response?.status === 401) {
-      return "دسترسی غیرمجاز (401). اگر ورود با گوگل است، GOOGLE_CLIENT_ID بک‌اند را با فرانت یکسان کنید.";
-    }
-    return error.message || fallback;
+  const status = error.response?.status;
+  const fromBody = pickServerMessage(error.response?.data);
+  if (fromBody) return fromBody;
+
+  if (status === 401) {
+    return "نشست شما منقضی شده است. دوباره وارد شوید.";
+  }
+  if (status === 403) {
+    return "اجازهٔ انجام این کار را ندارید.";
+  }
+  if (status === 404) {
+    return "مورد درخواستی پیدا نشد.";
+  }
+  if (status === 409) {
+    return "این اطلاعات قبلاً ثبت شده است.";
+  }
+  if (status === 422 || status === 400) {
+    return "اطلاعات واردشده معتبر نیست. لطفاً بررسی کنید.";
+  }
+  if (status === 429) {
+    return "تعداد تلاش‌ها زیاد بود. کمی بعد دوباره امتحان کنید.";
+  }
+  if (status && status >= 500) {
+    return "مشکل موقتی در سرور پیش آمد. کمی بعد دوباره تلاش کنید.";
   }
 
-  const msg = data.message;
-  if (typeof msg === "string" && msg.trim()) return msg;
-  if (Array.isArray(msg)) return msg.map(String).join("، ");
-  if (typeof data.error === "string" && data.error.trim()) return data.error;
-
-  if (error.response?.status === 401) {
-    return "نام کاربری/رمز یا توکن گوگل نامعتبر است (401).";
+  if (!error.response) {
+    return "ارتباط با سرور برقرار نشد. اتصال اینترنت را بررسی کنید.";
   }
 
   return fallback;

@@ -1,30 +1,30 @@
 "use client";
 
+/**
+ * Admin Coaches — list / approve / reject / suspend / soft-delete
+ * List: GET /coach/get/admin
+ * Status: PUT /coach/update/{coachId}  (fallback PATCH /user/coach/{coachId})
+ * Delete: DELETE /coach/del/{id}
+ */
+
 import { useCallback, useMemo, useState } from "react";
 import {
-  Check,
-  X,
-  Loader2,
-  RefreshCw,
-  UserCheck,
   AlertTriangle,
-  Plus,
+  Check,
   Eye,
   Instagram,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+  UserCheck,
+  X,
 } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Textarea } from "@/components/ui/textarea";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -35,18 +35,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
-import {
-  useAdminCoaches,
-  useUpdateCoachByAdmin,
-} from "@/features/admin/coaches/hooks/use-admin-coaches";
-import type {
-  AdminCoachItem,
-  CoachRequestStatus,
-} from "@/features/admin/coaches/types";
-import { CoachDetailDialog } from "@/components/admin/coaches/coach-detail-dialog";
-import { CreateCoachDialog } from "@/components/admin/coaches/create-coach-dialog";
-import { useCreateCoachByAdmin } from "@/features/admin/coaches/hooks/use-create-coach";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -54,6 +42,19 @@ import {
   createDataTableColumnHelper,
   type AppColumnDef,
 } from "@/components/shared/data-table";
+import { CoachDetailDialog } from "@/components/admin/coaches/coach-detail-dialog";
+import { CreateCoachDialog } from "@/components/admin/coaches/create-coach-dialog";
+import {
+  useAdminCoaches,
+  useDeleteCoachByAdmin,
+  useUpdateCoachByAdmin,
+} from "@/features/admin/coaches/hooks/use-admin-coaches";
+import { useCreateCoachByAdmin } from "@/features/admin/coaches/hooks/use-create-coach";
+import type {
+  AdminCoachItem,
+  CoachRequestStatus,
+} from "@/features/admin/coaches/types";
+import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 20;
 
@@ -78,18 +79,23 @@ const STATUS_STYLE: Record<string, string> = {
 };
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return new Intl.DateTimeFormat("fa-IR", {
       dateStyle: "medium",
     }).format(new Date(iso));
   } catch {
-    return "—";
+    return "-";
   }
 }
 
 function fa(n: number) {
   return n.toLocaleString("fa-IR");
+}
+
+/** Prefer coach entity id for /coach/update and /coach/del */
+function resolveCoachKey(item: AdminCoachItem): string {
+  return (item.coachId || item.id || "").trim();
 }
 
 const col = createDataTableColumnHelper<AdminCoachItem>();
@@ -107,13 +113,15 @@ export default function AdminCoachesPage() {
   const [rejectTarget, setRejectTarget] = useState<AdminCoachItem | null>(null);
   const [rejectReason, setRejectReason] = useState("");
 
-  const [createOpen, setCreateOpen] = useState(false);
   const [approveTarget, setApproveTarget] = useState<AdminCoachItem | null>(
     null,
   );
+  const [deleteTarget, setDeleteTarget] = useState<AdminCoachItem | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
 
   const createMutation = useCreateCoachByAdmin();
   const updateMutation = useUpdateCoachByAdmin();
+  const deleteMutation = useDeleteCoachByAdmin();
 
   const filters = useMemo(
     () => ({
@@ -126,11 +134,12 @@ export default function AdminCoachesPage() {
     [filter, page, pageSize, search],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useAdminCoaches(filters);
 
   const items = data?.data ?? [];
   const total = data?.pagination.total ?? items.length;
+  const busy = updateMutation.isPending || deleteMutation.isPending;
 
   const openDetail = useCallback((item: AdminCoachItem) => {
     setDetail(item);
@@ -162,9 +171,11 @@ export default function AdminCoachesPage() {
 
   const confirmApprove = useCallback(async () => {
     if (!approveTarget) return;
+    const coachId = resolveCoachKey(approveTarget);
+    if (!coachId) return;
     try {
       await updateMutation.mutateAsync({
-        coachId: approveTarget.coachId || approveTarget.id,
+        coachId,
         userId: approveTarget.userId,
         payload: { status: "APPROVED" },
       });
@@ -181,10 +192,12 @@ export default function AdminCoachesPage() {
   }, []);
 
   const confirmReject = useCallback(async () => {
-    if (!rejectTarget || !rejectReason.trim()) return;
+    if (!rejectTarget || rejectReason.trim().length < 3) return;
+    const coachId = resolveCoachKey(rejectTarget);
+    if (!coachId) return;
     try {
       await updateMutation.mutateAsync({
-        coachId: rejectTarget.coachId || rejectTarget.id,
+        coachId,
         userId: rejectTarget.userId,
         payload: {
           status: "REJECTED",
@@ -195,9 +208,21 @@ export default function AdminCoachesPage() {
       setRejectTarget(null);
       setRejectReason("");
     } catch {
-      /* keep open */
+      /* keep dialog open */
     }
   }, [rejectTarget, rejectReason, updateMutation]);
+
+  const confirmDelete = useCallback(async () => {
+    if (!deleteTarget) return;
+    const coachId = resolveCoachKey(deleteTarget);
+    if (!coachId) return;
+    try {
+      await deleteMutation.mutateAsync(coachId);
+      setDeleteTarget(null);
+    } catch {
+      /* hook toasts */
+    }
+  }, [deleteTarget, deleteMutation]);
 
   const columns = useMemo(
     () =>
@@ -213,8 +238,13 @@ export default function AdminCoachesPage() {
               <div className="min-w-0 max-w-56">
                 <p className="truncate text-sm font-medium">{c.name}</p>
                 <p className="truncate text-[11px] text-muted-foreground">
-                  {c.title || c.headline || "—"}
+                  {c.title || c.headline || "-"}
                 </p>
+                {c.coachStatus === "REJECTED" && c.rejectionReason ? (
+                  <p className="mt-0.5 line-clamp-2 text-[10px] text-rose-600 dark:text-rose-400">
+                    دلیل رد: {c.rejectionReason}
+                  </p>
+                ) : null}
               </div>
             );
           },
@@ -231,29 +261,18 @@ export default function AdminCoachesPage() {
                     {c.phone}
                   </p>
                 ) : null}
+                {c.email ? (
+                  <p className="truncate text-muted-foreground" dir="ltr">
+                    {c.email}
+                  </p>
+                ) : null}
                 {c.instagram ? (
                   <p className="flex items-center gap-1 text-muted-foreground">
                     <Instagram className="size-3" />
                     <span dir="ltr">{c.instagram}</span>
                   </p>
                 ) : null}
-                {!c.phone && !c.instagram ? (
-                  <span className="text-muted-foreground">—</span>
-                ) : null}
               </div>
-            );
-          },
-        }),
-        col.display({
-          id: "location",
-          header: "موقعیت",
-          cell: ({ row }) => {
-            const c = row.original;
-            const loc = [c.cityName, c.provinceName].filter(Boolean).join("، ");
-            return (
-              <span className="text-xs text-muted-foreground">
-                {loc || "—"}
-              </span>
             );
           },
         }),
@@ -261,16 +280,16 @@ export default function AdminCoachesPage() {
           id: "status",
           header: "وضعیت",
           cell: ({ row }) => {
-            const s = String(row.original.coachStatus ?? "");
+            const s = String(row.original.coachStatus ?? "").toUpperCase();
             return (
               <Badge
                 variant="outline"
                 className={cn(
                   "text-[10px]",
-                  STATUS_STYLE[s] ?? "border-border",
+                  STATUS_STYLE[s] ?? STATUS_STYLE.PENDING,
                 )}
               >
-                {STATUS_LABEL[s] ?? (s || "—")}
+                {STATUS_LABEL[s] ?? (s || "-")}
               </Badge>
             );
           },
@@ -290,7 +309,6 @@ export default function AdminCoachesPage() {
           cell: ({ row }) => {
             const c = row.original;
             const s = String(c.coachStatus ?? "").toUpperCase();
-            const busy = updateMutation.isPending;
             return (
               <div className="flex justify-end gap-0.5">
                 <Button
@@ -338,18 +356,34 @@ export default function AdminCoachesPage() {
                     </Button>
                   </>
                 ) : null}
+                {s !== "DELETED" ? (
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="ghost"
+                    className="size-8 text-destructive"
+                    disabled={busy}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteTarget(c);
+                    }}
+                    aria-label="حذف"
+                  >
+                    <Trash2 className="size-3.5" />
+                  </Button>
+                ) : null}
               </div>
             );
           },
         }),
       ]) as AppColumnDef<AdminCoachItem>[],
-    [openDetail, openReject, updateMutation.isPending],
+    [openDetail, openReject, busy],
   );
 
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-6xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
@@ -358,10 +392,10 @@ export default function AdminCoachesPage() {
             مربی‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            درخواست‌ها و پروفایل مربیان — تأیید و رد توسط ادمین
+            بررسی درخواست‌ها، تأیید، رد و مدیریت وضعیت مربیان
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -382,8 +416,8 @@ export default function AdminCoachesPage() {
             className="h-10"
             onClick={() => setCreateOpen(true)}
           >
-            <Plus className="me-2 size-4" />
-            مربی جدید
+            <Plus className="me-1.5 size-4" />
+            ایجاد مربی
           </Button>
         </div>
       </header>
@@ -392,10 +426,7 @@ export default function AdminCoachesPage() {
         <div className="flex flex-col items-center gap-2 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-10 text-center">
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
-            دریافت مربی‌ها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
+            بارگذاری لیست مربیان ممکن نشد
           </p>
           <Button
             type="button"
@@ -410,7 +441,7 @@ export default function AdminCoachesPage() {
         <DataTable
           columns={columns}
           data={items}
-          getRowId={(r) => r.coachId || r.id}
+          getRowId={(r) => resolveCoachKey(r) || r.id}
           isLoading={isLoading}
           isFetching={isFetching}
           searchValue={search}
@@ -418,7 +449,7 @@ export default function AdminCoachesPage() {
             setSearch(v);
             setPage(1);
           }}
-          searchPlaceholder="نام، عنوان، موبایل…"
+          searchPlaceholder="جستجو نام، عنوان، تماس…"
           toolbarLeft={
             <FilterChips
               value={filter}
@@ -430,8 +461,8 @@ export default function AdminCoachesPage() {
               options={[
                 { id: "ALL", label: "همه" },
                 { id: "PENDING", label: "در انتظار" },
-                { id: "APPROVED", label: "تأیید" },
-                { id: "REJECTED", label: "رد" },
+                { id: "APPROVED", label: "تأیید شده" },
+                { id: "REJECTED", label: "رد شده" },
                 { id: "SUSPENDED", label: "معلق" },
               ]}
             />
@@ -452,7 +483,7 @@ export default function AdminCoachesPage() {
             },
           }}
           density="compact"
-          emptyTitle="مربی‌ای یافت نشد"
+          emptyTitle="مربی‌ای در این فیلتر نیست"
           onRowClick={(row) => openDetail(row.original)}
         />
       )}
@@ -460,7 +491,7 @@ export default function AdminCoachesPage() {
       <CoachDetailDialog
         open={detailOpen}
         item={detail}
-        isBusy={updateMutation.isPending}
+        isBusy={busy}
         onClose={closeDetail}
         onApprove={requestApproveFromDetail}
         onReject={requestRejectFromDetail}
@@ -478,7 +509,9 @@ export default function AdminCoachesPage() {
 
       <AlertDialog
         open={Boolean(approveTarget)}
-        onOpenChange={(open) => !open && setApproveTarget(null)}
+        onOpenChange={(open) => {
+          if (!open && !updateMutation.isPending) setApproveTarget(null);
+        }}
       >
         <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
@@ -487,8 +520,9 @@ export default function AdminCoachesPage() {
               «{approveTarget?.name}» تأیید می‌شود و به پنل مربی دسترسی پیدا
               می‌کند.
               {!approveTarget?.userId ? (
-                <span className="mt-2 block text-amber-700 dark:text-amber-300">
-                  این درخواست به حساب کاربری متصل نیست.
+                <span className="mt-2 block text-amber-700 dark:text-amber-400">
+                  شناسه کاربر روی این رکورد نیست؛ بعد از تأیید ممکن است نیاز
+                  باشد نقش را دستی در کاربران تنظیم کنید.
                 </span>
               ) : null}
             </AlertDialogDescription>
@@ -515,7 +549,7 @@ export default function AdminCoachesPage() {
         </AlertDialogContent>
       </AlertDialog>
 
-      <Dialog
+      <AlertDialog
         open={rejectOpen}
         onOpenChange={(open) => {
           if (!open && !updateMutation.isPending) {
@@ -525,59 +559,90 @@ export default function AdminCoachesPage() {
           }
         }}
       >
-        <DialogContent dir="rtl" className="max-w-md">
-          <DialogHeader>
-            <DialogTitle>رد درخواست مربی</DialogTitle>
-            <DialogDescription>
-              دلیل رد برای «{rejectTarget?.name}» الزامی است.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="space-y-2">
-            <Label htmlFor="coach-reject">دلیل</Label>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>رد درخواست مربی</AlertDialogTitle>
+            <AlertDialogDescription>
+              دلیل رد برای «{rejectTarget?.name}» الزامی است و برای کاربر نمایش
+              داده می‌شود.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <div className="space-y-1.5 px-1">
+            <Label htmlFor="coach-reject">دلیل رد</Label>
             <Textarea
               id="coach-reject"
-              rows={3}
-              maxLength={500}
+              rows={4}
+              className="resize-none rounded-xl"
               value={rejectReason}
-              onChange={(e) => setRejectReason(e.target.value)}
-              className="resize-none"
-              autoFocus
+              onChange={(e) => setRejectReason(e.target.value.slice(0, 500))}
+              placeholder="مثلا مدارک ناقص است یا اطلاعات پروفایل کافی نیست"
+              disabled={updateMutation.isPending}
             />
-            <p className="text-end text-[11px] tabular-nums text-muted-foreground">
+            <p className="text-[11px] text-muted-foreground tabular-nums">
               {rejectReason.length.toLocaleString("fa-IR")}/۵۰۰
             </p>
           </div>
-          <DialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={updateMutation.isPending}
-              onClick={() => {
-                setRejectOpen(false);
-                setRejectTarget(null);
-                setRejectReason("");
-              }}
-            >
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={updateMutation.isPending}>
               انصراف
-            </Button>
-            <Button
-              type="button"
-              variant="destructive"
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={
                 updateMutation.isPending || rejectReason.trim().length < 3
               }
-              onClick={() => void confirmReject()}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmReject();
+              }}
             >
               {updateMutation.isPending ? (
                 <Loader2 className="me-2 size-4 animate-spin" />
               ) : (
                 <X className="me-2 size-4" />
               )}
-              رد
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              رد درخواست
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>حذف مربی؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              «{deleteTarget?.name}» از فهرست مربیان حذف می‌شود. این عمل از طریق
+              حذف نرم سمت سرور انجام می‌شود.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
+              انصراف
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                void confirmDelete();
+              }}
+            >
+              {deleteMutation.isPending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : (
+                <Trash2 className="me-2 size-4" />
+              )}
+              حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

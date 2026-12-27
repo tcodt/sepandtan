@@ -365,7 +365,7 @@ export async function fetchAdminCoaches(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Update + role sync                                                         */
+/* Update status (swagger) + soft delete                                      */
 /* -------------------------------------------------------------------------- */
 
 export type UpdateCoachByAdminResult = {
@@ -374,6 +374,10 @@ export type UpdateCoachByAdminResult = {
   roleError?: string;
 };
 
+/**
+ * Resolve userId for role sync after status change.
+ * Prefer list-row hint, then GET /coach/get/admin/{id}
+ */
 async function resolveUserIdForCoach(
   coachId: string,
   hint?: string | null,
@@ -382,8 +386,7 @@ async function resolveUserIdForCoach(
   if (fromHint) return fromHint;
 
   const paths = [
-    `/user/coach/${encodeURIComponent(coachId)}`,
-    `/coach/${encodeURIComponent(coachId)}`,
+    `/coach/get/admin/${encodeURIComponent(coachId)}`,
     `/coach/get/${encodeURIComponent(coachId)}`,
   ];
 
@@ -414,30 +417,65 @@ async function resolveUserIdForCoach(
 }
 
 /**
- * PATCH /user/coach/{coachId}
- * + best-effort role sync via updateAdminUser → COACH / USER
+ * Change coach status (approve / reject / suspend / soft-delete status).
+ *
+ * Contract (swagger):
+ * - PUT /coach/update/{coachId}  body UpdateCoachDto { status, rejectionReason? }
+ * - Fallback: PATCH /user/coach/{coachId}  body UpdateCoachByAdminDto (Super Admin)
+ *
+ * Then best-effort role sync:
+ * - APPROVED → user role COACH
+ * - REJECTED | DELETED | SUSPENDED → user role USER (suspend keeps coach record)
  */
 export async function updateCoachByAdmin(
   coachId: string,
   payload: UpdateCoachByAdminPayload,
   options?: { userId?: string | null },
 ): Promise<UpdateCoachByAdminResult> {
-  if (!coachId?.trim()) {
+  const id = coachId?.trim();
+  if (!id) {
     throw new Error("شناسه مربی نامعتبر است");
   }
 
   const status = payload.status;
+  if (!status) {
+    throw new Error("وضعیت جدید مشخص نشده است");
+  }
+
   const rejectionReason =
     payload.rejectionReason != null && String(payload.rejectionReason).trim()
       ? String(payload.rejectionReason).trim()
-      : null;
+      : undefined;
 
-  await apiClient.patch(`/user/coach/${encodeURIComponent(coachId)}`, {
-    status,
-    ...(rejectionReason != null ? { rejectionReason } : {}),
-  });
+  if (status === "REJECTED" && !rejectionReason) {
+    throw new Error("دلیل رد الزامی است");
+  }
 
-  const userId = await resolveUserIdForCoach(coachId, options?.userId);
+  const body: Record<string, unknown> = { status };
+  if (rejectionReason) body.rejectionReason = rejectionReason;
+
+  // Primary: coach entity update (Admin & Coach)
+  let updated = false;
+  try {
+    await apiClient.put(`/coach/update/${encodeURIComponent(id)}`, body);
+    updated = true;
+  } catch (e: unknown) {
+    const statusCode = (e as { response?: { status?: number } })?.response
+      ?.status;
+    // Fallback for Super-Admin-only route when primary is missing
+    if (statusCode === 404 || statusCode === 405) {
+      await apiClient.patch(`/user/coach/${encodeURIComponent(id)}`, body);
+      updated = true;
+    } else {
+      throw e;
+    }
+  }
+
+  if (!updated) {
+    throw new Error("به‌روزرسانی وضعیت مربی انجام نشد");
+  }
+
+  const userId = await resolveUserIdForCoach(id, options?.userId);
 
   if (status === "APPROVED") {
     if (!userId) {
@@ -445,7 +483,7 @@ export async function updateCoachByAdmin(
         roleSynced: false,
         userId: null,
         roleError:
-          "وضعیت APPROVED شد ولی userId پیدا نشد؛ در Users نقش را روی COACH بگذارید.",
+          "وضعیت تأیید شد ولی شناسه کاربر پیدا نشد. نقش را از بخش کاربران روی مربی تنظیم کنید.",
       };
     }
     try {
@@ -453,7 +491,7 @@ export async function updateCoachByAdmin(
       return { roleSynced: true, userId };
     } catch (e) {
       const msg =
-        e instanceof Error ? e.message : "به‌روزرسانی نقش COACH ناموفق بود";
+        e instanceof Error ? e.message : "به‌روزرسانی نقش مربی ناموفق بود";
       return { roleSynced: false, userId, roleError: msg };
     }
   }
@@ -467,10 +505,22 @@ export async function updateCoachByAdmin(
       return { roleSynced: true, userId };
     } catch (e) {
       const msg =
-        e instanceof Error ? e.message : "بازگردانی نقش به USER ناموفق بود";
+        e instanceof Error ? e.message : "بازگردانی نقش کاربر ناموفق بود";
       return { roleSynced: false, userId, roleError: msg };
     }
   }
 
   return { roleSynced: false, userId };
+}
+
+/**
+ * Soft-delete coach — DELETE /coach/del/{id}
+ * (Hard delete /coach/del-db/{id} is Super Admin only; not used here)
+ */
+export async function deleteCoachByAdmin(coachId: string): Promise<void> {
+  const id = coachId?.trim();
+  if (!id) {
+    throw new Error("شناسه مربی نامعتبر است");
+  }
+  await apiClient.delete(`/coach/del/${encodeURIComponent(id)}`);
 }

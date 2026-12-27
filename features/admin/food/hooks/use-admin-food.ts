@@ -17,7 +17,7 @@ export function useAdminFoods(filters: FoodFilters = {}) {
     queryKey: foodKeys.list(filters),
     queryFn: () => fetchAdminFoods(filters),
     placeholderData: (previous) => previous,
-    staleTime: 30_000,
+    staleTime: 20_000,
   });
 }
 

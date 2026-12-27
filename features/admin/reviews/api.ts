@@ -223,3 +223,13 @@ export async function deleteCoachReview(id: string): Promise<void> {
   if (!id?.trim()) throw new Error("شناسه نامعتبر است");
   await apiClient.delete(`/coach/review/${encodeURIComponent(id)}`);
 }
+
+/**
+ * POST /coach/review/rebuild/{id}
+ * Swagger: محاسبه مجدد امتیاز مربی (Super Admin)
+ * `id` = coachId
+ */
+export async function rebuildCoachReviewScore(coachId: string): Promise<void> {
+  if (!coachId?.trim()) throw new Error("شناسه مربی نامعتبر است");
+  await apiClient.post(`/coach/review/rebuild/${encodeURIComponent(coachId)}`);
+}

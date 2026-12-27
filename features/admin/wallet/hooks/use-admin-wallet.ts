@@ -26,32 +26,39 @@ export const adminWalletKeys = {
     [...adminWalletKeys.all, "detail", userId] as const,
 };
 
-export function useAdminWallets(filters: AdminWalletsFilters = {}) {
+export function useAdminWallets(
+  filters: AdminWalletsFilters = {},
+  enabled = true,
+) {
   return useQuery({
     queryKey: adminWalletKeys.wallets(filters),
     queryFn: () => fetchAdminWallets(filters),
+    enabled,
     placeholderData: (prev) => prev,
     staleTime: 15_000,
     retry: (count, error) => {
-      // Don't hammer a broken backend 500
       const status = (error as { response?: { status?: number } })?.response
         ?.status;
-      if (status && status >= 500) return count < 1;
+      if (status && status >= 500) return false;
       return count < 2;
     },
   });
 }
 
-export function useAdminTransactions(filters: AdminTransactionsFilters = {}) {
+export function useAdminTransactions(
+  filters: AdminTransactionsFilters = {},
+  enabled = true,
+) {
   return useQuery({
     queryKey: adminWalletKeys.txs(filters),
     queryFn: () => fetchAdminTransactions(filters),
+    enabled,
     placeholderData: (prev) => prev,
     staleTime: 15_000,
     retry: (count, error) => {
       const status = (error as { response?: { status?: number } })?.response
         ?.status;
-      if (status && status >= 500) return count < 1;
+      if (status && status >= 500) return false;
       return count < 2;
     },
   });

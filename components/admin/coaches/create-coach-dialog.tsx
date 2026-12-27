@@ -10,13 +10,13 @@ import { Check, Loader2, Search, UserRound, X } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { useMediaQuery } from "@/hooks/use-media-query";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -40,7 +40,7 @@ import type { AdminUser } from "@/features/admin/users/types";
 import type { AdminCreateCoachInput } from "@/features/coaches/create-coach-types";
 
 /* -------------------------------------------------------------------------- */
-/* Schema — numbers via valueAsNumber in register, not z.coerce               */
+/* Schema - numbers via valueAsNumber in register, not z.coerce               */
 /* -------------------------------------------------------------------------- */
 
 const schema = z.object({
@@ -277,6 +277,8 @@ export function CreateCoachDialog({
   const [selectedUser, setSelectedUser] = useState<AdminUser | null>(null);
   const experienceFieldId = useId();
 
+  const isMobile = useMediaQuery("(max-width: 767px)");
+
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: EMPTY,
@@ -361,232 +363,271 @@ export function CreateCoachDialog({
   });
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent
+        side={isMobile ? "bottom" : "right"}
         dir="rtl"
-        className="max-h-[90vh] max-w-lg overflow-y-auto p-4 sm:max-w-xl"
+        className={
+          isMobile
+            ? "flex max-h-[92dvh] flex-col gap-0 overflow-hidden rounded-t-2xl p-4"
+            : "flex h-full w-full flex-col gap-0 overflow-hidden p-4 sm:max-w-xl"
+        }
       >
-        <DialogHeader className="space-y-1 border-b border-border/60 px-5 py-4">
-          <DialogTitle>ایجاد مربی توسط ادمین</DialogTitle>
-          <DialogDescription className="text-xs leading-relaxed">
+        {isMobile ? (
+          <div
+            className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/25"
+            aria-hidden
+          />
+        ) : null}
+        <SheetHeader
+          className={
+            isMobile
+              ? "shrink-0 space-y-1 border-b border-border/60 px-4 pb-3 pt-2 text-right"
+              : "shrink-0 space-y-1 border-b border-border/60 px-5 py-4 text-right"
+          }
+        >
+          <SheetTitle className="text-start">ایجاد مربی توسط ادمین</SheetTitle>
+          <SheetDescription className="text-start text-xs leading-relaxed">
             یک کاربر موجود را انتخاب کنید؛ نیازی به وارد کردن شناسه به‌صورت دستی
             نیست.
-          </DialogDescription>
-        </DialogHeader>
+          </SheetDescription>
+        </SheetHeader>
 
-        <form onSubmit={submit} className="space-y-3 px-5 py-4">
-          <UserPicker
-            value={userId || ""}
-            selected={selectedUser}
-            onSelect={pickUser}
-            onClear={clearUser}
-            error={form.formState.errors.userId?.message}
-            disabled={pending}
-          />
+        <form
+          onSubmit={submit}
+          className="flex min-h-0 flex-1 flex-col overflow-hidden"
+        >
+          <div
+            className={
+              isMobile
+                ? "min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-3"
+                : "min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 py-4"
+            }
+          >
+            <UserPicker
+              value={userId || ""}
+              selected={selectedUser}
+              onSelect={pickUser}
+              onClear={clearUser}
+              error={form.formState.errors.userId?.message}
+              disabled={pending}
+            />
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>عنوان / نام نمایشی</Label>
-              <Input className="h-11" {...form.register("title")} />
-              {form.formState.errors.title ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.title.message}
-                </p>
-              ) : null}
-            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>عنوان / نام نمایشی</Label>
+                <Input className="h-11" {...form.register("title")} />
+                {form.formState.errors.title ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.title.message}
+                  </p>
+                ) : null}
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>کد ملی</Label>
-              <Input
-                className="h-11 font-mono"
-                dir="ltr"
-                maxLength={10}
-                {...form.register("nationalId")}
-              />
-              {form.formState.errors.nationalId ? (
-                <p className="text-xs text-destructive">
-                  {form.formState.errors.nationalId.message}
-                </p>
-              ) : null}
-            </div>
+              <div className="space-y-1.5">
+                <Label>کد ملی</Label>
+                <Input
+                  className="h-11 font-mono"
+                  dir="ltr"
+                  maxLength={10}
+                  {...form.register("nationalId")}
+                />
+                {form.formState.errors.nationalId ? (
+                  <p className="text-xs text-destructive">
+                    {form.formState.errors.nationalId.message}
+                  </p>
+                ) : null}
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>اسلاگ</Label>
-              <Input
-                className="h-11 font-mono text-sm lowercase"
-                dir="ltr"
-                {...form.register("slug")}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label>اسلاگ</Label>
+                <Input
+                  className="h-11 font-mono text-sm lowercase"
+                  dir="ltr"
+                  {...form.register("slug")}
+                />
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>تیتر</Label>
-              <Input className="h-11" {...form.register("headline")} />
-            </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>تیتر</Label>
+                <Input className="h-11" {...form.register("headline")} />
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>بیو</Label>
-              <Textarea
-                rows={3}
-                className="resize-none"
-                {...form.register("bio")}
-              />
-            </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>بیو</Label>
+                <Textarea
+                  rows={3}
+                  className="resize-none"
+                  {...form.register("bio")}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>اینستاگرام</Label>
-              <Input
-                className="h-11"
-                dir="ltr"
-                {...form.register("instagram")}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label>اینستاگرام</Label>
+                <Input
+                  className="h-11"
+                  dir="ltr"
+                  {...form.register("instagram")}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>وضعیت</Label>
-              <Select
-                value={status}
-                onValueChange={(v) =>
-                  form.setValue("status", v as FormValues["status"], {
-                    shouldDirty: true,
-                  })
-                }
-              >
-                <SelectTrigger className="h-11">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  <SelectItem value="APPROVED">تأیید‌شده</SelectItem>
-                  <SelectItem value="PENDING">در انتظار</SelectItem>
-                  <SelectItem value="REJECTED">رد شده</SelectItem>
-                  <SelectItem value="SUSPENDED">معلق</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="space-y-1.5">
+                <Label>وضعیت</Label>
+                <Select
+                  value={status}
+                  onValueChange={(v) =>
+                    form.setValue("status", v as FormValues["status"], {
+                      shouldDirty: true,
+                    })
+                  }
+                >
+                  <SelectTrigger className="h-11">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    <SelectItem value="APPROVED">تأیید‌شده</SelectItem>
+                    <SelectItem value="PENDING">در انتظار</SelectItem>
+                    <SelectItem value="REJECTED">رد شده</SelectItem>
+                    <SelectItem value="SUSPENDED">معلق</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>استان</Label>
-              <Select
-                value={provinceId || undefined}
-                onValueChange={(v) =>
-                  form.setValue("provinceId", v, { shouldDirty: true })
-                }
-              >
-                <SelectTrigger className="h-11">
-                  <SelectValue placeholder="استان" />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  {provinces.map((p: { id: string; name: string }) => (
-                    <SelectItem key={p.id} value={p.id}>
-                      {p.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="space-y-1.5">
+                <Label>استان</Label>
+                <Select
+                  value={provinceId || undefined}
+                  onValueChange={(v) =>
+                    form.setValue("provinceId", v, { shouldDirty: true })
+                  }
+                >
+                  <SelectTrigger className="h-11">
+                    <SelectValue placeholder="استان" />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    {provinces.map((p: { id: string; name: string }) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>شهر</Label>
-              <Select
-                value={cityId || undefined}
-                onValueChange={(v) =>
-                  form.setValue("cityId", v, { shouldDirty: true })
-                }
-                disabled={!provinceId}
-              >
-                <SelectTrigger className="h-11">
-                  <SelectValue placeholder="شهر" />
-                </SelectTrigger>
-                <SelectContent dir="rtl">
-                  {cities.map((c: { id: string; name: string }) => (
-                    <SelectItem key={c.id} value={c.id}>
-                      {c.name}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="space-y-1.5">
+                <Label>شهر</Label>
+                <Select
+                  value={cityId || undefined}
+                  onValueChange={(v) =>
+                    form.setValue("cityId", v, { shouldDirty: true })
+                  }
+                  disabled={!provinceId}
+                >
+                  <SelectTrigger className="h-11">
+                    <SelectValue placeholder="شهر" />
+                  </SelectTrigger>
+                  <SelectContent dir="rtl">
+                    {cities.map((c: { id: string; name: string }) => (
+                      <SelectItem key={c.id} value={c.id}>
+                        {c.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>سقف شاگرد</Label>
-              <Input
-                type="number"
-                className="h-11"
-                dir="ltr"
-                {...form.register("maxClients", { valueAsNumber: true })}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label>سقف شاگرد</Label>
+                <Input
+                  type="number"
+                  className="h-11"
+                  dir="ltr"
+                  {...form.register("maxClients", { valueAsNumber: true })}
+                />
+              </div>
 
-            <div className="space-y-1.5">
-              <Label>کمیسیون ٪</Label>
-              <Input
-                type="number"
-                step="0.1"
-                className="h-11"
-                dir="ltr"
-                {...form.register("commissionRate", { valueAsNumber: true })}
-              />
-            </div>
+              <div className="space-y-1.5">
+                <Label>کمیسیون ٪</Label>
+                <Input
+                  type="number"
+                  step="0.1"
+                  className="h-11"
+                  dir="ltr"
+                  {...form.register("commissionRate", { valueAsNumber: true })}
+                />
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label htmlFor={experienceFieldId}>شروع فعالیت</Label>
-              <PersianDateTimePicker
-                id={experienceFieldId}
-                value={experienceYears || undefined}
-                onChange={(localValue) =>
-                  form.setValue("experienceYears", localValue, {
-                    shouldDirty: true,
-                    shouldValidate: true,
-                  })
-                }
-                disabled={pending}
-                hasError={Boolean(form.formState.errors.experienceYears)}
-                placeholder="انتخاب تاریخ شمسی شروع فعالیت…"
-                minuteStep={15}
-                className="w-full"
-              />
-            </div>
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor={experienceFieldId}>شروع فعالیت</Label>
+                <PersianDateTimePicker
+                  id={experienceFieldId}
+                  value={experienceYears || undefined}
+                  onChange={(localValue) =>
+                    form.setValue("experienceYears", localValue, {
+                      shouldDirty: true,
+                      shouldValidate: true,
+                    })
+                  }
+                  disabled={pending}
+                  hasError={Boolean(form.formState.errors.experienceYears)}
+                  placeholder="انتخاب تاریخ شمسی شروع فعالیت…"
+                  minuteStep={15}
+                  className="w-full"
+                />
+              </div>
 
-            <div className="flex items-center justify-between rounded-xl border border-border/70 px-3 py-2 sm:col-span-2">
-              <Label>پذیرش شاگرد</Label>
-              <Switch
-                checked={Boolean(isAccepting)}
-                onCheckedChange={(c) =>
-                  form.setValue("isAcceptingClients", c, { shouldDirty: true })
-                }
-              />
-            </div>
+              <div className="flex items-center justify-between rounded-xl border border-border/70 px-3 py-2 sm:col-span-2">
+                <Label>پذیرش شاگرد</Label>
+                <Switch
+                  checked={Boolean(isAccepting)}
+                  onCheckedChange={(c) =>
+                    form.setValue("isAcceptingClients", c, {
+                      shouldDirty: true,
+                    })
+                  }
+                />
+              </div>
 
-            <div className="space-y-1.5 sm:col-span-2">
-              <Label>بنرها (هر خط یک URL)</Label>
-              <Textarea
-                rows={2}
-                className="resize-none font-mono text-xs"
-                dir="ltr"
-                {...form.register("bannerText")}
-              />
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label>بنرها (هر خط یک URL)</Label>
+                <Textarea
+                  rows={2}
+                  className="resize-none font-mono text-xs"
+                  dir="ltr"
+                  {...form.register("bannerText")}
+                />
+              </div>
             </div>
           </div>
-
-          <DialogFooter className="gap-2 border-t border-border/60 pt-4">
+          <div
+            className={
+              isMobile
+                ? "flex shrink-0 flex-col-reverse gap-2 border-t border-border/60 px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:flex-row"
+                : "flex shrink-0 flex-col-reverse gap-2 border-t border-border/60 px-5 py-4 sm:flex-row sm:justify-start"
+            }
+          >
             <Button
               type="button"
               variant="outline"
-              className="h-10"
+              className="h-11 w-full sm:w-auto"
               disabled={pending}
               onClick={() => onOpenChange(false)}
             >
               انصراف
             </Button>
-            <Button type="submit" className="h-10" disabled={pending}>
+            <Button
+              type="submit"
+              className="h-11 w-full sm:w-auto"
+              disabled={pending}
+            >
               {pending ? (
                 <Loader2 className="me-2 size-4 animate-spin" aria-hidden />
               ) : null}
               ایجاد مربی
             </Button>
-          </DialogFooter>
+          </div>
         </form>
-      </DialogContent>
-    </Dialog>
+      </SheetContent>
+    </Sheet>
   );
 }

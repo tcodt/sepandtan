@@ -1,24 +1,24 @@
 /* eslint-disable react-hooks/set-state-in-effect */
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+/**
+ * Admin Brands — GET /brand/admin, POST/PUT/DELETE /brand
+ * AdminResponsiveSheet · ImageUploadField · DataTable · useWatch
+ */
+
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { useForm, Controller } from "react-hook-form";
+import { z } from "zod";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Award,
+  AlertTriangle,
   Loader2,
-  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
-  AlertTriangle,
+  Tags,
   Trash2,
-  ImageIcon,
-  Upload,
-  X,
 } from "lucide-react";
-import { useForm, useWatch } from "react-hook-form";
-import { z } from "zod";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { toast } from "sonner";
 
 import {
   useBrandsAdmin,
@@ -26,7 +26,7 @@ import {
   useUpdateBrand,
   useDeleteBrand,
 } from "@/features/catalog/brands/hooks";
-import type { BrandAdmin, BrandInput } from "@/features/catalog/types";
+import type { BrandAdmin } from "@/features/catalog/types";
 import { toSlug } from "@/features/catalog/utils";
 
 import { Button } from "@/components/ui/button";
@@ -34,21 +34,6 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetFooter,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -59,8 +44,8 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { cn } from "@/lib/utils";
-import { useMediaQuery } from "@/hooks/use-media-query";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
+import { ImageUploadField } from "@/components/shared/image-upload-field";
 import {
   DataTable,
   DataTableColumnHeader,
@@ -69,442 +54,136 @@ import {
 } from "@/components/shared/data-table";
 
 const PAGE_SIZE = 20;
-const MAX_LOGO_BYTES = 2 * 1024 * 1024; // 2 MB
 
-const brandSchema = z.object({
-  name: z.string().min(2, "نام حداقل ۲ کاراکتر"),
-  slug: z
-    .string()
-    .min(2, "اسلاگ لازم است")
-    .regex(/^[a-z0-9-]+$/, "فقط حروف لاتین، عدد و -"),
-  description: z.string().optional(),
-  logo: z.string().optional(),
-  sortOrder: z.string().optional(),
+const formSchema = z.object({
+  name: z.string().trim().min(2, "حداقل ۲ کاراکتر").max(120),
+  slug: z.string().trim().min(2, "اسلاگ الزامی است").max(160),
+  description: z.string().max(2000).optional().or(z.literal("")),
+  logo: z.string().optional().or(z.literal("")),
+  sortOrder: z.number().int().min(0).max(9999),
 });
 
-type BrandFormValues = z.infer<typeof brandSchema>;
+type FormValues = z.infer<typeof formSchema>;
+
+const EMPTY: FormValues = {
+  name: "",
+  slug: "",
+  description: "",
+  logo: "",
+  sortOrder: 0,
+};
 
 function fa(n: number) {
   return n.toLocaleString("fa-IR");
 }
-
-function LogoField({
-  value,
-  onChange,
-  disabled,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  disabled?: boolean;
-}) {
-  const inputRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
-  const [previewError, setPreviewError] = useState(false);
-
-  useEffect(() => {
-    // Reset the "broken preview" state whenever the URL changes.
-    setPreviewError(false);
-  }, [value]);
-
-  const handlePick = () => inputRef.current?.click();
-
-  const handleFile = async (file: File) => {
-    if (!file.type.startsWith("image/")) {
-      toast.error("فقط فایل تصویری مجاز است");
-      return;
-    }
-    if (file.size > MAX_LOGO_BYTES) {
-      toast.error("حجم تصویر باید کمتر از ۲ مگابایت باشد");
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const body = new FormData();
-      body.append("file", file);
-
-      // TODO: swap for your real upload endpoint
-      const res = await fetch("/api/upload", { method: "POST", body });
-      if (!res.ok) throw new Error(`Upload failed: ${res.status}`);
-      const json = (await res.json()) as { url?: string };
-      if (!json?.url) throw new Error("پاسخ سرور فاقد url است");
-      onChange(json.url);
-      toast.success("لوگو آپلود شد");
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "آپلود لوگو ناموفق بود");
-    } finally {
-      setUploading(false);
-      if (inputRef.current) inputRef.current.value = "";
-    }
-  };
-
-  const hasPreview = !!value && !previewError;
-
-  return (
-    <div className="space-y-2">
-      <Label htmlFor="brand-logo">لوگو (اختیاری)</Label>
-
-      <div className="flex items-start gap-3">
-        {/* Preview */}
-        <div
-          className={cn(
-            "relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border",
-            hasPreview ? "bg-muted/30" : "bg-muted/40 text-muted-foreground",
-          )}
-        >
-          {hasPreview ? (
-            // Use plain <img> for arbitrary external URLs (next/image needs config)
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={value}
-              alt="پیش‌نمایش لوگو"
-              className="h-full w-full object-contain"
-              onError={() => setPreviewError(true)}
-            />
-          ) : (
-            <ImageIcon className="h-6 w-6" aria-hidden="true" />
-          )}
-        </div>
-
-        {/* URL input + actions */}
-        <div className="min-w-0 flex-1 space-y-2">
-          <div className="flex gap-2">
-            <Input
-              id="brand-logo"
-              dir="ltr"
-              className="font-mono text-sm"
-              placeholder="https://… یا /path"
-              value={value}
-              onChange={(e) => onChange(e.target.value)}
-              disabled={disabled || uploading}
-            />
-            {value && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon"
-                className="h-10 w-10 shrink-0"
-                onClick={() => onChange("")}
-                aria-label="پاک کردن لوگو"
-                disabled={disabled || uploading}
-              >
-                <X className="h-4 w-4" />
-              </Button>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 shrink-0"
-              onClick={handlePick}
-              disabled={disabled || uploading}
-            >
-              {uploading ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              ) : (
-                <Upload className="me-2 h-4 w-4" />
-              )}
-              آپلود
-            </Button>
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/*"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (file) void handleFile(file);
-              }}
-            />
-          </div>
-          <p className="text-[11px] text-muted-foreground">
-            می‌توانید آدرس تصویر را وارد کنید یا فایل را آپلود کنید. حداکثر ۲
-            مگابایت.
-          </p>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Brand Form Sheet                                                           */
-/* -------------------------------------------------------------------------- */
-
-function BrandFormSheet({
-  open,
-  onOpenChange,
-  editing,
-  onSubmit,
-  isPending,
-}: {
-  open: boolean;
-  onOpenChange: (v: boolean) => void;
-  editing: BrandAdmin | null;
-  onSubmit: (payload: BrandInput) => void;
-  isPending: boolean;
-}) {
-  const isMobile = useMediaQuery("(max-width: 767px)");
-
-  const form = useForm<BrandFormValues>({
-    resolver: zodResolver(brandSchema),
-    defaultValues: {
-      name: "",
-      slug: "",
-      description: "",
-      logo: "",
-      sortOrder: "0",
-    },
-  });
-
-  const {
-    formState: { errors },
-  } = form;
-
-  const [slugTouched, setSlugTouched] = useState(false);
-  const name = useWatch({ control: form.control, name: "name" });
-  const logo = useWatch({ control: form.control, name: "logo" });
-
-  useEffect(() => {
-    if (!open) return;
-    if (editing) {
-      form.reset({
-        name: editing.name,
-        slug: editing.slug,
-        description: editing.description ?? "",
-        logo: editing.logo ?? "",
-        sortOrder: String(editing.sortOrder ?? 0),
-      });
-      setSlugTouched(true);
-    } else {
-      form.reset({
-        name: "",
-        slug: "",
-        description: "",
-        logo: "",
-        sortOrder: "0",
-      });
-      setSlugTouched(false);
-    }
-  }, [editing, open, form]);
-
-  useEffect(() => {
-    if (slugTouched || editing) return;
-    if (!name?.trim()) return;
-    form.setValue("slug", toSlug(name), { shouldValidate: true });
-  }, [name, slugTouched, editing, form]);
-
-  const handleSubmit = form.handleSubmit((values) => {
-    const sortOrder = Number(values.sortOrder ?? "0");
-    onSubmit({
-      name: values.name.trim(),
-      slug: values.slug.trim(),
-      description: values.description?.trim() || null,
-      logo: values.logo?.trim() || null,
-      sortOrder: Number.isFinite(sortOrder) ? sortOrder : 0,
-    });
-  });
-
-  return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent
-        side={isMobile ? "bottom" : "right"}
-        dir="rtl"
-        className={cn(
-          "flex flex-col overflow-hidden p-3",
-          isMobile
-            ? "h-[85vh] max-h-[85vh] w-full rounded-t-2xl"
-            : "w-full sm:max-w-md",
-        )}
-      >
-        {isMobile && (
-          <div
-            className="mx-auto mt-2 h-1.5 w-10 shrink-0 rounded-full bg-muted-foreground/30"
-            aria-hidden="true"
-          />
-        )}
-
-        <SheetHeader className={cn(isMobile ? "px-4 pt-3" : "p-6 pb-2")}>
-          <SheetTitle>{editing ? "ویرایش برند" : "برند جدید"}</SheetTitle>
-          <SheetDescription>
-            {editing
-              ? "اطلاعات برند را ویرایش کنید. تغییرات پس از ذخیره اعمال می‌شود."
-              : "برای ساخت یک برند جدید، اطلاعات زیر را تکمیل کنید."}
-          </SheetDescription>
-        </SheetHeader>
-
-        <form
-          onSubmit={handleSubmit}
-          className={cn(
-            "flex min-h-0 flex-1 flex-col",
-            isMobile ? "px-4" : "px-6",
-          )}
-        >
-          {/* Scrollable body — transparent scrollbar */}
-          <div
-            className={cn(
-              "min-h-0 flex-1 space-y-4 overflow-y-auto",
-              isMobile ? "pb-4" : "pb-4",
-              // Transparent scrollbar (Firefox)
-              "scrollbar-thin [scrollbar-color:transparent_transparent]",
-              "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
-              // Transparent scrollbar (WebKit)
-              "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
-              "[&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-transparent",
-              "hover:[&::-webkit-scrollbar-thumb]:bg-zinc-400/30",
-            )}
-          >
-            <div className="space-y-2">
-              <Label htmlFor="brand-name">نام</Label>
-              <Input id="brand-name" {...form.register("name")} />
-              {errors.name && (
-                <p className="text-xs text-destructive">
-                  {errors.name.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="brand-slug">اسلاگ (انگلیسی)</Label>
-              <Input
-                id="brand-slug"
-                dir="ltr"
-                className="font-mono text-sm"
-                {...form.register("slug")}
-                onChange={(e) => {
-                  setSlugTouched(true);
-                  form.setValue("slug", e.target.value, {
-                    shouldValidate: true,
-                  });
-                }}
-              />
-              {errors.slug && (
-                <p className="text-xs text-destructive">
-                  {errors.slug.message}
-                </p>
-              )}
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="brand-desc">توضیحات</Label>
-              <Textarea
-                id="brand-desc"
-                rows={3}
-                {...form.register("description")}
-              />
-            </div>
-
-            <LogoField
-              value={logo ?? ""}
-              onChange={(v) =>
-                form.setValue("logo", v, { shouldValidate: true })
-              }
-              disabled={isPending}
-            />
-
-            <div className="space-y-2">
-              <Label htmlFor="brand-sort">ترتیب نمایش</Label>
-              <Input
-                id="brand-sort"
-                type="number"
-                dir="ltr"
-                {...form.register("sortOrder")}
-              />
-            </div>
-          </div>
-
-          {/* Pinned footer */}
-          <SheetFooter
-            className={cn(
-              "flex-col-reverse gap-2 pt-4 sm:flex-row sm:justify-end",
-              isMobile &&
-                "border-t border-border bg-background/95 px-4 py-3 backdrop-blur",
-            )}
-          >
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => onOpenChange(false)}
-              className="w-full sm:w-auto"
-              disabled={isPending}
-            >
-              انصراف
-            </Button>
-            <Button
-              type="submit"
-              disabled={isPending}
-              className="w-full sm:w-auto"
-            >
-              {isPending ? (
-                <>
-                  <Loader2 className="me-2 size-4 animate-spin" />
-                  در حال ذخیره…
-                </>
-              ) : editing ? (
-                "ذخیره تغییرات"
-              ) : (
-                "ایجاد برند"
-              )}
-            </Button>
-          </SheetFooter>
-        </form>
-      </SheetContent>
-    </Sheet>
-  );
-}
-
-/* -------------------------------------------------------------------------- */
-/* Page                                                                       */
-/* -------------------------------------------------------------------------- */
 
 const col = createDataTableColumnHelper<BrandAdmin>();
 
 export default function AdminBrandsPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(PAGE_SIZE);
-  const [sheetOpen, setSheetOpen] = useState(false);
+  const [editorOpen, setEditorOpen] = useState(false);
   const [editing, setEditing] = useState<BrandAdmin | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<BrandAdmin | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<BrandAdmin | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
+  const [slugTouched, setSlugTouched] = useState(false);
+
+  const nameId = useId();
+  const slugId = useId();
 
   const filters = useMemo(
     () => ({ page, limit: pageSize, order: "desc" as const }),
     [page, pageSize],
   );
 
-  const { data, isLoading, isFetching, isError, error, refetch } =
+  const { data, isLoading, isFetching, isError, refetch } =
     useBrandsAdmin(filters);
   const createMutation = useCreateBrand();
   const updateMutation = useUpdateBrand();
   const deleteMutation = useDeleteBrand();
 
   const brands = data?.brands ?? [];
-  const total = data?.pagination.total ?? 0;
-  const formPending = createMutation.isPending || updateMutation.isPending;
+  const total = data?.pagination?.total ?? brands.length;
+  const saving = createMutation.isPending || updateMutation.isPending;
+
+  const form = useForm<FormValues>({
+    resolver: zodResolver(formSchema),
+    defaultValues: EMPTY,
+  });
+
+  const isDirty = form.formState.isDirty;
+
+  useEffect(() => {
+    if (!editorOpen) return;
+    if (editing) {
+      form.reset({
+        name: editing.name,
+        slug: editing.slug,
+        description: editing.description ?? "",
+        logo: editing.logo ?? "",
+        sortOrder: editing.sortOrder ?? 0,
+      });
+      setSlugTouched(true);
+    } else {
+      form.reset(EMPTY);
+      setSlugTouched(false);
+    }
+  }, [editorOpen, editing, form]);
 
   const openCreate = useCallback(() => {
     setEditing(null);
-    setSheetOpen(true);
+    setEditorOpen(true);
   }, []);
 
-  const openEdit = useCallback((brand: BrandAdmin) => {
-    setEditing(brand);
-    setSheetOpen(true);
+  const openEdit = useCallback((item: BrandAdmin) => {
+    setEditing(item);
+    setEditorOpen(true);
   }, []);
 
-  const handleSubmit = useCallback(
-    (payload: BrandInput) => {
-      if (editing) {
-        updateMutation.mutate(
-          { id: editing.id, payload },
-          { onSuccess: () => setSheetOpen(false) },
-        );
-      } else {
-        createMutation.mutate(payload, {
-          onSuccess: () => setSheetOpen(false),
+  const requestClose = useCallback(() => {
+    if (saving) return;
+    if (isDirty) {
+      setConfirmClose(true);
+      return;
+    }
+    setEditorOpen(false);
+    setEditing(null);
+  }, [saving, isDirty]);
+
+  const onNameChange = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const name = e.target.value;
+      form.setValue("name", name, { shouldDirty: true, shouldValidate: true });
+      if (!slugTouched) {
+        form.setValue("slug", toSlug(name), {
+          shouldDirty: true,
+          shouldValidate: true,
         });
       }
     },
-    [editing, createMutation, updateMutation],
+    [form, slugTouched],
   );
+
+  const onSubmit = form.handleSubmit(async (values) => {
+    const payload = {
+      name: values.name.trim(),
+      slug: values.slug.trim(),
+      description: values.description?.trim() || null,
+      logo: values.logo?.trim() || null,
+      sortOrder: values.sortOrder,
+    };
+    try {
+      if (editing) {
+        await updateMutation.mutateAsync({ id: editing.id, payload });
+      } else {
+        await createMutation.mutateAsync(payload);
+      }
+      setEditorOpen(false);
+      setEditing(null);
+    } catch {
+      // hooks toast
+    }
+  });
 
   const columns = useMemo(
     () =>
@@ -518,88 +197,83 @@ export default function AdminBrandsPage() {
             const b = row.original;
             return (
               <div className="flex items-center gap-2.5">
-                <div className="flex size-9 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-border/70 bg-muted/40">
-                  {b.logo ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={b.logo}
-                      alt=""
-                      className="size-full object-contain"
-                    />
-                  ) : (
-                    <ImageIcon className="size-4 text-muted-foreground" />
-                  )}
-                </div>
-                <div className="min-w-0">
+                {b.logo ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={b.logo}
+                    alt=""
+                    className="size-9 shrink-0 rounded-lg border border-border/50 object-cover"
+                  />
+                ) : (
+                  <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-muted/40">
+                    <Tags className="size-4 text-muted-foreground" />
+                  </span>
+                )}
+                <div className="min-w-0 max-w-48">
                   <p className="truncate text-sm font-medium">{b.name}</p>
-                  {b.description ? (
-                    <p className="truncate text-[11px] text-muted-foreground">
-                      {b.description}
-                    </p>
-                  ) : null}
+                  <p
+                    className="truncate font-mono text-[11px] text-muted-foreground"
+                    dir="ltr"
+                  >
+                    {b.slug}
+                  </p>
                 </div>
               </div>
             );
           },
         }),
-        col.accessor("slug", {
-          header: "اسلاگ",
-          cell: (info) => (
-            <span className="font-mono text-xs" dir="ltr">
-              {info.getValue()}
-            </span>
-          ),
-        }),
-        col.accessor("sortOrder", {
-          header: "ترتیب",
-          cell: (info) => (
-            <span className="tabular-nums text-xs">
-              {fa(info.getValue() ?? 0)}
-            </span>
-          ),
-        }),
-        col.accessor("productCount", {
+        col.display({
+          id: "products",
           header: "محصول",
-          cell: (info) => (
+          cell: ({ row }) => (
             <Badge variant="secondary" className="text-[10px] tabular-nums">
-              {fa(info.getValue() ?? 0)}
+              {fa(row.original.productCount ?? 0)}
             </Badge>
+          ),
+        }),
+        col.display({
+          id: "sort",
+          header: "ترتیب",
+          cell: ({ row }) => (
+            <span className="text-xs tabular-nums">
+              {fa(row.original.sortOrder ?? 0)}
+            </span>
           ),
         }),
         col.display({
           id: "actions",
           header: () => <span className="sr-only">عملیات</span>,
           cell: ({ row }) => {
-            const b = row.original;
+            const item = row.original;
             return (
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon"
-                    className="size-8"
-                    aria-label={`گزینه‌های ${b.name}`}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <MoreHorizontal className="size-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onClick={() => openEdit(b)}>
-                    <Pencil className="me-2 size-4" />
-                    ویرایش
-                  </DropdownMenuItem>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem
-                    className="text-destructive focus:text-destructive"
-                    onClick={() => setPendingDelete(b)}
-                  >
-                    <Trash2 className="me-2 size-4" />
-                    حذف
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <div className="flex justify-end gap-0.5">
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openEdit(item);
+                  }}
+                  aria-label={`ویرایش ${item.name}`}
+                >
+                  <Pencil className="size-3.5" />
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  className="size-8 text-destructive"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(item);
+                  }}
+                  aria-label={`حذف ${item.name}`}
+                >
+                  <Trash2 className="size-3.5" />
+                </Button>
+              </div>
             );
           },
         }),
@@ -610,19 +284,19 @@ export default function AdminBrandsPage() {
   return (
     <div
       dir="rtl"
-      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-6 sm:px-6 sm:py-6 lg:px-8"
+      className="mx-auto w-full max-w-7xl space-y-4 px-4 py-4 sm:space-y-5 sm:px-6 sm:py-6"
     >
       <header className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
           <h1 className="flex items-center gap-2 text-xl font-bold sm:text-2xl">
-            <Award className="size-5 text-primary" aria-hidden />
+            <Tags className="size-5 text-primary" aria-hidden />
             برندها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            مدیریت برندهای فروشگاه — ایجاد، ویرایش و حذف
+            مدیریت برندهای فروشگاه و محصولات
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2">
           <Button
             type="button"
             variant="outline"
@@ -639,7 +313,7 @@ export default function AdminBrandsPage() {
             )}
           </Button>
           <Button type="button" className="h-10" onClick={openCreate}>
-            <Plus className="me-2 size-4" />
+            <Plus className="me-1.5 size-4" />
             برند جدید
           </Button>
         </div>
@@ -650,9 +324,6 @@ export default function AdminBrandsPage() {
           <AlertTriangle className="size-6 text-destructive" />
           <p className="text-sm font-medium text-destructive">
             دریافت برندها ناموفق بود
-          </p>
-          <p className="max-w-sm text-xs text-muted-foreground">
-            {error instanceof Error ? error.message : "خطای ناشناخته"}
           </p>
           <Button
             type="button"
@@ -675,14 +346,13 @@ export default function AdminBrandsPage() {
             pageSize,
             total,
             onPageChange: setPage,
-            onPageSizeChange: (size) => {
-              setPageSize(size);
+            onPageSizeChange: (s) => {
+              setPageSize(s);
               setPage(1);
             },
           }}
           density="compact"
           emptyTitle="برندی ثبت نشده"
-          emptyDescription="اولین برند را اضافه کنید."
           onRowClick={(row) => openEdit(row.original)}
           toolbarRight={
             <span className="text-xs tabular-nums text-muted-foreground">
@@ -692,41 +362,143 @@ export default function AdminBrandsPage() {
         />
       )}
 
-      <BrandFormSheet
-        open={sheetOpen}
-        onOpenChange={setSheetOpen}
-        editing={editing}
-        isPending={formPending}
-        onSubmit={handleSubmit}
-      />
+      <AdminResponsiveSheet
+        open={editorOpen}
+        onOpenChange={(open) => {
+          if (!open) requestClose();
+        }}
+        title={editing ? "ویرایش برند" : "برند جدید"}
+        description="نام و اسلاگ الزامی است"
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={requestClose}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={saving}
+              onClick={() => void onSubmit()}
+            >
+              {saving ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+              {editing ? "ذخیره" : "ایجاد"}
+            </Button>
+          </>
+        }
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void onSubmit();
+          }}
+        >
+          <div className="space-y-1.5">
+            <Label htmlFor={nameId}>نام</Label>
+            <Input
+              id={nameId}
+              className="h-11 rounded-xl"
+              {...form.register("name")}
+              onChange={onNameChange}
+              disabled={saving}
+            />
+            {form.formState.errors.name ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.name.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label htmlFor={slugId}>اسلاگ</Label>
+            <Input
+              id={slugId}
+              className="h-11 rounded-xl font-mono text-xs"
+              dir="ltr"
+              {...form.register("slug", {
+                onChange: () => setSlugTouched(true),
+              })}
+              disabled={saving}
+            />
+            {form.formState.errors.slug ? (
+              <p className="text-xs text-destructive">
+                {form.formState.errors.slug.message}
+              </p>
+            ) : null}
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>توضیح</Label>
+            <Textarea
+              rows={3}
+              className="resize-none rounded-xl"
+              {...form.register("description")}
+              disabled={saving}
+            />
+          </div>
+
+          <div className="space-y-1.5">
+            <Label>ترتیب نمایش</Label>
+            <Input
+              type="number"
+              inputMode="numeric"
+              className="h-11 rounded-xl"
+              dir="ltr"
+              {...form.register("sortOrder", { valueAsNumber: true })}
+              disabled={saving}
+            />
+          </div>
+
+          <Controller
+            control={form.control}
+            name="logo"
+            render={({ field }) => (
+              <ImageUploadField
+                label="لوگو"
+                value={field.value || null}
+                onChange={(url) => field.onChange(url ?? "")}
+                useCase="THUMBNAIL"
+                alt={form.getValues("name") || "لوگوی برند"}
+                disabled={saving}
+              />
+            )}
+          />
+        </form>
+      </AdminResponsiveSheet>
 
       <AlertDialog
-        open={Boolean(pendingDelete)}
-        onOpenChange={(open) => !open && setPendingDelete(null)}
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => {
+          if (!open && !deleteMutation.isPending) setDeleteTarget(null);
+        }}
       >
-        <AlertDialogContent
-          dir="rtl"
-          className="max-w-[calc(100vw-2rem)] sm:max-w-md"
-        >
+        <AlertDialogContent dir="rtl" className="max-w-md">
           <AlertDialogHeader>
-            <AlertDialogTitle>حذف برند</AlertDialogTitle>
+            <AlertDialogTitle>حذف برند؟</AlertDialogTitle>
             <AlertDialogDescription>
-              «{pendingDelete?.name}» حذف شود؟ اگر محصولی به این برند وصل باشد
-              ممکن است سرور خطا بدهد.
+              «{deleteTarget?.name}» حذف می‌شود. اگر محصولی به این برند وصل باشد
+              ممکن است سرور اجازه ندهد.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
-            <AlertDialogCancel className="w-full sm:w-auto">
+            <AlertDialogCancel disabled={deleteMutation.isPending}>
               انصراف
             </AlertDialogCancel>
             <AlertDialogAction
-              className="w-full bg-destructive text-destructive-foreground hover:bg-destructive/90 sm:w-auto"
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
               disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
-                if (!pendingDelete) return;
-                deleteMutation.mutate(pendingDelete.id, {
-                  onSettled: () => setPendingDelete(null),
+                if (!deleteTarget) return;
+                deleteMutation.mutate(deleteTarget.id, {
+                  onSettled: () => setDeleteTarget(null),
                 });
               }}
             >
@@ -736,6 +508,31 @@ export default function AdminBrandsPage() {
                 <Trash2 className="me-2 size-4" />
               )}
               حذف
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={confirmClose} onOpenChange={setConfirmClose}>
+        <AlertDialogContent dir="rtl" className="max-w-md">
+          <AlertDialogHeader>
+            <AlertDialogTitle>بستن بدون ذخیره؟</AlertDialogTitle>
+            <AlertDialogDescription>
+              تغییرات ذخیره نشده‌اند. اگر ببندید، این تغییرات از دست می‌روند.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="flex-col-reverse gap-2 sm:flex-row sm:justify-start">
+            <AlertDialogCancel>انصراف</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={(e) => {
+                e.preventDefault();
+                setConfirmClose(false);
+                setEditorOpen(false);
+                setEditing(null);
+              }}
+            >
+              بستن بدون ذخیره
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

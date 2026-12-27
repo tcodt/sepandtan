@@ -1,30 +1,31 @@
 "use client";
 
+/**
+ * Discount form — AdminResponsiveSheet
+ * Swagger: POST /discounts, PATCH /discounts/{discountId}
+ * CreateDiscountDto: code, type, value, startsAt, endsAt, status (+ optional fields)
+ */
+
 import { useEffect, useId, useMemo } from "react";
-import { useForm, useWatch } from "react-hook-form";
+import { useForm, useWatch, Controller } from "react-hook-form";
 import { z } from "zod";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
-  Loader2,
-  Info,
-  ShieldCheck,
   Banknote,
+  Info,
+  Loader2,
   Percent,
-  Calendar,
+  ShieldCheck,
   Store,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Switch } from "@/components/ui/switch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -32,11 +33,9 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Textarea } from "@/components/ui/textarea";
-import { Switch } from "@/components/ui/switch";
-import { Checkbox } from "@/components/ui/checkbox";
-import { Skeleton } from "@/components/ui/skeleton";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import { PersianDateTimePicker } from "@/components/common/persian-date-time-picker";
+import { PriceInput } from "@/components/ui/price-input";
 import { useAdminStores } from "@/features/admin/stores/hooks/use-admin-stores";
 import type {
   AdminDiscount,
@@ -53,10 +52,10 @@ const schema = z
       .max(40, "کد حداکثر ۴۰ کاراکتر")
       .regex(/^[A-Za-z0-9_-]+$/, "فقط حروف انگلیسی، عدد، _ و -"),
     type: z.enum(["PERCENTAGE", "FIXED"]),
-    value: z.coerce.number().positive("مقدار باید بزرگ‌تر از صفر باشد"),
-    minOrderAmount: z.coerce.number().min(0, "نمی‌تواند منفی باشد").optional(),
-    maxDiscount: z.coerce.number().min(0, "نمی‌تواند منفی باشد").optional(),
-    usageLimit: z.coerce.number().min(0, "نمی‌تواند منفی باشد").optional(),
+    value: z.number().positive("مقدار باید بزرگ‌تر از صفر باشد"),
+    minOrderAmount: z.number().min(0),
+    maxDiscount: z.number().min(0),
+    usageLimit: z.number().min(0),
     startsAt: z.string().min(1, "تاریخ شروع الزامی است"),
     endsAt: z.string().min(1, "تاریخ پایان الزامی است"),
     description: z.string().optional(),
@@ -69,7 +68,7 @@ const schema = z
       "COACH",
       "PLAN",
     ]),
-    storeIds: z.array(z.string()).default([]),
+    storeIds: z.array(z.string()),
   })
   .superRefine((v, ctx) => {
     if (v.type === "PERCENTAGE" && v.value > 100) {
@@ -95,39 +94,38 @@ const schema = z
     }
   });
 
-type FormInput = z.input<typeof schema>;
-type FormOutput = z.output<typeof schema>;
+type FormValues = z.infer<typeof schema>;
 
 const STATUS_OPTIONS = [
   {
     value: "PLATFORM" as const,
     label: "پلتفرم",
-    hint: "روی کل سایت — بدون نیاز به فروشگاه",
+    hint: "روی کل سایت، بدون نیاز به فروشگاه",
   },
   {
     value: "COMMISSION" as const,
     label: "کمیسیون",
-    hint: "هزینه از کمیسیون پلتفرم کم می‌شود",
+    hint: "از کمیسیون پلتفرم کم می‌شود",
   },
   {
     value: "STORE" as const,
     label: "فروشگاه",
-    hint: "فقط فروشگاه‌های انتخاب‌شده — storeId الزامی",
+    hint: "فقط فروشگاه‌های انتخاب‌شده",
   },
   {
     value: "PRODUCT" as const,
     label: "محصول",
-    hint: "معمولاً روی واریانت محصول ثبت می‌شود؛ این فرم کد عمومی می‌سازد",
+    hint: "کد عمومی مرتبط با محصولات",
   },
   {
     value: "COACH" as const,
     label: "مربی",
-    hint: "تخفیف حوزه مربی / سرویس کوچ",
+    hint: "تخفیف حوزه مربی",
   },
   {
     value: "PLAN" as const,
     label: "برنامه",
-    hint: "تخفیف درخواست/خرید برنامه",
+    hint: "تخفیف درخواست یا خرید برنامه",
   },
 ] as const;
 
@@ -177,35 +175,27 @@ function StoreMultiSelect({
   };
 
   return (
-    <div className="min-w-0 space-y-2 rounded-lg border border-border/70 bg-muted/20 p-3">
+    <div className="space-y-2">
       <div className="flex items-center justify-between gap-2">
-        <Label className="inline-flex items-center gap-1.5 text-xs font-medium">
-          <Store className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-          <span>
-            فروشگاه‌های مجاز <span className="text-destructive">*</span>
-          </span>
+        <Label className="flex items-center gap-1.5">
+          <Store className="size-3.5 text-primary" aria-hidden />
+          فروشگاه‌های مجاز <span className="text-destructive">*</span>
         </Label>
-        {value.length > 0 && (
-          <span className="text-[11px] font-medium text-primary tabular-nums">
+        {value.length > 0 ? (
+          <span className="text-[11px] font-medium tabular-nums text-primary">
             {value.length.toLocaleString("fa-IR")} انتخاب شده
           </span>
-        )}
+        ) : null}
       </div>
 
-      <div
-        className={cn(
-          "max-h-44 space-y-1 overflow-y-auto overscroll-contain rounded-lg border border-border bg-background p-1.5",
-          "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
-        )}
-      >
+      <div className="max-h-44 space-y-1 overflow-y-auto overscroll-contain rounded-xl border border-border/50 p-1.5">
         {storesQ.isLoading ? (
           <div className="space-y-2 p-1.5">
             <Skeleton className="h-8 w-full rounded-md" />
             <Skeleton className="h-8 w-full rounded-md" />
-            <Skeleton className="h-8 w-full rounded-md" />
           </div>
         ) : storesQ.isError ? (
-          <p className="p-2.5 text-xs text-destructive" role="alert">
+          <p className="p-2.5 text-xs text-destructive">
             بارگذاری فروشگاه‌ها ناموفق بود
           </p>
         ) : stores.length === 0 ? (
@@ -221,32 +211,20 @@ function StoreMultiSelect({
                 className={cn(
                   "flex min-w-0 cursor-pointer items-center gap-2.5 rounded-md px-2 py-1.5 text-xs transition-colors sm:text-sm",
                   "hover:bg-muted/60",
-                  checked && "bg-primary/5 font-medium text-foreground",
+                  checked && "bg-primary/5 font-medium",
                 )}
               >
                 <Checkbox
                   checked={checked}
                   disabled={disabled}
                   onCheckedChange={() => toggle(s.id)}
-                  className="shrink-0"
                 />
-                <span className="min-w-0 flex-1 truncate text-start">
-                  {s.name}
-                  {s.slug ? (
-                    <span
-                      dir="ltr"
-                      className="ms-1.5 font-mono text-[10px] text-muted-foreground"
-                    >
-                      ({s.slug})
-                    </span>
-                  ) : null}
-                </span>
+                <span className="min-w-0 flex-1 truncate">{s.name}</span>
               </label>
             );
           })
         )}
       </div>
-
       {error ? (
         <p className="text-xs text-destructive" role="alert">
           {error}
@@ -281,7 +259,7 @@ export function DiscountFormDialog({
   const descriptionId = useId();
   const isActiveId = useId();
 
-  const form = useForm<FormInput, unknown, FormOutput>({
+  const form = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
       code: "",
@@ -308,6 +286,7 @@ export function DiscountFormDialog({
   const isActive = useWatch({ control: form.control, name: "isActive" });
 
   const statusMeta = STATUS_OPTIONS.find((o) => o.value === status);
+  const errors = form.formState.errors;
 
   useEffect(() => {
     if (!open) return;
@@ -324,7 +303,7 @@ export function DiscountFormDialog({
         description: initial.description ?? "",
         isActive: initial.isActive,
         status: STATUS_OPTIONS.some((o) => o.value === initial.status)
-          ? (initial.status as FormInput["status"])
+          ? (initial.status as FormValues["status"])
           : "PLATFORM",
         storeIds:
           (initial as AdminDiscount & { storeIds?: string[] }).storeIds ?? [],
@@ -350,435 +329,314 @@ export function DiscountFormDialog({
     }
   }, [open, initial, form]);
 
-  useEffect(() => {
-    if (status !== "STORE" && (form.getValues("storeIds")?.length ?? 0) > 0) {
-      form.setValue("storeIds", []);
-    }
-  }, [status, form]);
-
-  const submit = form.handleSubmit(async (values: FormOutput) => {
-    const selectedStores = values.storeIds ?? [];
+  const submit = form.handleSubmit(async (values) => {
     const input: UpsertDiscountInput = {
-      code: values.code.toUpperCase(),
+      code: values.code.trim().toUpperCase(),
       type: values.type,
       value: values.value,
-      minOrderAmount: values.minOrderAmount,
-      maxDiscount: values.maxDiscount,
-      usageLimit: values.usageLimit,
       startsAt: toIso(values.startsAt),
       endsAt: toIso(values.endsAt),
+      status: values.status,
+      minOrderAmount: values.minOrderAmount || undefined,
+      maxDiscount: values.maxDiscount || undefined,
+      usageLimit: values.usageLimit || undefined,
       description: values.description?.trim() || undefined,
       isActive: values.isActive,
-      status: values.status,
       storeId:
-        values.status === "STORE" && selectedStores.length > 0
-          ? selectedStores
+        values.status === "STORE" && values.storeIds.length
+          ? values.storeIds
           : undefined,
     };
     await onSubmit(input);
   });
 
-  const errors = form.formState.errors;
-
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent
-        dir="rtl"
-        className={cn(
-          "flex w-[calc(100vw-1.5rem)] max-w-[calc(100vw-1.5rem)] flex-col gap-0 overflow-hidden p-3 sm:w-full sm:max-w-lg",
-          "max-h-[90dvh] sm:max-h-[calc(100dvh-3rem)]",
-          "border-border shadow-xl ring-1 ring-black/5 dark:ring-white/10",
-          "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
-        )}
-      >
-        <DialogHeader className="shrink-0 space-y-1 border-b border-border px-4 py-3.5 text-start sm:px-6 sm:py-4">
-          <DialogTitle className="text-start text-base font-semibold tracking-tight sm:text-lg">
-            {isEdit ? "ویرایش کد تخفیف" : "ایجاد کد تخفیف"}
-          </DialogTitle>
-          <DialogDescription className="text-start text-xs leading-relaxed sm:text-sm">
-            {isEdit
-              ? "مقدار، محدودیت‌ها، بازه زمانی یا وضعیت فعال بودن کد را به‌روزرسانی کنید."
-              : "کد تخفیف جدید را با نوع محاسبه، حوزه شمول و بازه اعتبار تعریف کنید."}
-          </DialogDescription>
-        </DialogHeader>
-
-        <form
-          onSubmit={submit}
-          noValidate
-          aria-busy={pending}
-          className="flex min-h-0 flex-1 flex-col overflow-hidden"
-        >
-          <div
-            className={cn(
-              "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
-              "[scrollbar-color:transparent_transparent] [&::-webkit-scrollbar-thumb]:bg-transparent [&::-webkit-scrollbar-track]:bg-transparent",
-            )}
+    <AdminResponsiveSheet
+      open={open}
+      onOpenChange={(next) => {
+        if (pending) return;
+        onOpenChange(next);
+      }}
+      title={isEdit ? "ویرایش کد تخفیف" : "کد تخفیف جدید"}
+      description="کد، نوع، مقدار و بازه زمانی الزامی است"
+      desktopWidthClassName="sm:max-w-lg"
+      footer={
+        <>
+          <Button
+            type="button"
+            variant="outline"
+            className="h-11 w-full sm:w-auto"
+            disabled={pending}
+            onClick={() => onOpenChange(false)}
           >
-            <div className="space-y-5">
-              {/* Section 1: Identity & Scope */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <ShieldCheck
-                    className="h-3.5 w-3.5 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>هویت و حوزه شمول</span>
-                </div>
+            انصراف
+          </Button>
+          <Button
+            type="button"
+            className="h-11 w-full sm:w-auto"
+            disabled={pending}
+            onClick={() => void submit()}
+          >
+            {pending ? <Loader2 className="me-2 size-4 animate-spin" /> : null}
+            {isEdit ? "ذخیره" : "ایجاد"}
+          </Button>
+        </>
+      }
+    >
+      <form
+        className="space-y-4"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
+        }}
+      >
+        <div className="space-y-1.5">
+          <Label htmlFor={codeId}>کد تخفیف</Label>
+          <Input
+            id={codeId}
+            className="h-11 rounded-xl font-mono uppercase"
+            dir="ltr"
+            {...form.register("code")}
+            disabled={pending || isEdit}
+            placeholder="SUMMER25"
+          />
+          {errors.code ? (
+            <p className="text-xs text-destructive">{errors.code.message}</p>
+          ) : isEdit ? (
+            <p className="text-[11px] text-muted-foreground">
+              کد پس از ایجاد قابل تغییر نیست
+            </p>
+          ) : null}
+        </div>
 
-                <div className="grid gap-3 sm:grid-cols-2">
-                  <div className="min-w-0 space-y-1.5 sm:col-span-2">
-                    <Label htmlFor={codeId}>کد تخفیف</Label>
-                    <Input
-                      id={codeId}
-                      dir="ltr"
-                      placeholder="SPRING2026"
-                      disabled={isEdit || pending}
-                      aria-invalid={!!errors.code}
-                      className="w-full min-w-0 font-mono uppercase tracking-wider text-start"
-                      {...form.register("code")}
-                    />
-                    {errors.code ? (
-                      <p className="text-xs text-destructive" role="alert">
-                        {errors.code.message}
-                      </p>
-                    ) : (
-                      <p className="text-[11px] leading-relaxed text-muted-foreground">
-                        {isEdit
-                          ? "کد تخفیف پس از ایجاد قابل تغییر نیست."
-                          : "حروف انگلیسی، عدد، خط تیره (-) و زیرخط (_)."}
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5 sm:col-span-2">
-                    <Label>حوزه تخفیف (status)</Label>
-                    <Select
-                      value={status}
-                      disabled={pending}
-                      onValueChange={(v) =>
-                        form.setValue("status", v as FormInput["status"], {
-                          shouldValidate: true,
-                        })
-                      }
-                    >
-                      <SelectTrigger dir="rtl" className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent dir="rtl">
-                        {STATUS_OPTIONS.map((o) => (
-                          <SelectItem key={o.value} value={o.value}>
-                            {o.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                    {statusMeta ? (
-                      <p className="flex items-start gap-1.5 text-[11px] leading-relaxed text-muted-foreground">
-                        <Info
-                          className="mt-0.5 size-3.5 shrink-0 text-primary"
-                          aria-hidden="true"
-                        />
-                        <span>{statusMeta.hint}</span>
-                      </p>
-                    ) : null}
-                  </div>
-
-                  {status === "STORE" ? (
-                    <div className="min-w-0 sm:col-span-2">
-                      <StoreMultiSelect
-                        value={storeIds}
-                        disabled={pending}
-                        onChange={(ids) =>
-                          form.setValue("storeIds", ids, {
-                            shouldDirty: true,
-                            shouldValidate: true,
-                          })
-                        }
-                        error={errors.storeIds?.message}
-                      />
-                    </div>
-                  ) : null}
-
-                  {status === "PRODUCT" ? (
-                    <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 p-3 text-[11px] leading-relaxed text-amber-900 dark:text-amber-100 sm:col-span-2">
-                      طبق swagger، تخفیف PRODUCT معمولاً روی واریانت محصول ثبت
-                      می‌شود. ساخت کد از این فرم ممکن است فقط رکورد تخفیف بسازد؛
-                      اتصال به محصول از پنل فروشنده/واریانت انجام می‌شود.
-                    </div>
-                  ) : null}
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Label>نوع مقدار</Label>
-                    <Select
-                      value={discountType}
-                      disabled={pending}
-                      onValueChange={(v) =>
-                        form.setValue("type", v as FormInput["type"], {
-                          shouldValidate: true,
-                        })
-                      }
-                    >
-                      <SelectTrigger dir="rtl" className="w-full min-w-0">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent dir="rtl">
-                        <SelectItem value="PERCENTAGE">درصدی (٪)</SelectItem>
-                        <SelectItem value="FIXED">مبلغ ثابت (تومان)</SelectItem>
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Label
-                      htmlFor={valueId}
-                      className="inline-flex items-center gap-1"
-                    >
-                      {discountType === "PERCENTAGE" ? (
-                        <Percent
-                          className="h-3 w-3 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Banknote
-                          className="h-3 w-3 text-muted-foreground"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>
-                        مقدار{" "}
-                        {discountType === "PERCENTAGE" ? "(٪)" : "(تومان)"}
-                      </span>
-                    </Label>
-                    <Input
-                      id={valueId}
-                      dir="ltr"
-                      type="number"
-                      step="any"
-                      min={0}
-                      max={discountType === "PERCENTAGE" ? 100 : undefined}
-                      disabled={pending}
-                      aria-invalid={!!errors.value}
-                      className="w-full min-w-0 font-mono text-start"
-                      {...form.register("value")}
-                    />
-                    {errors.value ? (
-                      <p className="text-xs text-destructive" role="alert">
-                        {errors.value.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 2: Limits */}
-              <div className="space-y-3 rounded-lg border border-border/70 bg-muted/20 p-3 sm:p-3.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-medium text-foreground">
-                    محدودیت‌ها و شرایط استفاده
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label>نوع مقدار</Label>
+            <Select
+              value={discountType}
+              onValueChange={(v) =>
+                form.setValue("type", v as "PERCENTAGE" | "FIXED", {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              disabled={pending}
+            >
+              <SelectTrigger className="h-11 rounded-xl">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="PERCENTAGE">
+                  <span className="flex items-center gap-2">
+                    <Percent className="size-3.5" /> درصد
                   </span>
-                  <span className="text-[11px] text-muted-foreground">
-                    ۰ = نامحدود / بدون سقف
+                </SelectItem>
+                <SelectItem value="FIXED">
+                  <span className="flex items-center gap-2">
+                    <Banknote className="size-3.5" /> مبلغ ثابت
                   </span>
-                </div>
-
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <div className="min-w-0 space-y-1.5">
-                    <Label htmlFor={usageLimitId} className="text-xs">
-                      سقف استفاده
-                    </Label>
-                    <Input
-                      id={usageLimitId}
-                      dir="ltr"
-                      type="number"
-                      min={0}
-                      disabled={pending}
-                      aria-invalid={!!errors.usageLimit}
-                      className="h-9 w-full min-w-0 font-mono text-sm text-start"
-                      {...form.register("usageLimit")}
-                    />
-                    {errors.usageLimit ? (
-                      <p className="text-[11px] text-destructive" role="alert">
-                        {errors.usageLimit.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Label htmlFor={minOrderId} className="text-xs">
-                      حداقل سفارش
-                    </Label>
-                    <Input
-                      id={minOrderId}
-                      dir="ltr"
-                      type="number"
-                      min={0}
-                      disabled={pending}
-                      aria-invalid={!!errors.minOrderAmount}
-                      className="h-9 w-full min-w-0 font-mono text-sm text-start"
-                      {...form.register("minOrderAmount")}
-                    />
-                    {errors.minOrderAmount ? (
-                      <p className="text-[11px] text-destructive" role="alert">
-                        {errors.minOrderAmount.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Label htmlFor={maxDiscountId} className="text-xs">
-                      سقف تخفیف
-                    </Label>
-                    <Input
-                      id={maxDiscountId}
-                      dir="ltr"
-                      type="number"
-                      min={0}
-                      disabled={pending}
-                      aria-invalid={!!errors.maxDiscount}
-                      className="h-9 w-full min-w-0 font-mono text-sm text-start"
-                      {...form.register("maxDiscount")}
-                    />
-                    {errors.maxDiscount ? (
-                      <p className="text-[11px] text-destructive" role="alert">
-                        {errors.maxDiscount.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 3: Schedule */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <Calendar
-                    className="h-3.5 w-3.5 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>بازه زمانی اعتبار</span>
-                </div>
-
-                <div className="grid grid-cols-1 gap-3.5">
-                  <div className="min-w-0 space-y-1.5">
-                    <Label htmlFor={startsAtId}>تاریخ و ساعت شروع</Label>
-                    <PersianDateTimePicker
-                      id={startsAtId}
-                      value={startsAtValue}
-                      disabled={pending}
-                      hasError={!!errors.startsAt}
-                      placeholder="انتخاب تاریخ و ساعت شروع…"
-                      onChange={(nextVal: string) =>
-                        form.setValue("startsAt", nextVal, {
-                          shouldDirty: true,
-                          shouldValidate: true,
-                        })
-                      }
-                    />
-                    {errors.startsAt ? (
-                      <p className="text-xs text-destructive" role="alert">
-                        {errors.startsAt.message}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="min-w-0 space-y-1.5">
-                    <Label htmlFor={endsAtId}>تاریخ و ساعت پایان</Label>
-                    <PersianDateTimePicker
-                      id={endsAtId}
-                      value={endsAtValue}
-                      disabled={pending}
-                      hasError={!!errors.endsAt}
-                      placeholder="انتخاب تاریخ و ساعت پایان…"
-                      onChange={(nextVal: string) =>
-                        form.setValue("endsAt", nextVal, {
-                          shouldDirty: true,
-                          shouldValidate: true,
-                        })
-                      }
-                    />
-                    {errors.endsAt ? (
-                      <p className="text-xs text-destructive" role="alert">
-                        {errors.endsAt.message}
-                      </p>
-                    ) : null}
-                  </div>
-                </div>
-              </div>
-
-              {/* Section 4: Notes & Status */}
-              <div className="space-y-3">
-                <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-                  <Info
-                    className="h-3.5 w-3.5 text-primary"
-                    aria-hidden="true"
-                  />
-                  <span>توضیحات و وضعیت</span>
-                </div>
-
-                <div className="min-w-0 space-y-1.5">
-                  <Label htmlFor={descriptionId}>توضیحات داخلی (اختیاری)</Label>
-                  <Textarea
-                    id={descriptionId}
-                    rows={2}
-                    placeholder="یادداشت کوتاه درباره کمپین یا شرایط تخفیف…"
-                    disabled={pending}
-                    className="min-w-0 resize-none text-sm leading-relaxed"
-                    {...form.register("description")}
-                  />
-                </div>
-
-                <div className="flex items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 px-3.5 py-2.5">
-                  <div className="min-w-0 space-y-0.5">
-                    <Label
-                      htmlFor={isActiveId}
-                      className="cursor-pointer text-sm font-medium"
-                    >
-                      فعال باشد
-                    </Label>
-                    <p className="text-[11px] text-muted-foreground">
-                      {isActive
-                        ? "کد در بازه زمانی تعیین‌شده قابل استفاده است."
-                        : "کد غیرفعال است و در تسویه حساب اعمال نمی‌شود."}
-                    </p>
-                  </div>
-                  <Switch
-                    id={isActiveId}
-                    checked={isActive}
-                    disabled={pending}
-                    onCheckedChange={(c) =>
-                      form.setValue("isActive", c, { shouldDirty: true })
-                    }
-                  />
-                </div>
-              </div>
-            </div>
+                </SelectItem>
+              </SelectContent>
+            </Select>
           </div>
 
-          <DialogFooter className="shrink-0 flex-col-reverse gap-2 border-t border-border bg-background px-4 py-3 sm:flex-row sm:justify-start sm:gap-2 sm:px-6">
-            <Button
-              type="button"
-              variant="outline"
+          <div className="space-y-1.5">
+            <Label htmlFor={valueId}>
+              {discountType === "PERCENTAGE" ? "درصد" : "مبلغ (تومان)"}
+            </Label>
+            {discountType === "FIXED" ? (
+              <Controller
+                control={form.control}
+                name="value"
+                render={({ field }) => (
+                  <PriceInput
+                    id={valueId}
+                    value={field.value ?? 0}
+                    onChange={field.onChange}
+                    disabled={pending}
+                    showWords
+                  />
+                )}
+              />
+            ) : (
+              <Input
+                id={valueId}
+                type="number"
+                inputMode="numeric"
+                className="h-11 rounded-xl"
+                dir="ltr"
+                {...form.register("value", { valueAsNumber: true })}
+                disabled={pending}
+              />
+            )}
+            {errors.value ? (
+              <p className="text-xs text-destructive">{errors.value.message}</p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label>حوزه تخفیف</Label>
+          <Select
+            value={status}
+            onValueChange={(v) =>
+              form.setValue("status", v as FormValues["status"], {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+            disabled={pending}
+          >
+            <SelectTrigger className="h-11 rounded-xl">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {STATUS_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          {statusMeta ? (
+            <p className="flex items-start gap-1.5 text-[11px] text-muted-foreground">
+              <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              {statusMeta.hint}
+            </p>
+          ) : null}
+        </div>
+
+        {status === "STORE" ? (
+          <StoreMultiSelect
+            value={storeIds}
+            onChange={(ids) =>
+              form.setValue("storeIds", ids, {
+                shouldDirty: true,
+                shouldValidate: true,
+              })
+            }
+            disabled={pending}
+            error={errors.storeIds?.message}
+          />
+        ) : null}
+
+        <div className="grid grid-cols-1 gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={startsAtId}>شروع</Label>
+            <PersianDateTimePicker
+              id={startsAtId}
+              value={startsAtValue}
+              onChange={(nextVal) =>
+                form.setValue("startsAt", nextVal, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              hasError={!!errors.startsAt}
               disabled={pending}
-              onClick={() => onOpenChange(false)}
-              className="w-full active:scale-[0.98] sm:w-auto"
-            >
-              انصراف
-            </Button>
-            <Button
-              type="submit"
+            />
+            {errors.startsAt ? (
+              <p className="text-xs text-destructive">
+                {errors.startsAt.message}
+              </p>
+            ) : null}
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={endsAtId}>پایان</Label>
+            <PersianDateTimePicker
+              id={endsAtId}
+              value={endsAtValue}
+              onChange={(nextVal) =>
+                form.setValue("endsAt", nextVal, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                })
+              }
+              hasError={!!errors.endsAt}
               disabled={pending}
-              className="w-full active:scale-[0.98] sm:w-auto"
-            >
-              {pending ? (
-                <Loader2
-                  className="me-2 h-4 w-4 animate-spin motion-reduce:animate-none"
-                  aria-hidden="true"
+            />
+            {errors.endsAt ? (
+              <p className="text-xs text-destructive">
+                {errors.endsAt.message}
+              </p>
+            ) : null}
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <Label htmlFor={minOrderId}>حداقل سفارش (تومان)</Label>
+            <Controller
+              control={form.control}
+              name="minOrderAmount"
+              render={({ field }) => (
+                <PriceInput
+                  id={minOrderId}
+                  value={field.value ?? 0}
+                  onChange={field.onChange}
+                  disabled={pending}
+                  showWords={false}
                 />
-              ) : null}
-              {isEdit ? "ذخیره تغییرات" : "ایجاد"}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              )}
+            />
+          </div>
+          <div className="space-y-1.5">
+            <Label htmlFor={maxDiscountId}>سقف تخفیف (تومان)</Label>
+            <Controller
+              control={form.control}
+              name="maxDiscount"
+              render={({ field }) => (
+                <PriceInput
+                  id={maxDiscountId}
+                  value={field.value ?? 0}
+                  onChange={field.onChange}
+                  disabled={pending}
+                  showWords={false}
+                />
+              )}
+            />
+          </div>
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={usageLimitId}>سقف استفاده (۰ = نامحدود)</Label>
+          <Input
+            id={usageLimitId}
+            type="number"
+            inputMode="numeric"
+            className="h-11 rounded-xl"
+            dir="ltr"
+            {...form.register("usageLimit", { valueAsNumber: true })}
+            disabled={pending}
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <Label htmlFor={descriptionId}>توضیح داخلی</Label>
+          <Textarea
+            id={descriptionId}
+            rows={2}
+            className="resize-none rounded-xl"
+            {...form.register("description")}
+            disabled={pending}
+          />
+        </div>
+
+        <div className="flex items-center justify-between gap-2 rounded-xl border border-border/50 px-3 py-2.5">
+          <Label htmlFor={isActiveId} className="flex items-center gap-1.5">
+            <ShieldCheck className="size-3.5 text-primary" aria-hidden />
+            فعال
+          </Label>
+          <Switch
+            id={isActiveId}
+            checked={Boolean(isActive)}
+            onCheckedChange={(v) =>
+              form.setValue("isActive", v, { shouldDirty: true })
+            }
+            disabled={pending}
+          />
+        </div>
+      </form>
+    </AdminResponsiveSheet>
   );
 }

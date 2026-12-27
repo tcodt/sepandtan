@@ -77,8 +77,9 @@ function mapPlan(
 ): AdminCoachPlanSummary | null {
   if (raw == null || typeof raw !== "object") return null;
   const r = raw as Record<string, unknown>;
-  const id = asString(r.id);
-  const title = asString(r.title);
+  const id =
+    asString(r.id) || asString(r.planId) || asString(r._id) || asString(r.uuid);
+  const title = asString(r.title) || asString(r.name);
   if (!id || !title) return null;
 
   const coach = (r.coach ?? {}) as Record<string, unknown>;
@@ -169,4 +170,90 @@ export async function fetchAdminDietPlans(
     .map((x) => mapPlan(x, "diet"))
     .filter((x): x is AdminCoachPlanSummary => x !== null);
   return { data: items, pagination: paginate(root, items.length, page, limit) };
+}
+
+/** GET /diet/plan/admin/{id} */
+export async function fetchAdminDietPlanById(
+  id: string,
+): Promise<AdminCoachPlanSummary | null> {
+  if (!id?.trim()) return null;
+  const { data } = await apiClient.get(
+    `/diet/plan/admin/${encodeURIComponent(id)}`,
+  );
+  return mapPlan(data, "diet");
+}
+
+/** GET /workout/plan/id/{id} */
+export async function fetchAdminWorkoutPlanById(
+  id: string,
+): Promise<AdminCoachPlanSummary | null> {
+  if (!id?.trim()) return null;
+  const { data } = await apiClient.get(
+    `/workout/plan/id/${encodeURIComponent(id)}`,
+  );
+  return mapPlan(data, "workout");
+}
+
+/**
+ * PATCH /workout/plan/{id}/publish | PATCH /diet/plan/{id}/publish
+ * Swagger: no request body; server toggles isPublished (Coach-tagged route).
+ * Some backends accept optional { isPublished } — send when provided.
+ * Fallback: POST same path if PATCH returns 404/405.
+ */
+export async function publishAdminCoachPlan(
+  id: string,
+  kind: "workout" | "diet",
+  nextPublished?: boolean,
+): Promise<void> {
+  const planId = id?.trim();
+  if (!planId) throw new Error("شناسه نامعتبر است");
+
+  const base = kind === "workout" ? "/workout/plan" : "/diet/plan";
+  // Do not over-encode UUIDs; encodeURIComponent is safe for both UUID and slug ids
+  const path = `${base}/${encodeURIComponent(planId)}/publish`;
+  const body =
+    typeof nextPublished === "boolean" ? { isPublished: nextPublished } : {};
+
+  try {
+    await apiClient.patch(path, body);
+    return;
+  } catch (err: unknown) {
+    const status =
+      err &&
+      typeof err === "object" &&
+      "response" in err &&
+      (err as { response?: { status?: number } }).response?.status;
+
+    // Method / route variants seen on some Nest builds
+    if (status === 404 || status === 405) {
+      try {
+        await apiClient.post(path, body);
+        return;
+      } catch (err2: unknown) {
+        const status2 =
+          err2 &&
+          typeof err2 === "object" &&
+          "response" in err2 &&
+          (err2 as { response?: { status?: number } }).response?.status;
+        if (status2 === 404) {
+          throw new Error(
+            "مسیر انتشار روی سرور پیدا نشد. مسیر مورد انتظار: " +
+              `${base}/{id}/publish`,
+          );
+        }
+        throw err2;
+      }
+    }
+    throw err;
+  }
+}
+
+/** DELETE /workout/plan/{id} | DELETE /diet/plan/{id} */
+export async function deleteAdminCoachPlan(
+  id: string,
+  kind: "workout" | "diet",
+): Promise<void> {
+  if (!id?.trim()) throw new Error("شناسه نامعتبر است");
+  const base = kind === "workout" ? "/workout/plan" : "/diet/plan";
+  await apiClient.delete(`${base}/${encodeURIComponent(id)}`);
 }

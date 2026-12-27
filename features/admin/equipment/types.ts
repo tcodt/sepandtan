@@ -17,6 +17,9 @@ export type EquipmentFilters = {
   page?: number;
   limit?: number;
   order?: "asc" | "desc";
+  /** server query param */
+  title?: string;
+  /** @deprecated use title */
   search?: string;
 };
 

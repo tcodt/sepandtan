@@ -51,13 +51,17 @@ export async function fetchAdminSpecialties(
   const page = filters.page ?? 1;
   const limit = filters.limit ?? 50;
 
-  const { data } = await apiClient.get("/admin/specialty", {
-    params: {
-      page,
-      limit,
-      order: filters.order ?? "asc",
-    },
-  });
+  const params: Record<string, string | number> = {
+    page,
+    limit,
+    order: filters.order ?? "asc",
+  };
+  // Swagger: title query on GET /admin/specialty
+  if (filters.search?.trim()) {
+    params.title = filters.search.trim();
+  }
+
+  const { data } = await apiClient.get("/admin/specialty", { params });
 
   const root = (data ?? {}) as Record<string, unknown>;
   let items = extractList(root)

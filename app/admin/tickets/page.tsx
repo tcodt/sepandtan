@@ -94,11 +94,11 @@ const dateFmt = new Intl.DateTimeFormat("fa-IR", {
 });
 
 function formatDate(iso: string | null | undefined): string {
-  if (!iso) return "—";
+  if (!iso) return "-";
   try {
     return dateFmt.format(new Date(iso));
   } catch {
-    return "—";
+    return "-";
   }
 }
 
@@ -184,7 +184,7 @@ export default function AdminTicketsPage() {
                       {t.trackingCode}
                     </span>
                   ) : (
-                    "—"
+                    "-"
                   )}
                   {" · "}
                   {formatDate(t.createdAt)}
@@ -197,7 +197,7 @@ export default function AdminTicketsPage() {
           id: "user",
           header: "کاربر",
           cell: ({ row }) => (
-            <span className="text-xs">{row.original.userName ?? "—"}</span>
+            <span className="text-xs">{row.original.userName ?? "-"}</span>
           ),
         }),
         col.accessor("status", {
@@ -222,7 +222,7 @@ export default function AdminTicketsPage() {
                 {o}
               </span>
             ) : (
-              <span className="text-xs text-muted-foreground">—</span>
+              <span className="text-xs text-muted-foreground">-</span>
             );
           },
         }),
@@ -274,7 +274,7 @@ export default function AdminTicketsPage() {
             تیکت‌ها
           </h1>
           <p className="mt-1 text-xs text-muted-foreground sm:text-sm">
-            پشتیبانی کاربران — مشاهده و پیگیری
+            پشتیبانی کاربران؛ مشاهده و پیگیری
           </p>
         </div>
         <Button
