@@ -35,9 +35,18 @@ export class CountersService {
   private readonly redis: Redis;
 
   constructor(redisService: RedisService) {
-    this.redis = redisService.getOrThrow();  // دریافت نمونه Redis
-    this.redis.defineCommand('countOnce', { numberOfKeys: 2, lua: COUNT_ONCE_LUA });
-    this.countOnce = (this.redis as unknown as { countOnce: CountOnceFn }).countOnce.bind(this.redis);
+    this.redis = redisService.getOrThrow();
+
+    this.redis.defineCommand('countOnce', {
+      numberOfKeys: 2,
+      lua: COUNT_ONCE_LUA,
+    });
+
+    this.countOnce = (
+      this.redis as unknown as {
+        countOnce: CountOnceFn;
+      }
+    ).countOnce.bind(this.redis);
   }
 
   trackProductView(productId: string, fp: string | null) {

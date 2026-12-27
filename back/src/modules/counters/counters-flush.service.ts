@@ -1,11 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { randomUUID } from 'crypto';
-import { Redis } from 'ioredis';
 import {
   BANNER_CLICKS, COUNTERS_FLUSH_BATCH, COUNTERS_LOCK_KEY, COUNTERS_LOCK_TTL_MS,
   CounterConfig, PRODUCT_VIEWS,
 } from './counters.constants.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { Redis } from 'ioredis';
+import { RedisService } from '@songkeys/nestjs-redis';
 
 // آزادسازی lock فقط اگر هنوز مال خودمان باشد
 const UNLOCK_LUA = `
@@ -19,16 +20,22 @@ interface FlushJob {
 }
 
 @Injectable()
+
 export class CountersFlushService {
   private readonly logger = new Logger(CountersFlushService.name);
+  private readonly redis: Redis;
 
   private readonly jobs: FlushJob[] = [
     { name: 'product_views', cfg: PRODUCT_VIEWS, write: (i, c) => this.writeProductViews(i, c) },
     { name: 'banner_clicks', cfg: BANNER_CLICKS, write: (i, c) => this.writeBannerClicks(i, c) },
   ];
 
-  constructor(private readonly redis: Redis, private readonly prisma: PrismaService) { }
-
+  constructor(
+    redisService: RedisService,
+    private readonly prisma: PrismaService,
+  ) {
+    this.redis = redisService.getOrThrow();
+  }
   async flushAll() {
     const token = randomUUID();
     const locked = await this.redis.set(COUNTERS_LOCK_KEY, token, 'PX', COUNTERS_LOCK_TTL_MS, 'NX');

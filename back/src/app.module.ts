@@ -35,16 +35,36 @@ import { SettlementQueueModule } from './modules/queues/settlement/settlement-qu
 import { ServiceOrderModule } from './modules/service-order/service-order.module.js';
 import { PlanRequestModule } from './modules/request/plan-request.module.js';
 import { ThrottlerModule, seconds } from '@nestjs/throttler';
-import { RedisModule, RedisToken } from '@nestjs-redis/client';
 import { RedisThrottlerStorage } from '@nestjs-redis/throttler-storage';
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard } from '@nestjs/throttler';
+import {
+  RedisModule as ThrottlerRedisModule,
+  RedisToken,
+} from '@nestjs-redis/client';
 
+import {
+  RedisModule as IoredisRedisModule,
+} from '@songkeys/nestjs-redis';
 @Module({
   imports: [
+    IoredisRedisModule.forRoot({
+      readyLog: true,
+      errorLog: true,
+      config: {
+        url: process.env.REDIS_URL ?? 'redis://localhost:6379',
+        maxRetriesPerRequest: 2,
+        retryStrategy: (times: number) =>
+          Math.min(times * 500, 5000),
+      },
+    }),
     ThrottlerModule.forRootAsync({
       imports: [
-        RedisModule.forRoot({ options: { url: 'redis://localhost:6379' } }),
+        ThrottlerRedisModule.forRoot({
+          options: {
+            url: process.env.REDIS_URL ?? 'redis://localhost:6379',
+          },
+        }),
       ],
       inject: [RedisToken()],
       useFactory: (redis) => ({
