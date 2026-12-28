@@ -2,6 +2,7 @@ import { apiClient } from "@/lib/api/client";
 import { asArray, asNumber, asString } from "@/features/catalog/utils";
 import type {
   ActivateUserPlanInput,
+  UpdateUserPlanDatesInput,
   CoachUserPlanDetail,
   CoachUserPlanFilters,
   CoachUserPlanListItem,
@@ -150,6 +151,32 @@ export async function cancelUserPlanAsCoach(id: string): Promise<unknown> {
     `/user-plan/coach/${encodeURIComponent(id)}/cancel`,
   );
   return data;
+}
+
+/** PATCH /user-plan/coach/{id}/dates — UpdatePlanDatesDto */
+export async function updateUserPlanDatesAsCoach(
+  id: string,
+  input: UpdateUserPlanDatesInput,
+): Promise<{ id: string; startDate: string | null; endDate: string | null }> {
+  if (!id?.trim()) throw new Error("شناسه برنامه نامعتبر است");
+  const body: Record<string, string> = {};
+  if (input.startDate?.trim())
+    body.startDate = input.startDate.trim().slice(0, 10);
+  if (input.endDate?.trim()) body.endDate = input.endDate.trim().slice(0, 10);
+  if (!body.startDate && !body.endDate) {
+    throw new Error("حداقل یکی از تاریخ شروع یا پایان را وارد کنید");
+  }
+  const { data } = await apiClient.patch(
+    `/user-plan/coach/${encodeURIComponent(id)}/dates`,
+    body,
+  );
+  const r = (data ?? {}) as Record<string, unknown>;
+  return {
+    id: (typeof r.id === "string" && r.id) || id,
+    startDate:
+      typeof r.startDate === "string" ? r.startDate : (body.startDate ?? null),
+    endDate: typeof r.endDate === "string" ? r.endDate : (body.endDate ?? null),
+  };
 }
 
 function mapUserRef(raw: unknown): UserPlanUserRef | null {

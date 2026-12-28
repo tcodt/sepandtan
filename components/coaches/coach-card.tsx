@@ -17,7 +17,8 @@ import { cn } from "@/lib/utils";
 import type { Coach } from "@/lib/types/coach";
 
 type Props = {
-  coach: Coach;
+  /** slug preferred for /coaches/[slug] catalog route */
+  coach: Coach & { slug?: string | null };
   className?: string;
 };
 
@@ -29,7 +30,6 @@ function formatPrice(n: number) {
   return `${n.toLocaleString("fa-IR")} تومان`;
 }
 
-// Generate a consistent gradient based on name
 function getGradientByName(name: string) {
   const colors = [
     "from-blue-500/20 to-blue-600/10",
@@ -45,7 +45,6 @@ function getGradientByName(name: string) {
   return colors[index];
 }
 
-// Generate a consistent color for the avatar
 function getAvatarColor(name: string) {
   const colors = [
     "bg-blue-500",
@@ -67,7 +66,7 @@ export function CoachCard({ coach, className }: Props) {
 
   return (
     <Link
-      href={`/coaches/${coach.id}`}
+      href={`/coaches/${encodeURIComponent(coach.slug?.trim() || coach.id)}`}
       className={cn("block h-full group focus-visible:outline-none", className)}
     >
       <Card
@@ -79,7 +78,6 @@ export function CoachCard({ coach, className }: Props) {
           "focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 focus-visible:ring-offset-background",
         )}
       >
-        {/* Image */}
         <div className="relative aspect-4/3 sm:aspect-5/4 w-full bg-muted overflow-hidden">
           {coach.avatarUrl && !imageError ? (
             <>
@@ -105,7 +103,6 @@ export function CoachCard({ coach, className }: Props) {
               />
             </>
           ) : (
-            // Fallback UI - Beautiful gradient with initials
             <div
               className={cn(
                 "absolute inset-0 flex flex-col items-center justify-center",
@@ -135,7 +132,6 @@ export function CoachCard({ coach, className }: Props) {
             </div>
           )}
 
-          {/* Overlay badges */}
           <div className="absolute top-2.5 right-2.5 flex items-center gap-1.5">
             {coach.verified && (
               <span className="inline-flex items-center gap-1 rounded-full bg-background/90 backdrop-blur-sm px-2 py-0.5 text-[10px] font-medium text-primary shadow-sm">
@@ -145,7 +141,6 @@ export function CoachCard({ coach, className }: Props) {
             )}
           </div>
 
-          {/* Rating pill */}
           <div className="absolute bottom-2.5 left-2.5">
             <span className="inline-flex items-center gap-1 rounded-full bg-background/90 backdrop-blur-sm px-2 py-1 text-xs font-semibold shadow-sm">
               <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
@@ -158,7 +153,6 @@ export function CoachCard({ coach, className }: Props) {
         </div>
 
         <CardContent className="p-3.5 sm:p-4 space-y-2.5">
-          {/* Name + city */}
           <div className="space-y-0.5">
             <div className="flex items-start justify-between gap-2">
               <h3 className="text-sm sm:text-base font-bold text-foreground leading-snug group-hover:text-primary transition-colors line-clamp-1">
@@ -180,12 +174,10 @@ export function CoachCard({ coach, className }: Props) {
             </div>
           </div>
 
-          {/* Bio */}
           <p className="text-xs sm:text-[13px] text-muted-foreground leading-relaxed line-clamp-2">
             {coach.bio}
           </p>
 
-          {/* Specialties */}
           <div className="flex flex-wrap gap-1">
             {coach.specialties.slice(0, 3).map((s) => (
               <Badge
@@ -206,7 +198,6 @@ export function CoachCard({ coach, className }: Props) {
             )}
           </div>
 
-          {/* Price */}
           <div className="pt-1 border-t border-border/50 flex items-center justify-between">
             <div>
               <p className="text-[10px] text-muted-foreground">شروع از</p>

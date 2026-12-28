@@ -1,55 +1,90 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import type { Payment } from "@/lib/types/access";
-import { getUserPayments, getPaymentSummary } from "@/lib/api/payments";
-import { useUserStore } from "@/lib/store/user-store";
+/**
+ * User billing data from real APIs:
+ * - GET /wallet/my + GET /wallet/my/transactions/{walletId}
+ * Maps wallet txs to the Payment shape used by billing UI.
+ */
 
-type Summary = {
-  totalPaid: number;
-  paymentCount: number;
-  lastPayment: Payment | null;
-};
+import { useMemo } from "react";
+import type { Payment, PaymentStatus, PaymentType } from "@/lib/types/access";
+import {
+  useMyWallet,
+  useMyWalletTransactions,
+  useCreateMyWallet,
+} from "@/features/admin/wallet/hooks";
+import type { WalletTransaction } from "@/features/admin/wallet/types";
+import { getErrorMessage } from "@/lib/api/client";
+
+function mapStatus(raw: string): PaymentStatus {
+  const s = raw.toUpperCase();
+  if (["COMPLETED", "SUCCESS", "PAID", "DONE"].includes(s)) return "paid";
+  if (["FAILED", "REJECTED", "CANCELLED"].includes(s)) return "failed";
+  if (["REFUNDED", "REFUND"].includes(s)) return "refunded";
+  return "pending";
+}
+
+function mapType(raw: string): PaymentType {
+  const s = raw.toUpperCase();
+  if (s.includes("RENEW")) return "renewal";
+  if (s.includes("SUBSCRIPTION") || s.includes("SUBSCRIBE"))
+    return "subscription";
+  return "plan_access";
+}
+
+function mapTx(tx: WalletTransaction, userId: string): Payment {
+  return {
+    id: tx.id,
+    userId,
+    type: mapType(tx.type),
+    amount: Math.abs(tx.amount),
+    status: mapStatus(tx.status),
+    description: tx.description?.trim() || tx.type || "تراکنش کیف پول",
+    createdAt: tx.createdAt,
+    paidAt: mapStatus(tx.status) === "paid" ? tx.createdAt : null,
+  };
+}
 
 export function usePayments() {
-  const userId = useUserStore((s) => s.user?.id);
+  const walletQ = useMyWallet(true);
+  const walletId = walletQ.data?.id;
+  const txsQ = useMyWalletTransactions(walletId, {
+    page: 1,
+    limit: 50,
+    order: "desc",
+  });
+  const createWallet = useCreateMyWallet();
 
-  const [payments, setPayments] = useState<Payment[]>([]);
-  const [summary, setSummary] = useState<Summary | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const userId = walletQ.data?.userId ?? "";
 
-  const refetch = useCallback(async () => {
-    if (!userId) {
-      setPayments([]);
-      setSummary(null);
-      setIsLoading(false);
-      setError(null);
-      return;
-    }
+  const payments = useMemo(() => {
+    const items = txsQ.data?.items ?? [];
+    return items.map((tx) => mapTx(tx, userId));
+  }, [txsQ.data?.items, userId]);
 
-    setIsLoading(true);
-    setError(null);
+  const summary = useMemo(() => {
+    const paid = payments.filter((p) => p.status === "paid");
+    const totalPaid = paid.reduce((sum, p) => sum + p.amount, 0);
+    return {
+      totalPaid,
+      paymentCount: paid.length,
+      lastPayment: paid[0] ?? null,
+      balance: walletQ.data?.balance ?? 0,
+      pendingBalance: walletQ.data?.pendingBalance ?? 0,
+    };
+  }, [payments, walletQ.data]);
 
-    try {
-      const [paymentsResult, summaryResult] = await Promise.all([
-        getUserPayments(userId),
-        getPaymentSummary(userId),
-      ]);
-      setPayments(paymentsResult);
-      setSummary(summaryResult);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "خطا در بارگذاری پرداخت‌ها");
-      setPayments([]);
-      setSummary(null);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [userId]);
+  const isLoading = walletQ.isLoading || (Boolean(walletId) && txsQ.isLoading);
+  const error = walletQ.error
+    ? getErrorMessage(walletQ.error, "بارگذاری کیف پول ناموفق بود")
+    : txsQ.error
+      ? getErrorMessage(txsQ.error, "بارگذاری تراکنش‌ها ناموفق بود")
+      : null;
 
-  useEffect(() => {
-    refetch();
-  }, [refetch]);
+  const refetch = async () => {
+    await walletQ.refetch();
+    if (walletId) await txsQ.refetch();
+  };
 
   return {
     payments,
@@ -58,5 +93,8 @@ export function usePayments() {
     error,
     refetch,
     isEmpty: !isLoading && payments.length === 0,
+    wallet: walletQ.data ?? null,
+    walletMissing: !walletQ.isLoading && !walletQ.data && !walletQ.error,
+    createWallet,
   };
 }

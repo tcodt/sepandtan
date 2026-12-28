@@ -2,16 +2,17 @@
 
 import { Receipt } from "lucide-react";
 import type { Payment } from "@/lib/types/access";
+import { formatPriceFa } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
 const TYPE_LABEL: Record<Payment["type"], string> = {
-  plan_access: "دسترسی برنامه",
+  plan_access: "برنامه / سرویس",
   subscription: "اشتراک",
   renewal: "تمدید",
 };
 
 const STATUS_LABEL: Record<Payment["status"], string> = {
-  paid: "پرداخت‌شده",
+  paid: "موفق",
   pending: "در انتظار",
   failed: "ناموفق",
   refunded: "بازگشت وجه",
@@ -27,7 +28,7 @@ export function PaymentHistoryList({ payments }: Props) {
   return (
     <section className="space-y-2">
       <h3 className="px-0.5 text-sm font-semibold text-foreground">
-        تاریخچه پرداخت‌ها
+        تاریخچه تراکنش‌ها
       </h3>
 
       <ul className="space-y-2">
@@ -76,16 +77,10 @@ export function PaymentHistoryList({ payments }: Props) {
                   <span>{TYPE_LABEL[payment.type]}</span>
                   <span className="opacity-40">·</span>
                   <span>{date}</span>
-                  {payment.durationDays != null && (
-                    <>
-                      <span className="opacity-40">·</span>
-                      <span>{payment.durationDays} روز</span>
-                    </>
-                  )}
                 </div>
 
-                <p className="pt-0.5 text-sm font-semibold text-foreground">
-                  {payment.amount.toLocaleString("fa-IR")} تومان
+                <p className="pt-0.5 text-sm font-semibold tabular-nums text-foreground">
+                  {formatPriceFa(payment.amount)} تومان
                 </p>
               </div>
             </li>

@@ -94,3 +94,9 @@ export type ActivateUserPlanInput = {
   startDate?: string;
   endDate?: string;
 };
+
+/** PATCH /user-plan/coach/{id}/dates — UpdatePlanDatesDto */
+export type UpdateUserPlanDatesInput = {
+  startDate?: string;
+  endDate?: string;
+};

@@ -1,134 +1,108 @@
 "use client";
 
-import { useEffect, useState } from "react";
+/**
+ * Account subscription block — GET /subscription/my
+ */
+
 import Link from "next/link";
-import { useUserStore } from "@/lib/store/user-store";
-import { getSubscriptionPlanById } from "@/lib/api/subscription-plans";
-import type { SubscriptionPlan, SubscriptionStatus } from "@/lib/types/plan";
+import { Crown, CheckCircle2, Loader2 } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Crown, CheckCircle2 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { useMyActiveSubscription } from "@/features/subscription/hooks";
+import type { BackendSubscriptionStatus } from "@/features/subscription/types";
+import { formatPriceFa } from "@/lib/price";
 import { cn } from "@/lib/utils";
 
-const STATUS_LABEL: Record<SubscriptionStatus, string> = {
-  free: "رایگان",
-  basic: "پایه",
-  pro: "حرفه‌ای",
-  premium: "پیشرفته",
-  coach_plan: "پلن مربی",
-  ai_plan: "پلن هوش مصنوعی",
-  vip: "ویژه",
+const STATUS_FA: Record<BackendSubscriptionStatus, string> = {
+  PENDING: "در انتظار پرداخت",
+  ACTIVE: "فعال",
+  EXPIRED: "منقضی",
+  CANCELLED: "لغو شده",
+  TRIALING: "دوره آزمایشی",
 };
 
-function statusColorClass(status?: SubscriptionStatus) {
-  switch (status) {
-    case "premium":
-      return "bg-amber-500/10 text-amber-500 border-amber-500/20";
-    case "pro":
-      return "bg-blue-500/10 text-blue-500 border-blue-500/20";
-    case "basic":
-      return "bg-sky-500/10 text-sky-500 border-sky-500/20";
-    case "coach_plan":
-      return "bg-emerald-500/10 text-emerald-500 border-emerald-500/20";
-    default:
-      return "bg-muted text-muted-foreground border-border";
-  }
-}
-
 export function AccountSubscriptionSection() {
-  const user = useUserStore((s) => s.user);
-  const [plan, setPlan] = useState<SubscriptionPlan | null>(null);
-
-  useEffect(() => {
-    if (!user?.currentPlanId) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      setPlan(null);
-      return;
-    }
-    getSubscriptionPlanById(user.currentPlanId)
-      .then(setPlan)
-      .catch(() => setPlan(null));
-  }, [user?.currentPlanId]);
-
-  const status = user?.subscriptionStatus ?? "free";
-  const statusLabel = STATUS_LABEL[status] ?? "رایگان";
-  const statusColor = statusColorClass(status);
-  const isActive = status !== "free";
+  const subQ = useMyActiveSubscription(true);
+  const sub = subQ.data ?? null;
+  const plan = sub?.plan ?? null;
+  const isLive = sub?.status === "ACTIVE" || sub?.status === "TRIALING";
 
   return (
     <Card className="border-border/50 bg-linear-to-br from-primary/5 via-background/30 to-transparent backdrop-blur-sm">
-      <CardContent className="p-4 sm:p-5 space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base sm:text-lg font-semibold text-foreground flex items-center gap-2">
-            <Crown className="w-4 h-4 sm:w-5 sm:h-5 text-primary" />
-            اشتراک من
-          </h3>
-          <span
-            className={cn(
-              "text-xs font-medium px-3 py-1 rounded-full border",
-              statusColor,
-            )}
-          >
-            {statusLabel}
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div className="flex items-center justify-between text-sm p-3 rounded-xl bg-muted/30">
-            <span className="text-muted-foreground">پلن</span>
-            <span className="font-medium text-foreground">
-              {plan?.name || "پلن رایگان"}
+      <CardContent className="space-y-4 p-4 sm:p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-center gap-2">
+            <span className="flex size-9 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <Crown className="size-4" aria-hidden />
             </span>
+            <div>
+              <p className="text-sm font-semibold">اشتراک شما</p>
+              <p className="text-xs text-muted-foreground">
+                وضعیت پلن و امکانات فعال
+              </p>
+            </div>
           </div>
-
-          {plan && (
-            <>
-              <div className="flex items-center justify-between text-sm p-3 rounded-xl bg-muted/30">
-                <span className="text-muted-foreground">مبلغ</span>
-                <span className="font-medium text-primary">
-                  {plan.price.toLocaleString("fa-IR")} تومان {plan.periodLabel}
-                </span>
-              </div>
-              {plan.features && plan.features.length > 0 && (
-                <div className="sm:col-span-2 p-3 rounded-xl bg-muted/30">
-                  <p className="text-xs text-muted-foreground mb-2">
-                    امکانات پلن:
-                  </p>
-                  <div className="flex flex-wrap gap-2">
-                    {plan.features.slice(0, 3).map((feature, index) => (
-                      <span
-                        key={index}
-                        className="text-xs flex items-center gap-1 text-muted-foreground"
-                      >
-                        <CheckCircle2 className="w-3 h-3 text-primary" />
-                        {feature}
-                      </span>
-                    ))}
-                    {plan.features.length > 3 && (
-                      <span className="text-xs text-muted-foreground">
-                        +{plan.features.length - 3} مورد دیگر
-                      </span>
-                    )}
-                  </div>
-                </div>
+          {subQ.isLoading ? (
+            <Loader2 className="size-4 animate-spin text-muted-foreground" />
+          ) : sub ? (
+            <Badge
+              variant="outline"
+              className={cn(
+                "h-6 text-[10px]",
+                isLive
+                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300"
+                  : "border-border bg-muted text-muted-foreground",
               )}
-            </>
+            >
+              {STATUS_FA[sub.status]}
+            </Badge>
+          ) : (
+            <Badge variant="outline" className="h-6 text-[10px]">
+              بدون اشتراک
+            </Badge>
           )}
         </div>
 
-        <Button
-          asChild
-          variant={isActive ? "outline" : "default"}
-          className={cn("w-full", !isActive && "shadow-lg shadow-primary/20")}
-        >
-          <Link href="/#plans">{isActive ? "تغییر پلن" : "مشاهده پلن‌ها"}</Link>
-        </Button>
-
-        {isActive && (
-          <p className="text-[10px] sm:text-xs text-center text-muted-foreground">
-            اشتراک شما فعال است. برای مدیریت یا لغو به صفحه پلن‌ها مراجعه کنید.
+        {subQ.isLoading ? null : sub && plan ? (
+          <div className="space-y-2 rounded-xl border border-border/60 bg-card/60 p-3">
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">پلن</span>
+              <span className="font-medium">{plan.title}</span>
+            </div>
+            <div className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted-foreground">مبلغ</span>
+              <span className="font-medium tabular-nums text-primary">
+                {formatPriceFa(plan.price)} تومان
+              </span>
+            </div>
+            {plan.features?.length ? (
+              <ul className="space-y-1 pt-1">
+                {plan.features.slice(0, 4).map((f) => (
+                  <li
+                    key={f}
+                    className="flex items-start gap-1.5 text-xs text-muted-foreground"
+                  >
+                    <CheckCircle2 className="mt-0.5 size-3.5 shrink-0 text-primary" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+        ) : (
+          <p className="text-sm leading-relaxed text-muted-foreground">
+            هنوز اشتراک فعالی ندارید. با ارتقا به امکانات بیشتری دسترسی پیدا
+            می‌کنید.
           </p>
         )}
+
+        <Button asChild className="h-10 w-full rounded-xl font-semibold">
+          <Link href="/checkout">
+            {isLive ? "مدیریت / تغییر اشتراک" : "مشاهده و خرید اشتراک"}
+          </Link>
+        </Button>
       </CardContent>
     </Card>
   );

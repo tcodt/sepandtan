@@ -1,11 +1,22 @@
 "use client";
 
+/**
+ * Account billing — real subscription + wallet transactions
+ */
+
 import Link from "next/link";
-import { ArrowRight, CreditCard, Loader2, RefreshCw } from "lucide-react";
+import {
+  ArrowRight,
+  CreditCard,
+  Loader2,
+  RefreshCw,
+  Wallet,
+} from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import { useUserStore } from "@/lib/store/user-store";
+import { Card, CardContent } from "@/components/ui/card";
 import { usePayments } from "@/hooks/use-payments";
+import { formatPriceFa } from "@/lib/price";
 
 import { SubscriptionStatusCard } from "./subscription-status-card";
 import { PaymentSummaryCard } from "./payment-summary-card";
@@ -14,9 +25,17 @@ import { BillingEmptyState } from "./billing-empty-state";
 import { HistorySkeleton, SummarySkeleton } from "./billing-skeleton";
 
 export function BillingScreen() {
-  const user = useUserStore((s) => s.user);
-  const { payments, summary, isLoading, error, refetch, isEmpty } =
-    usePayments();
+  const {
+    payments,
+    summary,
+    isLoading,
+    error,
+    refetch,
+    isEmpty,
+    wallet,
+    walletMissing,
+    createWallet,
+  } = usePayments();
 
   return (
     <div dir="rtl" className="min-h-dvh bg-muted/40">
@@ -39,7 +58,7 @@ export function BillingScreen() {
                 مالی و اشتراک
               </h1>
               <p className="truncate text-[11px] text-muted-foreground">
-                وضعیت اشتراک و تاریخچه پرداخت
+                وضعیت اشتراک، کیف پول و تراکنش‌ها
               </p>
             </div>
           </div>
@@ -68,10 +87,53 @@ export function BillingScreen() {
       >
         <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3 lg:gap-6">
           <div className="space-y-4 sm:space-y-5 lg:col-span-1">
-            <SubscriptionStatusCard
-              tier={user?.subscriptionStatus}
-              expiresAt={user?.subscriptionExpiresAt}
-            />
+            <SubscriptionStatusCard />
+
+            {wallet ? (
+              <Card className="border-border/70">
+                <CardContent className="space-y-2 p-4">
+                  <div className="flex items-center gap-2 text-sm font-semibold">
+                    <Wallet className="size-4 text-primary" aria-hidden />
+                    کیف پول
+                  </div>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">موجودی</span>
+                    <span className="font-semibold tabular-nums">
+                      {formatPriceFa(wallet.balance)} تومان
+                    </span>
+                  </div>
+                  {wallet.pendingBalance > 0 ? (
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span>در انتظار</span>
+                      <span className="tabular-nums">
+                        {formatPriceFa(wallet.pendingBalance)} تومان
+                      </span>
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
+            ) : null}
+
+            {walletMissing ? (
+              <Card className="border-border/70">
+                <CardContent className="space-y-3 p-4">
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    کیف پول هنوز فعال نیست. برای دیدن تراکنش‌ها آن را فعال کن.
+                  </p>
+                  <Button
+                    type="button"
+                    className="h-10 w-full rounded-xl"
+                    disabled={createWallet.isPending}
+                    onClick={() => createWallet.mutate()}
+                  >
+                    {createWallet.isPending ? (
+                      <Loader2 className="me-2 size-4 animate-spin" />
+                    ) : null}
+                    فعال‌سازی کیف پول
+                  </Button>
+                </CardContent>
+              </Card>
+            ) : null}
 
             {isLoading ? <SummarySkeleton /> : null}
 
@@ -101,9 +163,9 @@ export function BillingScreen() {
             ) : null}
 
             <div className="rounded-2xl border border-border/70 bg-card/60 p-4 text-xs leading-relaxed text-muted-foreground">
-              برای تغییر یا تمدید اشتراک می‌توانی از صفحهٔ پلن‌ها اقدام کنی.
+              برای تغییر یا تمدید اشتراک از صفحه اشتراک‌ها اقدام کن.
               <Button asChild variant="link" className="h-auto p-0 text-xs">
-                <Link href="/#plans"> مشاهده پلن‌ها</Link>
+                <Link href="/checkout"> مشاهده اشتراک‌ها</Link>
               </Button>
             </div>
           </div>

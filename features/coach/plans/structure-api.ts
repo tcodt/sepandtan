@@ -32,6 +32,9 @@ import type {
   CreateDietDayInput,
   CreateDietMealInput,
   CreateDietMealItemInput,
+  CopyDietDayInput,
+  UpdateDietMealItemInput,
+  UpdateDietMealInput,
   CreatePhaseInput,
   CreateWorkoutDayInput,
   CreateWorkoutExerciseInput,
@@ -821,6 +824,86 @@ export async function addDietMealItem(
 
 export async function deleteDietMealItem(itemId: string): Promise<void> {
   await apiClient.delete(`/diet/item/${encodeURIComponent(itemId)}`);
+}
+
+/** PUT /diet/meal/{mealId} — UpdateDietMealDto */
+export async function updateDietMeal(
+  mealId: string,
+  input: UpdateDietMealInput,
+): Promise<DietMeal> {
+  if (!mealId?.trim()) throw new Error("شناسه وعده نامعتبر است");
+  const body = cleanBody({
+    type: input.type,
+    priority: input.priority,
+    order: input.order,
+    notes: input.notes?.trim() ?? input.notes,
+  });
+  const { data } = await apiClient.put(
+    `/diet/meal/${encodeURIComponent(mealId)}`,
+    body,
+  );
+  const mapped = mapDietMeal(data);
+  if (mapped) return mapped;
+  return {
+    id: mealId,
+    type: input.type ?? "LUNCH",
+    priority: input.priority ?? "PRIMARY",
+    order: input.order ?? 1,
+    notes: input.notes ?? null,
+    items: [],
+  };
+}
+
+/** PUT /diet/item/{itemId} — UpdateDietMealItemDto */
+export async function updateDietMealItem(
+  itemId: string,
+  input: UpdateDietMealItemInput,
+): Promise<DietMealItem> {
+  if (!itemId?.trim()) throw new Error("شناسه آیتم نامعتبر است");
+  const body = cleanBody({
+    foodId: input.foodId,
+    quantityGrams: input.quantityGrams,
+    notes: input.notes?.trim() ?? input.notes,
+  });
+  const { data } = await apiClient.put(
+    `/diet/item/${encodeURIComponent(itemId)}`,
+    body,
+  );
+  const mapped = mapDietMealItem(data);
+  if (mapped) return mapped;
+  return {
+    id: itemId,
+    foodId: input.foodId ?? "",
+    quantityGrams: input.quantityGrams ?? 0,
+    notes: input.notes ?? null,
+    foodName: null,
+  };
+}
+
+/**
+ * POST /diet/day/{dayId}/copy — CopyDietDayDto
+ * Copies all meals/items to a target weekday (optionally another phase).
+ */
+export async function copyDietDay(
+  dayId: string,
+  input: CopyDietDayInput,
+): Promise<{ id: string }> {
+  if (!dayId?.trim()) throw new Error("شناسه روز نامعتبر است");
+  if (!Number.isFinite(input.weekday)) {
+    throw new Error("روز هفته الزامی است");
+  }
+  const body = cleanBody({
+    weekday: input.weekday,
+    dietPhaseId: input.dietPhaseId,
+  });
+  const { data } = await apiClient.post(
+    `/diet/day/${encodeURIComponent(dayId)}/copy`,
+    body,
+  );
+  const r = (data ?? {}) as Record<string, unknown>;
+  const id =
+    (typeof r.id === "string" && r.id) || deepId(data) || `tmp_${Date.now()}`;
+  return { id };
 }
 
 /* ----------------------------- catalog ----------------------------- */

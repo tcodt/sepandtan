@@ -1,67 +1,60 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+/**
+ * Nutrition summary — GET /log/date/{date} (real), not lib/api/logs
+ */
+
 import Link from "next/link";
+import { motion } from "framer-motion";
 import { Apple, ChevronLeft, Loader2 } from "lucide-react";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
-import { useUserPlan } from "@/hooks/use-user-plan";
-import { getNutritionLogByDate } from "@/lib/api/logs";
-import type { NutritionLog } from "@/lib/types/plan";
-import { motion } from "framer-motion";
 import { EmptyState } from "@/components/common/empty-state";
+import { useUserPlan } from "@/hooks/use-user-plan";
+import { useLogByDate } from "@/features/logs/hooks";
+import { cn } from "@/lib/utils";
 
-const MEAL_LABELS: Record<string, string> = {
-  breakfast: "صبحانه",
-  snack: "میان‌وعده",
-  lunch: "ناهار",
-  dinner: "شام",
-};
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
 export function NutritionSummary() {
-  const { user, todayDay, isLoading, hasPlan } = useUserPlan();
-  const [todayLog, setTodayLog] = useState<NutritionLog | null>(null);
+  const { isLoading: planLoading, hasPlan, plan } = useUserPlan();
+  const logQ = useLogByDate(todayIso());
 
-  useEffect(() => {
-    if (!user?.id) return;
-    const today = new Date().toISOString().split("T")[0];
-    getNutritionLogByDate(user.id, today)
-      .then((log) => setTodayLog(log))
-      .catch(() => setTodayLog(null));
-  }, [user?.id, todayDay?.dayNumber]);
+  const log = logQ.data ?? null;
+  const planned = Math.max(0, log?.plannedMeals ?? 0);
+  const done = Math.max(0, log?.doneMeals ?? 0);
+  const progress = planned > 0 ? Math.min(100, (done / planned) * 100) : 0;
+  const calories = log?.caloriesConsumed;
 
-  const statusMap = useMemo(() => {
-    const map = new Map<string, string>();
-    todayLog?.meals?.forEach((m) => map.set(m.mealId, m.status));
-    return map;
-  }, [todayLog]);
-
-  if (isLoading) {
+  if (planLoading || logQ.isLoading) {
     return (
-      <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
+      <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
         <CardContent className="flex items-center justify-center py-10">
-          <Loader2 className="w-5 h-5 animate-spin text-primary" />
+          <Loader2 className="size-5 animate-spin text-primary" />
         </CardContent>
       </Card>
     );
   }
 
-  if (!hasPlan || !todayDay) {
+  if (!hasPlan) {
     return (
-      <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
+      <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
         <CardContent>
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
           >
             <EmptyState
-              icon={<Apple className="w-5 h-5" />}
+              icon={<Apple className="size-5" />}
               title="رژیمی برای امروز نیست"
-              description="بعد از ساخت برنامه، وعده‌های روزانه اینجا می‌آیند."
-              actionLabel="ساخت برنامه"
-              actionHref="/onboarding"
+              description="با داشتن برنامه فعال، وضعیت وعده‌ها اینجا دیده می‌شود."
+              actionLabel="مشاهده برنامه‌ها"
+              actionHref="/plans"
               className="py-6"
             />
           </motion.div>
@@ -70,75 +63,70 @@ export function NutritionSummary() {
     );
   }
 
-  const meals = todayDay.meals;
-  const target = todayDay.dailyCaloriesTarget ?? 0;
-
-  const eatenMeals = meals.filter((m) => statusMap.get(m.id) === "eaten");
-  const consumed = eatenMeals.reduce((sum, m) => sum + (m?.calories || 0), 0);
-  const progress = target > 0 ? Math.min((consumed / target) * 100, 100) : 0;
-
   return (
-    <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
-      <CardHeader className="pb-3 flex flex-row items-center justify-between">
+    <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
+      <CardHeader className="flex flex-row items-center justify-between pb-3">
         <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Apple className="w-4 h-4 text-primary" />
+          <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
+            <Apple className="size-4 text-primary" />
           </div>
           <div>
             <CardTitle className="text-base">تغذیه امروز</CardTitle>
             <p className="text-xs text-muted-foreground">
-              {consumed.toLocaleString("fa-IR")} از{" "}
-              {target.toLocaleString("fa-IR")} کالری ·{" "}
-              {eatenMeals.length.toLocaleString("fa-IR")} از{" "}
-              {meals.length.toLocaleString("fa-IR")} وعده
+              {done.toLocaleString("fa-IR")} از{" "}
+              {planned.toLocaleString("fa-IR")} وعده
             </p>
           </div>
         </div>
+        <Button asChild variant="ghost" size="sm" className="gap-1 rounded-xl">
+          <Link
+            href={plan?.id ? `/plans/${encodeURIComponent(plan.id)}` : "/plans"}
+          >
+            جزئیات
+            <ChevronLeft className="size-4" />
+          </Link>
+        </Button>
       </CardHeader>
 
       <CardContent className="space-y-3">
         <Progress value={progress} className="h-2" />
 
-        <div className="space-y-2">
-          {meals.map((meal) => {
-            const status = statusMap.get(meal.id) || "pending";
-            const eaten = status === "eaten";
-            const skipped = status === "skipped";
+        {calories != null ? (
+          <p className="text-sm text-muted-foreground">
+            کالری ثبت‌شده:{" "}
+            <span className="font-medium tabular-nums text-foreground">
+              {Number(calories).toLocaleString("fa-IR")}
+            </span>
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            هنوز وعده‌ای برای امروز ثبت نشده است.
+          </p>
+        )}
 
-            return (
-              <div
-                key={meal.id}
-                className="flex items-center justify-between gap-3 text-sm"
-              >
-                <span
+        {planned > 0 ? (
+          <ul className="space-y-1.5">
+            {Array.from({ length: planned }).map((_, i) => {
+              const eaten = i < done;
+              return (
+                <li
+                  key={i}
                   className={cn(
-                    eaten && "text-muted-foreground line-through",
-                    skipped && "opacity-60",
-                    !eaten && !skipped && "text-foreground",
+                    "flex items-center justify-between rounded-xl border px-3 py-2 text-sm",
+                    eaten
+                      ? "border-primary/30 bg-primary/5 text-primary"
+                      : "border-border bg-background text-muted-foreground",
                   )}
                 >
-                  {MEAL_LABELS[meal.type] || meal.type}
-                  {eaten ? " ✓" : skipped ? " —" : ""}
-                </span>
-                <span className="text-muted-foreground tabular-nums shrink-0">
-                  {meal?.calories?.toLocaleString("fa-IR")} کالری
-                </span>
-              </div>
-            );
-          })}
-        </div>
-
-        <Button
-          asChild
-          variant="outline"
-          size="sm"
-          className="w-full mt-1 gap-1"
-        >
-          <Link href="/nutrition">
-            مشاهده و ثبت رژیم
-            <ChevronLeft className="w-3.5 h-3.5" />
-          </Link>
-        </Button>
+                  <span>وعده {(i + 1).toLocaleString("fa-IR")}</span>
+                  <span className="text-xs">
+                    {eaten ? "انجام شد" : "باقی‌مانده"}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : null}
       </CardContent>
     </Card>
   );
