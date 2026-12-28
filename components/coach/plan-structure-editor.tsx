@@ -73,6 +73,9 @@ import {
   useDeleteDietDay,
   useDeleteDietMeal,
   useDeleteDietMealItem,
+  useUpdateDietMeal,
+  useUpdateDietMealItem,
+  useCopyDietDay,
   useDeleteDietPhase,
   useDeleteWorkoutDay,
   useDeleteWorkoutExercise,
@@ -101,12 +104,12 @@ type ConfirmState = {
 const SCROLL_THIN =
   "[scrollbar-width:thin] [scrollbar-color:hsl(var(--muted-foreground)/0.25)_transparent] [&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:h-1.5 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-muted-foreground/25";
 
-const MEAL_TYPE_FA: Record<string, string> = {
-  BREAKFAST: "صبحانه",
-  LUNCH: "ناهار",
-  DINNER: "شام",
-  SNACK: "میان‌وعده",
-};
+// const MEAL_TYPE_FA: Record<string, string> = {
+//   BREAKFAST: "صبحانه",
+//   LUNCH: "ناهار",
+//   DINNER: "شام",
+//   SNACK: "میان‌وعده",
+// };
 
 function occupiedWeeks(
   phases: { startWeek: number; endWeek: number }[],
@@ -1547,7 +1550,13 @@ function DietPhaseDays({
                 </Button>
               </div>
               <div className="w-full min-w-0 p-2.5 sm:p-3">
-                <DayMeals planId={planId} dayId={day.id} meals={day.meals} />
+                <DayMeals
+                  planId={planId}
+                  dayId={day.id}
+                  phaseId={day.phaseId}
+                  weekday={day.weekday}
+                  meals={day.meals}
+                />
               </div>
             </li>
           ))}
@@ -1567,46 +1576,70 @@ function DietPhaseDays({
 function DayMeals({
   planId,
   dayId,
+  phaseId,
+  weekday,
   meals,
 }: {
   planId: string;
   dayId: string;
+  phaseId?: string | null;
+  weekday?: number | null;
   meals: {
     id: string;
     type: string;
     order: number;
+    notes?: string | null;
+    priority?: string;
     items: {
       id: string;
+      foodId?: string;
       foodName: string | null;
       quantityGrams: number;
+      notes?: string | null;
     }[];
   }[];
 }) {
   const addMeal = useAddDietMeal(planId);
   const delMeal = useDeleteDietMeal(planId);
+  const updateMeal = useUpdateDietMeal(planId);
+  const copyDay = useCopyDietDay(planId);
   const [mealType, setMealType] = useState("LUNCH");
-  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+    pending?: boolean;
+  } | null>(null);
+  const [copyWeekday, setCopyWeekday] = useState<string>(
+    weekday != null ? String(weekday) : "1",
+  );
 
   return (
-    <div className="w-full min-w-0 space-y-3">
-      <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
-        <div className="w-full min-w-0 sm:w-36 sm:flex-none">
-          <Select value={mealType} onValueChange={setMealType}>
-            <SelectTrigger className="h-10 w-full min-w-0 rounded-xl">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent dir="rtl">
-              {Object.entries(MEAL_TYPE_FA).map(([k, label]) => (
-                <SelectItem key={k} value={k}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Select value={mealType} onValueChange={setMealType}>
+          <SelectTrigger className="h-9 w-34 rounded-xl text-xs">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            {(
+              [
+                ["BREAKFAST", "صبحانه"],
+                ["LUNCH", "ناهار"],
+                ["DINNER", "شام"],
+                ["SNACK", "میان‌وعده"],
+              ] as const
+            ).map(([v, l]) => (
+              <SelectItem key={v} value={v}>
+                {l}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
         <Button
           type="button"
-          className="h-10 w-full rounded-xl sm:w-auto"
+          size="sm"
+          className="h-9 rounded-xl"
           disabled={addMeal.isPending}
           onClick={() =>
             addMeal.mutate({
@@ -1614,49 +1647,123 @@ function DayMeals({
               input: {
                 type: mealType as "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK",
                 order: meals.length + 1,
-                priority: "PRIMARY",
               },
             })
           }
         >
           {addMeal.isPending ? (
-            <Loader2 className="size-4 animate-spin" />
+            <Loader2 className="size-3.5 animate-spin" />
           ) : (
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
           )}
           <span className="ms-1">وعده</span>
         </Button>
+
+        <div className="ms-auto flex flex-wrap items-center gap-1.5">
+          <Select value={copyWeekday} onValueChange={setCopyWeekday}>
+            <SelectTrigger className="h-9 w-30 rounded-xl text-xs">
+              <SelectValue placeholder="روز هدف" />
+            </SelectTrigger>
+            <SelectContent>
+              {[
+                [0, "شنبه"],
+                [1, "یکشنبه"],
+                [2, "دوشنبه"],
+                [3, "سه‌شنبه"],
+                [4, "چهارشنبه"],
+                [5, "پنجشنبه"],
+                [6, "جمعه"],
+              ].map(([v, l]) => (
+                <SelectItem key={String(v)} value={String(v)}>
+                  {l}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className="h-9 rounded-xl text-xs"
+            disabled={copyDay.isPending}
+            onClick={() =>
+              copyDay.mutate({
+                dayId,
+                input: {
+                  weekday: Number(copyWeekday),
+                  dietPhaseId: phaseId || undefined,
+                },
+              })
+            }
+          >
+            {copyDay.isPending ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : null}
+            کپی روز
+          </Button>
+        </div>
       </div>
 
       {meals.length === 0 ? (
-        <p className="text-center text-[11px] text-muted-foreground">
-          وعده‌ای نیست.
+        <p className="text-xs text-muted-foreground">
+          هنوز وعده‌ای ثبت نشده است.
         </p>
       ) : (
-        <ul className="w-full min-w-0 space-y-2">
+        <ul className="space-y-2">
           {meals.map((meal) => (
             <li
               key={meal.id}
-              className="w-full min-w-0 rounded-xl border border-border/50 bg-muted/10 p-2.5"
+              className="rounded-xl border border-border/60 bg-card/50 p-2.5"
             >
-              <div className="mb-2 flex min-w-0 items-center justify-between gap-2">
-                <p className="min-w-0 truncate text-xs font-semibold">
-                  {MEAL_TYPE_FA[meal.type] ?? meal.type}
-                </p>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                  <Select
+                    value={String(meal.type)}
+                    onValueChange={(v) =>
+                      updateMeal.mutate({
+                        mealId: meal.id,
+                        input: {
+                          type: v as "BREAKFAST" | "LUNCH" | "DINNER" | "SNACK",
+                        },
+                      })
+                    }
+                    disabled={updateMeal.isPending}
+                  >
+                    <SelectTrigger className="h-8 w-30 rounded-lg text-xs">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {(
+                        [
+                          ["BREAKFAST", "صبحانه"],
+                          ["LUNCH", "ناهار"],
+                          ["DINNER", "شام"],
+                          ["SNACK", "میان‌وعده"],
+                        ] as const
+                      ).map(([v, l]) => (
+                        <SelectItem key={v} value={v}>
+                          {l}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <span className="text-[10px] text-muted-foreground">
+                    ترتیب {meal.order}
+                  </span>
+                </div>
                 <Button
                   type="button"
                   size="icon"
                   variant="ghost"
-                  className="size-7 shrink-0 text-destructive"
+                  className="size-8 text-destructive"
                   onClick={() =>
                     setConfirm({
-                      title: "حذف وعده",
-                      description: "این وعده و آیتم‌های آن حذف می‌شوند.",
-                      onConfirm: () => {
+                      title: "حذف وعده؟",
+                      description: "آیتم‌های این وعده هم حذف می‌شوند.",
+                      onConfirm: () =>
                         delMeal.mutate(meal.id, {
                           onSettled: () => setConfirm(null),
-                        });
-                      },
+                        }),
                       pending: delMeal.isPending,
                     })
                   }
@@ -1689,31 +1796,93 @@ function MealItems({
   mealId: string;
   items: {
     id: string;
+    foodId?: string;
     foodName: string | null;
     quantityGrams: number;
+    notes?: string | null;
   }[];
 }) {
   const addItem = useAddDietMealItem(planId);
   const delItem = useDeleteDietMealItem(planId);
+  const updateItem = useUpdateDietMealItem(planId);
   const [query, setQuery] = useState("");
   const [grams, setGrams] = useState(100);
-  const [confirm, setConfirm] = useState<ConfirmState>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editGrams, setEditGrams] = useState(100);
   const searchQ = useCatalogFoodSearch(query, query.trim().length >= 1);
+  const [confirm, setConfirm] = useState<{
+    title: string;
+    description: string;
+    onConfirm: () => void;
+    pending?: boolean;
+  } | null>(null);
 
   return (
-    <div className="w-full min-w-0 space-y-2">
+    <div className="space-y-2">
       {items.length > 0 ? (
-        <ul className="w-full min-w-0 space-y-1">
+        <ul className="space-y-1.5">
           {items.map((it) => (
             <li
               key={it.id}
-              className="flex min-w-0 items-center justify-between gap-2 text-xs"
+              className="flex items-center justify-between gap-2 rounded-lg bg-muted/30 px-2 py-1.5 text-xs"
             >
-              <span className="min-w-0 flex-1 truncate">
-                {it.foodName || "غذا"}
-                {" · "}
-                {it.quantityGrams.toLocaleString("fa-IR")} گرم
-              </span>
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">
+                  {it.foodName || "خوراکی"}
+                </p>
+                {editingId === it.id ? (
+                  <div className="mt-1 flex items-center gap-1.5">
+                    <Input
+                      type="number"
+                      inputMode="numeric"
+                      className="h-8 w-20 rounded-lg text-xs"
+                      value={editGrams}
+                      onChange={(e) =>
+                        setEditGrams(Number(e.target.value) || 0)
+                      }
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 rounded-lg px-2 text-[11px]"
+                      disabled={updateItem.isPending}
+                      onClick={() =>
+                        updateItem.mutate(
+                          {
+                            itemId: it.id,
+                            input: { quantityGrams: editGrams },
+                          },
+                          {
+                            onSuccess: () => setEditingId(null),
+                          },
+                        )
+                      }
+                    >
+                      ذخیره
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 rounded-lg px-2 text-[11px]"
+                      onClick={() => setEditingId(null)}
+                    >
+                      انصراف
+                    </Button>
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    className="text-[11px] text-muted-foreground underline-offset-2 hover:underline"
+                    onClick={() => {
+                      setEditingId(it.id);
+                      setEditGrams(it.quantityGrams);
+                    }}
+                  >
+                    {it.quantityGrams.toLocaleString("fa-IR")} گرم
+                  </button>
+                )}
+              </div>
               <Button
                 type="button"
                 size="icon"
@@ -1721,78 +1890,69 @@ function MealItems({
                 className="size-7 shrink-0 text-destructive"
                 onClick={() =>
                   setConfirm({
-                    title: "حذف ماده",
-                    description: "این ماده از وعده حذف می‌شود.",
-                    onConfirm: () => {
+                    title: "حذف خوراکی؟",
+                    description: "این آیتم از وعده حذف می‌شود.",
+                    onConfirm: () =>
                       delItem.mutate(it.id, {
                         onSettled: () => setConfirm(null),
-                      });
-                    },
+                      }),
                     pending: delItem.isPending,
                   })
                 }
               >
-                <Trash2 className="size-3" />
+                <Trash2 className="size-3.5" />
               </Button>
             </li>
           ))}
         </ul>
       ) : null}
 
-      <div className="flex w-full min-w-0 gap-2">
-        <Input
-          className="h-9 min-w-0 flex-1 rounded-xl"
-          placeholder="جستجوی غذا"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-        />
-        <Input
-          type="number"
-          className="h-9 w-20 shrink-0 rounded-xl"
-          value={grams}
-          onChange={(e) => setGrams(Number(e.target.value) || 1)}
-          aria-label="گرم"
-        />
-      </div>
-      {query.trim().length >= 1 ? (
-        <div className="max-h-32 w-full min-w-0 overflow-y-auto overflow-x-hidden rounded-lg border border-border/50">
-          {searchQ.isLoading ? (
-            <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">
-              جستجو
-            </p>
-          ) : (searchQ.data ?? []).length === 0 ? (
-            <p className="px-2 py-3 text-center text-[11px] text-muted-foreground">
-              غذایی پیدا نشد
-            </p>
-          ) : (
-            <ul className="w-full min-w-0">
-              {(searchQ.data ?? []).slice(0, 8).map((f) => (
-                <li key={f.id} className="w-full min-w-0">
-                  <button
-                    type="button"
-                    className="flex w-full min-w-0 truncate px-2 py-1.5 text-start text-xs hover:bg-muted/50"
-                    disabled={addItem.isPending}
-                    onClick={() =>
-                      addItem.mutate(
-                        {
-                          mealId,
-                          input: {
-                            foodId: f.id,
-                            quantityGrams: grams,
-                          },
-                        },
-                        { onSuccess: () => setQuery("") },
-                      )
-                    }
-                  >
-                    {f.name}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
+      <div className="space-y-1.5 rounded-lg border border-dashed border-border/60 p-2">
+        <div className="flex flex-wrap gap-1.5">
+          <Input
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="جستجوی خوراکی…"
+            className="h-8 min-w-32 flex-1 rounded-lg text-xs"
+          />
+          <Input
+            type="number"
+            inputMode="numeric"
+            className="h-8 w-20 rounded-lg text-xs"
+            value={grams}
+            onChange={(e) => setGrams(Number(e.target.value) || 0)}
+            aria-label="گرم"
+          />
         </div>
-      ) : null}
+        {query.trim().length >= 1 && searchQ.data && searchQ.data.length > 0 ? (
+          <ul className="max-h-32 space-y-1 overflow-y-auto">
+            {searchQ.data.slice(0, 8).map((f) => (
+              <li key={f.id}>
+                <button
+                  type="button"
+                  className="flex w-full items-center justify-between rounded-md px-2 py-1.5 text-start text-xs hover:bg-muted/50"
+                  disabled={addItem.isPending}
+                  onClick={() =>
+                    addItem.mutate(
+                      {
+                        mealId,
+                        input: {
+                          foodId: f.id,
+                          quantityGrams: grams > 0 ? grams : 100,
+                        },
+                      },
+                      { onSuccess: () => setQuery("") },
+                    )
+                  }
+                >
+                  <span className="truncate">{f.name}</span>
+                  <Plus className="size-3.5 shrink-0 text-muted-foreground" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </div>
 
       <ConfirmDeleteDialog
         state={confirm}

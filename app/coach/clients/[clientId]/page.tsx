@@ -23,10 +23,14 @@ import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Skeleton } from "@/components/ui/skeleton";
 import { ApplySnapshotSheet } from "@/components/coach/apply-snapshot-sheet";
+import { PersianDateTimePicker } from "@/components/common/persian-date-time-picker";
+import { Label } from "@/components/ui/label";
+import { AdminResponsiveSheet } from "@/components/admin/admin-responsive-sheet";
 import {
   useCoachUserPlans,
   useActivateUserPlanAsCoach,
   useCancelUserPlanAsCoach,
+  useUpdateUserPlanDatesAsCoach,
 } from "@/features/user-plan/hooks";
 import type {
   CoachUserPlanListItem,
@@ -134,6 +138,10 @@ export default function ClientDetailPage() {
 
   const [snapshotOpen, setSnapshotOpen] = useState(false);
   const [snapshotPlanId, setSnapshotPlanId] = useState<string | null>(null);
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [datesPlanId, setDatesPlanId] = useState<string | null>(null);
+  const [editStart, setEditStart] = useState("");
+  const [editEnd, setEditEnd] = useState("");
 
   const plansQuery = useCoachUserPlans({
     page: 1,
@@ -159,7 +167,43 @@ export default function ClientDetailPage() {
 
   const activateMut = useActivateUserPlanAsCoach();
   const cancelMut = useCancelUserPlanAsCoach();
-  const anyMutPending = activateMut.isPending || cancelMut.isPending;
+  const datesMut = useUpdateUserPlanDatesAsCoach();
+  const anyMutPending =
+    activateMut.isPending || cancelMut.isPending || datesMut.isPending;
+
+  const openDates = (plan: CoachUserPlanListItem) => {
+    setDatesPlanId(plan.id);
+    // API expects YYYY-MM-DD; picker may return datetime — keep date part
+    const toDay = (v: string | null | undefined) => {
+      if (!v) return "";
+      const d = v.slice(0, 10);
+      return /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : v;
+    };
+    setEditStart(toDay(plan.startDate));
+    setEditEnd(toDay(plan.endDate));
+    setDatesOpen(true);
+  };
+
+  const saveDates = async () => {
+    if (!datesPlanId) return;
+    const toDateOnly = (v: string) => {
+      const s = v.trim();
+      if (!s) return undefined;
+      // local datetime → date
+      if (s.includes("T")) return s.slice(0, 10);
+      if (s.includes(" ")) return s.slice(0, 10);
+      return s.slice(0, 10);
+    };
+    await datesMut.mutateAsync({
+      id: datesPlanId,
+      input: {
+        startDate: toDateOnly(editStart),
+        endDate: toDateOnly(editEnd),
+      },
+    });
+    setDatesOpen(false);
+    setDatesPlanId(null);
+  };
 
   const loading = plansQuery.isLoading;
   const notFound =
@@ -471,6 +515,19 @@ export default function ClientDetailPage() {
 
                 {primary.status === "DRAFT" || primary.status === "ACTIVE" ? (
                   <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 rounded-xl font-semibold gap-1.5"
+                    disabled={anyMutPending}
+                    onClick={() => openDates(primary)}
+                  >
+                    <Calendar className="size-4" aria-hidden />
+                    تغییر تاریخ
+                  </Button>
+                ) : null}
+
+                {primary.status === "DRAFT" || primary.status === "ACTIVE" ? (
+                  <Button
                     variant="outline"
                     className="h-10 rounded-xl text-destructive hover:text-destructive sm:col-span-2"
                     disabled={anyMutPending}
@@ -539,6 +596,59 @@ export default function ClientDetailPage() {
           </CardContent>
         </Card>
       ) : null}
+
+      <AdminResponsiveSheet
+        open={datesOpen}
+        onOpenChange={(open) => {
+          if (!open && !datesMut.isPending) {
+            setDatesOpen(false);
+            setDatesPlanId(null);
+          }
+        }}
+        title="تغییر تاریخ برنامه"
+        description="تاریخ شروع و پایان برنامه شاگرد"
+        desktopWidthClassName="sm:max-w-md"
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-11 w-full sm:w-auto"
+              disabled={datesMut.isPending}
+              onClick={() => {
+                setDatesOpen(false);
+                setDatesPlanId(null);
+              }}
+            >
+              انصراف
+            </Button>
+            <Button
+              type="button"
+              className="h-11 w-full sm:w-auto"
+              disabled={
+                datesMut.isPending || (!editStart.trim() && !editEnd.trim())
+              }
+              onClick={() => void saveDates()}
+            >
+              {datesMut.isPending ? (
+                <Loader2 className="me-2 size-4 animate-spin" />
+              ) : null}
+              ذخیره تاریخ
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-1.5">
+            <Label>تاریخ شروع</Label>
+            <PersianDateTimePicker value={editStart} onChange={setEditStart} />
+          </div>
+          <div className="space-y-1.5">
+            <Label>تاریخ پایان</Label>
+            <PersianDateTimePicker value={editEnd} onChange={setEditEnd} />
+          </div>
+        </div>
+      </AdminResponsiveSheet>
 
       <ApplySnapshotSheet
         open={snapshotOpen && Boolean(snapshotPlanId)}

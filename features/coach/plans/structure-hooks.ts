@@ -16,6 +16,9 @@ import {
   deleteDietDay,
   deleteDietMeal,
   deleteDietMealItem,
+  copyDietDay,
+  updateDietMealItem,
+  updateDietMeal,
   deleteDietPhase,
   deleteWorkoutDay,
   deleteWorkoutExercise,
@@ -34,6 +37,9 @@ import type {
   CreateDietDayInput,
   CreateDietMealInput,
   CreateDietMealItemInput,
+  CopyDietDayInput,
+  UpdateDietMealItemInput,
+  UpdateDietMealInput,
   CreatePhaseInput,
   CreateWorkoutDayInput,
   CreateWorkoutExerciseInput,
@@ -290,6 +296,60 @@ export function useDeleteDietMealItem(planId: string) {
 }
 
 /* ----------------------------- catalog ----------------------------- */
+
+export function useUpdateDietMeal(planId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      mealId,
+      input,
+    }: {
+      mealId: string;
+      input: UpdateDietMealInput;
+    }) => updateDietMeal(mealId, input),
+    onSuccess: async () => {
+      toast.success("وعده به‌روزرسانی شد");
+      await invalidatePlan(qc, "diet", planId);
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ویرایش وعده ناموفق بود")),
+  });
+}
+
+export function useUpdateDietMealItem(planId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      itemId,
+      input,
+    }: {
+      itemId: string;
+      input: UpdateDietMealItemInput;
+    }) => updateDietMealItem(itemId, input),
+    onSuccess: async () => {
+      toast.success("آیتم وعده به‌روزرسانی شد");
+      await invalidatePlan(qc, "diet", planId);
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "ویرایش آیتم ناموفق بود")),
+  });
+}
+
+export function useCopyDietDay(planId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      dayId,
+      input,
+    }: {
+      dayId: string;
+      input: CopyDietDayInput;
+    }) => copyDietDay(dayId, input),
+    onSuccess: async () => {
+      toast.success("روز کپی شد");
+      await invalidatePlan(qc, "diet", planId);
+    },
+    onError: (e) => toast.error(getErrorMessage(e, "کپی روز ناموفق بود")),
+  });
+}
 
 export function useCatalogExerciseSearch(title: string, enabled: boolean) {
   return useQuery({

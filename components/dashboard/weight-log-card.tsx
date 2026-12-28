@@ -1,97 +1,84 @@
 "use client";
 
+/**
+ * Weight log card — POST/PUT /log (real), not lib/api/logs
+ */
+
 import { useState } from "react";
-import { Scale, Loader2 } from "lucide-react";
+import { Loader2, Scale } from "lucide-react";
 import { toast } from "sonner";
+
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useUserPlan } from "@/hooks/use-user-plan";
-import { addWeightLog, getWeightLogs } from "@/lib/api/logs";
-import { useUserStore } from "@/lib/store/user-store";
-import { updateUser } from "@/lib/api/users";
+import {
+  useCreateUserLog,
+  useLogByDate,
+  useUpdateUserLog,
+} from "@/features/logs/hooks";
+import { useCurrentUserPlan } from "@/features/user-plan/hooks";
+import { getErrorMessage } from "@/lib/api/client";
 
-type Props = {
-  onLogged?: () => void;
-};
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
 
-export function WeightLogCard({ onLogged }: Props) {
-  const { user } = useUserPlan();
-  const updateProfile = useUserStore((s) => s.updateProfile);
+export function WeightLogCard() {
+  const date = todayIso();
+  const logQ = useLogByDate(date);
+  const currentQ = useCurrentUserPlan(true);
+  const createLog = useCreateUserLog();
+  const updateLog = useUpdateUserLog();
 
   const [weight, setWeight] = useState("");
-  const [saving, setSaving] = useState(false);
+  const existing = logQ.data;
+
+  const saving = createLog.isPending || updateLog.isPending;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!user?.id) {
-      toast.error("ابتدا وارد شو");
+    const n = Number(weight.replace(",", "."));
+    if (!Number.isFinite(n) || n < 30 || n > 300) {
+      toast.error("وزن را بین ۳۰ تا ۳۰۰ وارد کنید");
       return;
     }
 
-    const value = Number(String(weight).replace(",", "."));
-    if (!value || value < 30 || value > 300) {
-      toast.error("وزن معتبر وارد کن (مثلاً ۷۸.۵)");
-      return;
-    }
-
-    setSaving(true);
     try {
-      const payload = {
-        userId: user.id,
-        weight: value,
-        date: new Date().toISOString().split("T")[0],
-      };
-
-      console.log("ADD WEIGHT payload", payload);
-
-      const saved = await addWeightLog(payload);
-      console.log("ADD WEIGHT response", saved);
-
-      // همگام‌سازی user روی API
-      if (user.bodyInfo) {
-        await updateUser(user.id, {
-          bodyInfo: {
-            ...user.bodyInfo,
-            weight: value,
-          },
+      if (existing?.id) {
+        await updateLog.mutateAsync({
+          id: existing.id,
+          input: { weightKg: n },
         });
-
-        updateProfile({
-          bodyInfo: {
-            ...user.bodyInfo,
-            weight: value,
-          },
-        });
-      }
-
-      // خواندن دوباره برای اطمینان
-      const all = await getWeightLogs(user.id);
-
-      if (!all.length) {
-        toast.error("وزن ذخیره شد ولی هنگام خواندن خالی برگشت");
       } else {
-        toast.success("وزن ثبت شد");
+        await createLog.mutateAsync({
+          date,
+          weightKg: n,
+          userPlanId: currentQ.data?.id,
+        });
       }
-
       setWeight("");
-      onLogged?.();
     } catch (err) {
-      console.error("ADD WEIGHT error", err);
-      toast.error("ثبت وزن ناموفق بود");
-    } finally {
-      setSaving(false);
+      toast.error(getErrorMessage(err, "ثبت وزن ناموفق بود"));
     }
   };
 
   return (
-    <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
+    <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
       <CardHeader className="pb-3">
         <div className="flex items-center gap-2">
-          <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center">
-            <Scale className="w-4 h-4 text-primary" />
+          <div className="flex size-9 items-center justify-center rounded-xl bg-primary/10">
+            <Scale className="size-4 text-primary" />
           </div>
-          <CardTitle className="text-base">ثبت وزن امروز</CardTitle>
+          <div className="min-w-0">
+            <CardTitle className="text-base">ثبت وزن امروز</CardTitle>
+            {existing?.weightKg != null ? (
+              <p className="text-xs text-muted-foreground">
+                آخرین ثبت: {Number(existing.weightKg).toLocaleString("fa-IR")}{" "}
+                کیلو
+              </p>
+            ) : null}
+          </div>
         </div>
       </CardHeader>
 
@@ -106,13 +93,18 @@ export function WeightLogCard({ onLogged }: Props) {
             placeholder="مثلاً ۷۸.۵"
             value={weight}
             onChange={(e) => setWeight(e.target.value)}
-            className="flex-1"
+            className="h-11 flex-1 rounded-xl"
+            disabled={saving}
           />
-          <Button type="submit" disabled={saving} className="shrink-0">
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "ثبت"}
+          <Button
+            type="submit"
+            disabled={saving || !weight.trim()}
+            className="h-11 shrink-0 rounded-xl"
+          >
+            {saving ? <Loader2 className="size-4 animate-spin" /> : "ثبت"}
           </Button>
         </form>
-        <p className="text-xs text-muted-foreground mt-2">
+        <p className="mt-2 text-xs text-muted-foreground">
           بعد از ثبت، آمار و نمودار پیشرفت به‌روز می‌شود.
         </p>
       </CardContent>

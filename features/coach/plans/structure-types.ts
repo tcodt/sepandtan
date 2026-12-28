@@ -153,3 +153,21 @@ export const WEEKDAY_FA: Record<number, string> = {
   5: "پنجشنبه",
   6: "جمعه",
 };
+
+export type UpdateDietMealInput = {
+  type?: MealType;
+  priority?: MealPriority;
+  order?: number;
+  notes?: string | null;
+};
+
+export type UpdateDietMealItemInput = {
+  foodId?: string;
+  quantityGrams?: number;
+  notes?: string | null;
+};
+
+export type CopyDietDayInput = {
+  weekday: number;
+  dietPhaseId?: string;
+};

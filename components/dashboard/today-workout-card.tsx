@@ -1,22 +1,40 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+/**
+ * Today workout list on dashboard — exercises from useUserPlan (real user-plan)
+ */
+
+import { useMemo } from "react";
 import Link from "next/link";
-import { Play, Circle, CheckCircle2, ChevronLeft, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { cn } from "@/lib/utils";
-import { useUserPlan } from "@/hooks/use-user-plan";
-import { getWorkoutLogByDate } from "@/lib/api/logs";
-import type { WorkoutLog } from "@/lib/types/plan";
 import { motion } from "framer-motion";
+import {
+  CheckCircle2,
+  Circle,
+  ChevronLeft,
+  Dumbbell,
+  Loader2,
+  Play,
+} from "lucide-react";
+
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Progress } from "@/components/ui/progress";
 import { EmptyState } from "@/components/common/empty-state";
-import { Dumbbell } from "lucide-react";
+import { useUserPlan } from "@/hooks/use-user-plan";
+import { useLogByDate } from "@/features/logs/hooks";
+import { cn } from "@/lib/utils";
+
+function todayIso(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${y}-${m}-${day}`;
+}
 
 export function TodayWorkoutCard() {
   const {
-    user,
+    plan,
     todayDay,
     currentDayNumber,
     isLoading,
@@ -24,46 +42,31 @@ export function TodayWorkoutCard() {
     noPlan,
     error,
   } = useUserPlan();
-  const [todayLog, setTodayLog] = useState<WorkoutLog | null>(null);
 
-  useEffect(() => {
-    if (!user?.id) return;
+  const logQ = useLogByDate(todayIso());
 
-    const today = new Date().toISOString().split("T")[0];
-
-    const load = () => {
-      getWorkoutLogByDate(user.id, today)
-        .then((log) => setTodayLog(log))
-        .catch(() => setTodayLog(null));
-    };
-
-    load();
-
-    // وقتی کاربر از صفحه تمرین برمی‌گردد
-    const onFocus = () => load();
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", () => {
-      if (document.visibilityState === "visible") load();
-    });
-
-    return () => {
-      window.removeEventListener("focus", onFocus);
-    };
-  }, [user?.id, todayDay?.dayNumber]);
-
-  const completedMap = useMemo(() => {
-    const map = new Map<string, boolean>();
-    todayLog?.exercises?.forEach((ex) => {
-      map.set(String(ex.exerciseId), !!ex.completed);
-    });
-    return map;
-  }, [todayLog]);
+  const completedCount = useMemo(() => {
+    const planned = todayDay?.exercises?.length ?? 0;
+    if (!planned) return 0;
+    const log = logQ.data;
+    if (!log) return 0;
+    // Prefer doneExercises from real log; fallback to unCompleted list
+    if (typeof log.doneExercises === "number") {
+      return Math.min(planned, Math.max(0, log.doneExercises));
+    }
+    if (Array.isArray(log.unCompletedExerciseIds)) {
+      const incomplete = new Set(log.unCompletedExerciseIds.map(String));
+      return todayDay!.exercises.filter((ex) => !incomplete.has(String(ex.id)))
+        .length;
+    }
+    return 0;
+  }, [logQ.data, todayDay]);
 
   if (isLoading) {
     return (
-      <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
+      <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
         <CardContent className="flex items-center justify-center py-16">
-          <Loader2 className="w-6 h-6 animate-spin text-primary" />
+          <Loader2 className="size-6 animate-spin text-primary" />
         </CardContent>
       </Card>
     );
@@ -71,24 +74,24 @@ export function TodayWorkoutCard() {
 
   if (noPlan || error || !hasPlan || !todayDay) {
     return (
-      <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
+      <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
         <CardContent>
           <motion.div
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
           >
             <EmptyState
-              icon={<Dumbbell className="w-5 h-5" />}
+              icon={<Dumbbell className="size-5" />}
               title={
-                noPlan ? "هنوز برنامه فعالی نداری" : "برنامه امروز آماده نیست"
+                noPlan ? "هنوز برنامه فعالی ندارید" : "برنامه امروز آماده نیست"
               }
               description={
                 error
-                  ? "خطا در بارگذاری برنامه."
-                  : "اول یک برنامه فعال داشته باش تا تمرین روزانه نمایش داده شود."
+                  ? "بارگذاری برنامه با مشکل روبه‌رو شد."
+                  : "با داشتن برنامه فعال، تمرین روزانه اینجا نمایش داده می‌شود."
               }
-              actionLabel={noPlan ? "مشاهده برنامه‌ها" : "ساخت برنامه"}
-              actionHref={noPlan ? "/plans" : "/onboarding"}
+              actionLabel={noPlan ? "مشاهده برنامه‌ها" : "مشاهده مربیان"}
+              actionHref={noPlan ? "/plans" : "/coaches"}
               className="py-8"
             />
           </motion.div>
@@ -98,34 +101,32 @@ export function TodayWorkoutCard() {
   }
 
   const exercises = todayDay.exercises;
-  const completedCount = exercises.filter((item) =>
-    completedMap.get(item.exerciseId),
-  ).length;
   const total = exercises.length;
   const progress = total > 0 ? (completedCount / total) * 100 : 0;
   const allDone = total > 0 && completedCount === total;
+  const planHref = plan?.id
+    ? `/plans/${encodeURIComponent(plan.id)}`
+    : "/plans";
 
   return (
-    <Card className="border-border bg-card/80 dark:bg-card/60 backdrop-blur-sm">
-      <CardHeader className="pb-3 flex flex-row items-start justify-between gap-3">
+    <Card className="border-border bg-card/80 backdrop-blur-sm dark:bg-card/60">
+      <CardHeader className="flex flex-row items-start justify-between gap-3 pb-3">
         <div>
-          <CardTitle className="text-base sm:text-lg">
-            {todayDay.isRestDay ? "روز ریکاوری" : "برنامه امروز"}
-          </CardTitle>
-          <p className="text-xs text-muted-foreground mt-1">
-            روز {currentDayNumber} — {todayDay.title}
-            {todayDay.focus ? ` · ${todayDay.focus}` : ""}
+          <CardTitle className="text-base sm:text-lg">برنامه امروز</CardTitle>
+          <p className="mt-1 text-xs text-muted-foreground">
+            روز {Number(currentDayNumber).toLocaleString("fa-IR")}
+            {todayDay.title ? ` · ${todayDay.title}` : ""}
           </p>
-          <p className="text-xs text-muted-foreground mt-1">
+          <p className="mt-1 text-xs text-muted-foreground">
             {completedCount.toLocaleString("fa-IR")} از{" "}
-            {total.toLocaleString("fa-IR")} حرکت انجام شده
+            {total.toLocaleString("fa-IR")} حرکت
           </p>
         </div>
 
-        <Button asChild size="sm" className="gap-1.5 shrink-0">
-          <Link href="/workout/today">
-            <Play className="w-3.5 h-3.5" />
-            {allDone ? "مشاهده" : "ادامه تمرین"}
+        <Button asChild size="sm" className="shrink-0 gap-1.5 rounded-xl">
+          <Link href={planHref}>
+            <Play className="size-3.5" />
+            {allDone ? "مشاهده" : "ادامه"}
           </Link>
         </Button>
       </CardHeader>
@@ -134,46 +135,54 @@ export function TodayWorkoutCard() {
         <Progress value={progress} className="h-2" />
 
         <div className="space-y-2">
-          {exercises.map((item) => {
-            const done = !!completedMap.get(item.exerciseId);
+          {exercises.map((item, index) => {
+            const done = index < completedCount;
+            const setsReps = [
+              item.sets != null
+                ? `${Number(item.sets).toLocaleString("fa-IR")} ست`
+                : null,
+              item.reps != null ? String(item.reps) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ");
+
             return (
               <div
-                key={`${item.exerciseId}-${item.name}`}
+                key={item.id}
                 className={cn(
-                  "flex items-center gap-3 p-3 rounded-xl border",
+                  "flex items-center gap-3 rounded-xl border p-3",
                   done
                     ? "border-primary/30 bg-primary/5"
                     : "border-border bg-background",
                 )}
               >
                 {done ? (
-                  <CheckCircle2 className="w-5 h-5 text-primary shrink-0" />
+                  <CheckCircle2 className="size-5 shrink-0 text-primary" />
                 ) : (
-                  <Circle className="w-5 h-5 text-muted-foreground shrink-0" />
+                  <Circle className="size-5 shrink-0 text-muted-foreground" />
                 )}
-                <div className="flex-1 min-w-0">
+                <div className="min-w-0 flex-1">
                   <p
                     className={cn(
-                      "text-sm font-medium truncate",
+                      "truncate text-sm font-medium",
                       done ? "text-primary" : "text-foreground",
                     )}
                   >
                     {item.name}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {item.sets} × {item.reps}
-                    {item.muscle ? ` · ${item.muscle}` : ""}
-                  </p>
+                  {setsReps ? (
+                    <p className="text-xs text-muted-foreground">{setsReps}</p>
+                  ) : null}
                 </div>
               </div>
             );
           })}
         </div>
 
-        <Button asChild variant="outline" className="w-full gap-2">
-          <Link href="/workout/today">
-            {allDone ? "مرور تمرین امروز" : "شروع / ادامه تمرین"}
-            <ChevronLeft className="w-4 h-4" />
+        <Button asChild variant="outline" className="w-full gap-2 rounded-xl">
+          <Link href={planHref}>
+            {allDone ? "مرور برنامه" : "مشاهده کامل برنامه"}
+            <ChevronLeft className="size-4" />
           </Link>
         </Button>
       </CardContent>

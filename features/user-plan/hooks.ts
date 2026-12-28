@@ -6,6 +6,7 @@ import { getErrorMessage } from "@/lib/api/client";
 import {
   activateUserPlanAsCoach,
   cancelUserPlanAsCoach,
+  updateUserPlanDatesAsCoach,
   createDraftFromRequest,
   fetchCoachUserPlanDetail,
   fetchCoachUserPlans,
@@ -14,7 +15,11 @@ import {
   fetchUserPlanDiet,
   fetchUserPlanWorkout,
 } from "./api";
-import type { ActivateUserPlanInput, CoachUserPlanFilters } from "./types";
+import type {
+  ActivateUserPlanInput,
+  UpdateUserPlanDatesInput,
+  CoachUserPlanFilters,
+} from "./types";
 
 export const userPlanKeys = {
   all: ["user-plan"] as const,
@@ -119,6 +124,25 @@ export function useCancelUserPlanAsCoach() {
       await qc.invalidateQueries({ queryKey: userPlanKeys.all });
     },
     onError: (e) => toast.error(getErrorMessage(e, "لغو برنامه ناموفق بود")),
+  });
+}
+
+export function useUpdateUserPlanDatesAsCoach() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      id,
+      input,
+    }: {
+      id: string;
+      input: UpdateUserPlanDatesInput;
+    }) => updateUserPlanDatesAsCoach(id, input),
+    onSuccess: async () => {
+      toast.success("تاریخ برنامه به‌روزرسانی شد");
+      await qc.invalidateQueries({ queryKey: userPlanKeys.all });
+    },
+    onError: (e) =>
+      toast.error(getErrorMessage(e, "تغییر تاریخ برنامه ناموفق بود")),
   });
 }
 
