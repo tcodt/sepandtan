@@ -53,6 +53,9 @@ import {
   ChevronLeft,
   Command,
   Sparkles,
+  Settings2,
+  ImageIcon,
+  FileSearch,
 } from "lucide-react";
 
 import { useAuth } from "@/features/auth/hooks/use-auth";
@@ -194,6 +197,15 @@ const navGroups: NavGroup[] = [
       { href: "/admin/countries", label: "کشورها", icon: Globe2 },
       { href: "/admin/province", label: "استان و شهر", icon: MapPinned },
       { href: "/admin/media", label: "رسانه", icon: Images },
+    ],
+  },
+  {
+    id: "site-content",
+    label: "سایت و محتوا",
+    items: [
+      { href: "/admin/settings", label: "تنظیمات سایت", icon: Settings2 },
+      { href: "/admin/banners", label: "بنرها", icon: ImageIcon },
+      { href: "/admin/seo", label: "سئو و صفحات", icon: FileSearch },
     ],
   },
   {
@@ -346,6 +358,9 @@ function NavList({
   searchRef?: React.RefObject<HTMLInputElement | null>;
 }) {
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const navRef = useRef<HTMLElement | null>(null);
+  const activeRef = useRef<HTMLAnchorElement | null>(null);
+  const didInitialScroll = useRef(false);
 
   const filteredGroups = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -366,6 +381,49 @@ function NavList({
     setCollapsed((c) => ({ ...c, [id]: !c[id] }));
 
   const hasQuery = query.trim().length > 0;
+
+  /* ---------------------------------------------------------------------- */
+  /*  Smart auto-scroll: keep the active item comfortably in view           */
+  /* ---------------------------------------------------------------------- */
+  useEffect(() => {
+    const nav = navRef.current;
+    const active = activeRef.current;
+    if (!nav || !active) return;
+
+    // Wait a frame so layout (incl. expanded groups) is settled.
+    const raf = requestAnimationFrame(() => {
+      const navRect = nav.getBoundingClientRect();
+      const itemRect = active.getBoundingClientRect();
+
+      // Where the item currently sits relative to the visible nav viewport.
+      const itemTop = itemRect.top - navRect.top + nav.scrollTop;
+      const itemBottom = itemTop + itemRect.height;
+
+      // Comfort zone: keep the item within the middle band of the viewport
+      // so it never sits flush against the edges (which feels jarring).
+      const comfortTop = nav.scrollTop + nav.clientHeight * 0.25;
+      const comfortBottom = nav.scrollTop + nav.clientHeight * 0.75;
+
+      const isInComfortZone =
+        itemTop >= comfortTop && itemBottom <= comfortBottom;
+
+      // On very first load, always center; afterwards only nudge if needed.
+      const shouldScroll = !didInitialScroll.current || !isInComfortZone;
+      didInitialScroll.current = true;
+
+      if (!shouldScroll) return;
+
+      // Center the active item in the nav viewport.
+      const target = itemTop - nav.clientHeight / 2 + itemRect.height / 2;
+
+      nav.scrollTo({
+        top: Math.max(0, target),
+        behavior: "smooth",
+      });
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, [pathname, query, filteredGroups]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -403,8 +461,10 @@ function NavList({
 
       {/* Groups */}
       <nav
+        ref={navRef}
         className={cn(
           "min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-3",
+          "scroll-smooth",
           "scrollbar-thin [scrollbar-color:transparent_transparent]",
           "hover:[scrollbar-color:rgba(148,163,184,0.35)_transparent]",
           "[&::-webkit-scrollbar]:w-1.5 [&::-webkit-scrollbar]:bg-transparent",
@@ -455,6 +515,7 @@ function NavList({
                         key={item.href}
                         href={item.href}
                         onClick={onNavigate}
+                        ref={active ? activeRef : undefined}
                         aria-current={active ? "page" : undefined}
                         className={cn(
                           "group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium",

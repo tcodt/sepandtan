@@ -104,36 +104,20 @@ export const useUserStore = create<UserState>()(
       },
 
       setAuthFromBackend: (incoming) => {
-        const current = get().user;
-        let nextUser = incoming;
-
         /**
-         * Preserve in-flight professional application while backend still
-         * returns USER/trainee. When backend promotes to COACH/STORE,
-         * accept mapped profile (approved) so session gate can redirect.
+         * Trust backend role after login/refresh.
+         * Do NOT keep local pending coach/seller when API says USER/trainee —
+         * that path broke admin demote/reject (user stayed "pending coach").
+         * professionalLocksByUserId still enforces coach↔seller exclusion.
          */
-        if (
-          current &&
-          current.id === incoming.id &&
-          current.roleStatus === "pending" &&
-          (current.role === "coach" || current.role === "seller")
-        ) {
-          const stillTrainee =
-            incoming.role === "trainee" ||
-            incoming.role === ("user" as typeof incoming.role);
+        const nextUser: UserProfile = { ...incoming };
 
-          if (stillTrainee) {
-            nextUser = {
-              ...incoming,
-              role: current.role,
-              roles: [current.role],
-              roleStatus: "pending",
-              professionalRoleLock:
-                current.professionalRoleLock ??
-                (current.role === "coach" ? "coach" : "seller"),
-            };
-          }
-          // else: backend already set coach/seller → keep incoming (panel access)
+        if (nextUser.role === "trainee") {
+          // Stale pending from requestRole must not survive a USER token
+          nextUser.roleStatus =
+            nextUser.roleStatus === "pending"
+              ? "approved"
+              : nextUser.roleStatus || "approved";
         }
 
         const merged = withLock(nextUser, get().professionalLocksByUserId);

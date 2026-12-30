@@ -137,6 +137,11 @@ function asOptionalString(value: unknown): string | undefined {
   return undefined;
 }
 
+/**
+ * Onboarding is an explicit trainee flow.
+ * Do NOT treat coach/seller application profile fields (height, city, …)
+ * as completed fitness onboarding.
+ */
 function resolveOnboarding(role: UserRole, profile?: ProfileDto | null) {
   if (role !== "trainee") {
     return {
@@ -146,6 +151,7 @@ function resolveOnboarding(role: UserRole, profile?: ProfileDto | null) {
     };
   }
 
+  // Trust backend flag only
   if (profile?.onboardingCompleted === true) {
     return {
       onboardingCompleted: true,
@@ -154,25 +160,7 @@ function resolveOnboarding(role: UserRole, profile?: ProfileDto | null) {
     };
   }
 
-  const bodyInfo = extractBodyInfo(profile ?? null);
-  const equipment = mapTrainingLocation(profile?.trainingLocation);
-
-  if (bodyInfo && equipment) {
-    return {
-      onboardingCompleted: true,
-      onboardingStatus: "completed" as const,
-      currentOnboardingStep: 0,
-    };
-  }
-
-  if (bodyInfo || equipment) {
-    return {
-      onboardingCompleted: false,
-      onboardingStatus: "in_progress" as const,
-      currentOnboardingStep: bodyInfo ? 2 : 1,
-    };
-  }
-
+  // Explicit false / missing → not finished (ignore partial body from other forms)
   return {
     onboardingCompleted: false,
     onboardingStatus: "not_started" as const,

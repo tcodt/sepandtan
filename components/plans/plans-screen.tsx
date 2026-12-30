@@ -16,6 +16,7 @@ import {
   Salad,
   Sparkles,
   LayoutGrid,
+  ChevronLeft,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -73,87 +74,97 @@ function PlanCard({
   const start = formatDate(plan.startDate);
   const end = formatDate(plan.endDate);
   const coachName = plan.coach?.name;
+  const href = `/plans/${encodeURIComponent(plan.id)}`;
 
   return (
-    <Card
-      className={cn(
-        "border-border/70 transition-shadow",
-        highlight && "border-primary/40 shadow-sm ring-1 ring-primary/15",
-      )}
+    <Link
+      href={href}
+      className="block rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
     >
-      <CardContent className="space-y-3 p-4">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 space-y-1.5">
-            <p className="font-semibold leading-snug">{plan.title}</p>
-            <div className="flex flex-wrap gap-1.5">
-              <Badge
-                variant="outline"
-                className={cn(
-                  "h-5 text-[10px] font-medium",
-                  STATUS_STYLE[plan.status],
-                )}
-              >
-                {STATUS_FA[plan.status]}
-              </Badge>
-              {plan.type ? (
-                <Badge variant="secondary" className="h-5 text-[10px]">
-                  {plan.type === "WORKOUT"
-                    ? "تمرین"
-                    : plan.type === "DIET"
-                      ? "تغذیه"
-                      : "ترکیبی"}
+      <Card
+        className={cn(
+          "h-full border-border/70 transition-shadow hover:border-primary/30 hover:shadow-sm",
+          highlight && "border-primary/40 shadow-sm ring-1 ring-primary/15",
+        )}
+      >
+        <CardContent className="space-y-3 p-4">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0 space-y-1.5">
+              <p className="font-semibold leading-snug">{plan.title}</p>
+              <div className="flex flex-wrap gap-1.5">
+                <Badge
+                  variant="outline"
+                  className={cn(
+                    "h-5 text-[10px] font-medium",
+                    STATUS_STYLE[plan.status],
+                  )}
+                >
+                  {STATUS_FA[plan.status]}
                 </Badge>
+                {plan.type ? (
+                  <Badge variant="secondary" className="h-5 text-[10px]">
+                    {plan.type === "WORKOUT"
+                      ? "تمرین"
+                      : plan.type === "DIET"
+                        ? "تغذیه"
+                        : "ترکیبی"}
+                  </Badge>
+                ) : null}
+                {plan.source ? (
+                  <Badge variant="outline" className="h-5 text-[10px]">
+                    {plan.source === "COACH"
+                      ? "مربی"
+                      : plan.source === "AI"
+                        ? "هوش مصنوعی"
+                        : "سایت"}
+                  </Badge>
+                ) : null}
+              </div>
+            </div>
+            <ChevronLeft
+              className="size-4 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
+            {start || end ? (
+              <span className="inline-flex items-center gap-1">
+                <Calendar className="size-3.5" aria-hidden />
+                {start ?? "شروع نامشخص"}
+                {end ? ` تا ${end}` : ""}
+              </span>
+            ) : null}
+            {coachName ? (
+              <span className="inline-flex items-center gap-1">
+                <User className="size-3.5" aria-hidden />
+                {coachName}
+              </span>
+            ) : null}
+          </div>
+
+          {"hasWorkout" in plan || "hasDiet" in plan ? (
+            <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
+              {"hasWorkout" in plan && plan.hasWorkout ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
+                  <Dumbbell className="size-3.5" /> تمرین
+                </span>
               ) : null}
-              {plan.source ? (
-                <Badge variant="outline" className="h-5 text-[10px]">
-                  {plan.source === "COACH"
-                    ? "مربی"
-                    : plan.source === "AI"
-                      ? "هوش مصنوعی"
-                      : "سایت"}
-                </Badge>
+              {"hasDiet" in plan && plan.hasDiet ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
+                  <Salad className="size-3.5" /> تغذیه
+                </span>
+              ) : null}
+              {"currentWeek" in plan && plan.currentWeek != null ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
+                  هفته {Number(plan.currentWeek).toLocaleString("fa-IR")}
+                </span>
               ) : null}
             </div>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap gap-3 text-[11px] text-muted-foreground">
-          {start || end ? (
-            <span className="inline-flex items-center gap-1">
-              <Calendar className="size-3.5" aria-hidden />
-              {start ?? "—"}
-              {end ? ` تا ${end}` : ""}
-            </span>
           ) : null}
-          {coachName ? (
-            <span className="inline-flex items-center gap-1">
-              <User className="size-3.5" aria-hidden />
-              {coachName}
-            </span>
-          ) : null}
-        </div>
-
-        {"hasWorkout" in plan || "hasDiet" in plan ? (
-          <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
-            {"hasWorkout" in plan && plan.hasWorkout ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
-                <Dumbbell className="size-3.5" /> تمرین
-              </span>
-            ) : null}
-            {"hasDiet" in plan && plan.hasDiet ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
-                <Salad className="size-3.5" /> تغذیه
-              </span>
-            ) : null}
-            {"currentWeek" in plan && plan.currentWeek != null ? (
-              <span className="inline-flex items-center gap-1 rounded-lg bg-muted/50 px-2 py-1">
-                هفته {Number(plan.currentWeek).toLocaleString("fa-IR")}
-              </span>
-            ) : null}
-          </div>
-        ) : null}
-      </CardContent>
-    </Card>
+        </CardContent>
+      </Card>
+    </Link>
   );
 }
 
@@ -287,8 +298,8 @@ export function PlansScreen() {
               }
               description={
                 tab === "active"
-                  ? "پس از فعال‌سازی توسط مربی یا خرید اشتراک، برنامه اینجا دیده می‌شود."
-                  : "از مربیان درخواست برنامه بفرست یا اشتراک مناسب را انتخاب کن."
+                  ? "پس از فعال‌سازی توسط مربی یا آماده‌سازی برنامه، اینجا دیده می‌شود."
+                  : "از مربیان درخواست برنامه بفرست یا از صفحه اشتراک شروع کن."
               }
               actionLabel="مشاهده مربیان"
               actionHref="/coaches"

@@ -1,19 +1,25 @@
 "use client";
 
+/**
+ * Role selection — trainee / coach apply / seller apply
+ * Pending coach|seller → /role-pending?type=
+ */
+
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Dumbbell, Users, Store, Loader2, Lock } from "lucide-react";
+import {
+  Dumbbell,
+  Users,
+  Store,
+  Loader2,
+  Lock,
+  Sparkles,
+  ChevronLeft,
+} from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { useUserStore } from "@/lib/store/user-store";
 import { useRequireAuth } from "@/hooks/use-require-auth";
 import { canRequestProfessionalRole, lockFromRole } from "@/lib/role-lock";
@@ -27,25 +33,25 @@ import type { UserProfile } from "@/lib/types/plan";
 const roles = [
   {
     id: "trainee" as const,
-    title: "ورزشکار / کارآموز",
+    title: "ورزشکار",
     description:
-      "می‌خوام برنامه تمرینی و غذایی شخصی‌سازی‌شده بگیرم و پیشرفت کنم",
+      "برنامه تمرین و تغذیه شخصی می‌خواهم و پیشرفت خودم را پیگیری می‌کنم",
     icon: Dumbbell,
-    color: "bg-primary/10 text-primary",
+    tone: "bg-primary/10 text-primary border-primary/20",
   },
   {
     id: "coach" as const,
     title: "مربی",
-    description: "می‌خوام به عنوان مربی برنامه بفروشم و شاگرد داشته باشم",
+    description: "می‌خواهم به عنوان مربی شاگرد داشته باشم و برنامه طراحی کنم",
     icon: Users,
-    color: "bg-blue-500/10 text-blue-600 dark:text-blue-400",
+    tone: "bg-sky-500/10 text-sky-700 border-sky-500/20 dark:text-sky-300",
   },
   {
     id: "seller" as const,
     title: "فروشنده",
-    description: "می‌خوام محصولات و مکمل‌های ورزشی بفروشم",
+    description: "می‌خواهم محصولات ورزشی را در فروشگاه سپندتن عرضه کنم",
     icon: Store,
-    color: "bg-amber-500/10 text-amber-600 dark:text-amber-400",
+    tone: "bg-amber-500/10 text-amber-800 border-amber-500/20 dark:text-amber-300",
   },
 ];
 
@@ -68,7 +74,6 @@ export default function RoleSelectionPage() {
 
   const lock = user?.professionalRoleLock ?? lockFromRole(user?.role) ?? null;
 
-  // TS: user ممکن است null باشد
   const coachGate = user
     ? canRequestProfessionalRole(user as UserProfile, "coach")
     : DENIED;
@@ -149,117 +154,150 @@ export default function RoleSelectionPage() {
     }
   };
 
+  const isRoleDisabled = (id: SelectableRole) => {
+    if (id === "coach") return !coachGate.ok;
+    if (id === "seller") return !sellerGate.ok;
+    return false;
+  };
+
   if (isLoading || !isAuthenticated) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-background">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+      <div
+        dir="rtl"
+        className="flex min-h-dvh items-center justify-center bg-background"
+      >
+        <Loader2
+          className="size-8 animate-spin text-primary"
+          aria-label="بارگذاری"
+        />
       </div>
     );
   }
 
   return (
-    <div
-      dir="rtl"
-      className="flex min-h-screen items-center justify-center bg-background p-4"
-    >
-      <motion.div
-        initial={{ opacity: 0, y: 16 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.4 }}
-        className="w-full max-w-lg"
-      >
-        <Card className="border-border shadow-lg">
-          <CardHeader className="space-y-2 text-center">
-            <CardTitle className="text-xl">مسیر خود را انتخاب کنید</CardTitle>
-            <CardDescription>
-              مربی و فروشنده پس از تأیید ادمین فعال می‌شوند و قابل تعویض هم‌زمان
-              نیستند
-            </CardDescription>
-            {lock ? (
-              <p className="flex items-center justify-center gap-1 text-xs text-amber-600 dark:text-amber-400">
-                <Lock className="h-3.5 w-3.5" />
-                قفل فعلی: {lock === "coach" ? "مربی" : "فروشنده"}
-              </p>
-            ) : null}
-          </CardHeader>
-          <CardContent className="space-y-3">
-            {roles.map((role) => {
-              const Icon = role.icon;
-              const isSelected = selected === role.id;
+    <div dir="rtl" className="min-h-dvh bg-background">
+      <section className="relative overflow-hidden border-b border-border/60">
+        <div className="pointer-events-none absolute inset-0" aria-hidden>
+          <div className="absolute -inset-e-20 top-0 size-72 rounded-full bg-primary/15 blur-3xl" />
+          <div className="absolute -inset-s-16 bottom-0 size-56 rounded-full bg-emerald-500/10 blur-3xl" />
+        </div>
 
-              let disabled = isSubmitting;
-              let hint: string | null = null;
+        <div className="relative mx-auto max-w-lg px-4 py-10 text-center sm:px-6 sm:py-14">
+          <motion.div
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.35 }}
+          >
+            <span className="mb-3 inline-flex items-center gap-1.5 rounded-full border border-primary/25 bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+              <Sparkles className="size-3.5" aria-hidden />
+              شروع در سپندتن
+            </span>
+            <h1 className="text-balance text-2xl font-bold tracking-tight sm:text-3xl">
+              نقش خود را انتخاب کن
+            </h1>
+            <p className="mx-auto mt-2 max-w-sm text-sm leading-relaxed text-muted-foreground">
+              ورزشکار، مربی یا فروشنده. مربی و فروشنده بعد از بررسی تیم سپندتن
+              فعال می‌شوند.
+            </p>
+          </motion.div>
+        </div>
+      </section>
 
-              if (role.id === "coach" && !coachGate.ok) {
-                disabled = true;
-                hint = coachGate.message;
-              }
-              if (role.id === "seller" && !sellerGate.ok) {
-                disabled = true;
-                hint = sellerGate.message;
-              }
+      <div className="mx-auto max-w-lg space-y-4 px-4 py-6 sm:px-6 sm:py-8">
+        {lock ? (
+          <div className="rounded-2xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm leading-relaxed text-amber-900 dark:text-amber-200">
+            <span className="inline-flex items-center gap-1.5 font-semibold">
+              <Lock className="size-3.5" />
+              محدودیت نقش
+            </span>
+            <p className="mt-1 text-xs opacity-90">
+              به دلیل سابقه نقش حرفه‌ای قبلی، برخی گزینه‌ها ممکن است در دسترس
+              نباشند.
+            </p>
+          </div>
+        ) : null}
 
-              return (
+        <ul className="space-y-3">
+          {roles.map((role, i) => {
+            const Icon = role.icon;
+            const active = selected === role.id;
+            const disabled = isRoleDisabled(role.id);
+            return (
+              <motion.li
+                key={role.id}
+                initial={{ opacity: 0, y: 8 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ delay: i * 0.05 }}
+              >
                 <button
-                  key={role.id}
                   type="button"
-                  disabled={disabled}
+                  disabled={disabled || isSubmitting}
                   onClick={() => setSelected(role.id)}
                   className={cn(
-                    "w-full rounded-xl border p-4 text-start transition-colors",
-                    "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/40",
-                    isSelected
-                      ? "border-primary bg-primary/5"
-                      : "border-border hover:bg-muted/40",
-                    disabled && "cursor-not-allowed opacity-50",
+                    "w-full rounded-2xl border p-4 text-start transition-colors",
+                    active
+                      ? "border-primary bg-primary/5 ring-1 ring-primary/25"
+                      : "border-border/70 bg-card hover:border-primary/30",
+                    disabled && "cursor-not-allowed opacity-55",
                   )}
                 >
-                  <div className="flex gap-3">
+                  <div className="flex items-start gap-3">
                     <span
                       className={cn(
-                        "flex h-10 w-10 shrink-0 items-center justify-center rounded-lg",
-                        role.color,
+                        "flex size-11 shrink-0 items-center justify-center rounded-xl border",
+                        role.tone,
                       )}
                     >
-                      {disabled && role.id !== "trainee" ? (
-                        <Lock className="h-5 w-5" />
-                      ) : (
-                        <Icon className="h-5 w-5" />
-                      )}
+                      <Icon className="size-5" aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold">{role.title}</p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-semibold text-foreground">
+                          {role.title}
+                        </p>
+                        {disabled ? (
+                          <Lock className="size-3.5 text-muted-foreground" />
+                        ) : null}
+                      </div>
+                      <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
                         {role.description}
                       </p>
-                      {hint ? (
-                        <p className="mt-1 text-[11px] text-destructive">
-                          {hint}
+                      {disabled && role.id === "coach" && !coachGate.ok ? (
+                        <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                          {coachGate.message}
+                        </p>
+                      ) : null}
+                      {disabled && role.id === "seller" && !sellerGate.ok ? (
+                        <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                          {sellerGate.message}
                         </p>
                       ) : null}
                     </div>
                   </div>
                 </button>
-              );
-            })}
+              </motion.li>
+            );
+          })}
+        </ul>
 
-            <Button
-              className="mt-2 w-full"
-              disabled={!selected || isSubmitting}
-              onClick={() => void handleContinue()}
-            >
-              {isSubmitting ? (
-                <>
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  در حال ثبت…
-                </>
-              ) : (
-                "ادامه"
-              )}
-            </Button>
-          </CardContent>
-        </Card>
-      </motion.div>
+        <Button
+          type="button"
+          className="h-12 w-full rounded-xl text-base font-semibold"
+          disabled={!selected || isSubmitting}
+          onClick={() => void handleContinue()}
+        >
+          {isSubmitting ? (
+            <Loader2 className="me-2 size-4 animate-spin" />
+          ) : (
+            <ChevronLeft className="me-1 size-4" />
+          )}
+          ادامه
+        </Button>
+
+        <p className="text-center text-[11px] text-muted-foreground">
+          نقش مربی و فروشنده متقابل‌اند و پس از تأیید قابل استفاده در پنل هستند.
+        </p>
+      </div>
     </div>
   );
 }

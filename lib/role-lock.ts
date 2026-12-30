@@ -9,11 +9,15 @@ export function lockFromRole(
   role: UserRole | BackendRole | string | null | undefined,
 ): ProfessionalRoleLock | null {
   if (role === "coach" || role === "COACH") return "coach";
-  if (role === "seller" || role === "STORE") return "seller";
+  if (role === "seller" || role === "STORE" || role === "store")
+    return "seller";
   return null;
 }
 
-/** قفل قبلی هرگز با null پاک نمی‌شود */
+/**
+ * Previous lock wins — coach ⟂ seller for life of this client memory.
+ * Backend history is source of truth when available.
+ */
 export function mergeProfessionalLock(
   previous: ProfessionalRoleLock | null | undefined,
   nextFromRole: ProfessionalRoleLock | null | undefined,
@@ -25,7 +29,15 @@ export function canRequestProfessionalRole(
   user: UserProfile,
   target: "coach" | "seller",
 ): { ok: boolean; message: string } {
+  const lock = user.professionalRoleLock ?? lockFromRole(user.role);
+
   if (target === "coach") {
+    if (lock === "seller") {
+      return {
+        ok: false,
+        message: "با سابقه نقش فروشنده امکان درخواست مربیگری وجود ندارد.",
+      };
+    }
     if (user.role === "coach" && user.roleStatus === "pending") {
       return {
         ok: false,
@@ -41,8 +53,31 @@ export function canRequestProfessionalRole(
         message: "با نقش فروشنده امکان درخواست مربیگری نیست",
       };
     }
+    return { ok: true, message: "" };
   }
-  // مشابه seller...
+
+  // seller / store
+  if (lock === "coach") {
+    return {
+      ok: false,
+      message: "با سابقه نقش مربی امکان درخواست فروشندگی وجود ندارد.",
+    };
+  }
+  if (user.role === "seller" && user.roleStatus === "pending") {
+    return {
+      ok: false,
+      message: "درخواست فروشندگی شما در حال بررسی است",
+    };
+  }
+  if (user.role === "seller" && user.roleStatus === "approved") {
+    return { ok: false, message: "شما هم‌اکنون فروشنده هستید" };
+  }
+  if (user.role === "coach") {
+    return {
+      ok: false,
+      message: "با نقش مربی امکان درخواست فروشندگی نیست",
+    };
+  }
   return { ok: true, message: "" };
 }
 
@@ -83,7 +118,7 @@ export function canAdminAssignRole(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Admin session memory (تا وقتی بک‌اند history بدهد)                        */
+/* Admin session memory (until backend exposes role history)                  */
 /* -------------------------------------------------------------------------- */
 
 const ADMIN_LOCKS_KEY = "sepandtan_admin_role_locks";
@@ -115,6 +150,7 @@ export function saveAdminRoleLocks(
   }
 }
 
+/** Call only after successful APPROVED (not reject/pending). */
 export function rememberAdminRoleLock(
   userId: string,
   lock: ProfessionalRoleLock,

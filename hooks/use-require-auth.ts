@@ -99,7 +99,7 @@ export function useRequireAuth(options: Options = {}) {
           router.replace(
             user.roleStatus === "approved"
               ? redirectToSeller
-              : redirectToRolePending,
+              : `${redirectToRolePending}?type=seller`,
           );
           return;
         }
@@ -107,7 +107,7 @@ export function useRequireAuth(options: Options = {}) {
           router.replace(
             user.roleStatus === "approved"
               ? redirectToCoach
-              : redirectToRolePending,
+              : `${redirectToRolePending}?type=coach`,
           );
           return;
         }
@@ -130,7 +130,7 @@ export function useRequireAuth(options: Options = {}) {
         router.replace(
           user.roleStatus === "approved"
             ? redirectToSeller
-            : redirectToRolePending,
+            : `${redirectToRolePending}?type=seller`,
         );
         return;
       }

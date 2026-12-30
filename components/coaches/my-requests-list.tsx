@@ -89,7 +89,7 @@ const STATUS_META: Record<
 };
 
 function formatDate(iso: string | null | undefined) {
-  if (!iso) return "—";
+  if (!iso) return "";
   try {
     return new Date(iso).toLocaleDateString("fa-IR", {
       year: "numeric",

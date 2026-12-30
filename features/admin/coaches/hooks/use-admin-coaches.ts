@@ -8,7 +8,11 @@ import {
   fetchAdminCoaches,
   updateCoachByAdmin,
 } from "../api";
-import type { AdminCoachesFilters, UpdateCoachByAdminPayload } from "../types";
+import type {
+  AdminCoachesFilters,
+  UpdateCoachByAdminPayload,
+  UpdateCoachByAdminResult,
+} from "../types";
 import { getErrorMessage } from "@/lib/api/client";
 import { adminUsersKeys } from "@/features/admin/users/hooks/use-admin-users";
 import { rememberAdminRoleLock } from "@/lib/role-lock";
@@ -40,9 +44,10 @@ export function useUpdateCoachByAdmin() {
       coachId: string;
       payload: UpdateCoachByAdminPayload;
       userId?: string | null;
-    }) => updateCoachByAdmin(coachId, payload, { userId }),
+    }): Promise<UpdateCoachByAdminResult> =>
+      updateCoachByAdmin(coachId, payload, { userId }),
 
-    onSuccess: async (data, vars) => {
+    onSuccess: async (data: UpdateCoachByAdminResult, vars) => {
       const status = vars.payload.status;
       const userId = vars.userId?.trim() || data.userId;
       const roleSynced = data.roleSynced === true;
@@ -52,7 +57,9 @@ export function useUpdateCoachByAdmin() {
       if (status === "APPROVED") {
         if (userId) rememberAdminRoleLock(userId, "coach");
         if (roleSynced) {
-          toast.success("مربی تأیید شد و نقش مربی برای کاربر ثبت شد");
+          toast.success(
+            "مربی تأیید شد. از کاربر بخواهید یک‌بار خارج شود و دوباره وارد شود تا توکن نقش COACH بگیرد.",
+          );
         } else {
           toast.success("وضعیت مربی به تأیید شده تغییر کرد");
           if (roleError) toast.warning(roleError);
@@ -61,7 +68,7 @@ export function useUpdateCoachByAdmin() {
         if (userId) rememberAdminRoleLock(userId, "coach");
         toast.success(
           reason
-            ? `درخواست رد شد. دلیل برای کاربر ثبت شد`
+            ? "درخواست رد شد. دلیل برای کاربر ثبت شد"
             : "درخواست مربی رد شد",
         );
         if (reason) {

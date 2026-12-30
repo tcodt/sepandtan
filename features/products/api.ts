@@ -241,17 +241,20 @@ export async function fetchRelatedProducts(
 }
 
 /**
- * swagger GET /products/ADMIN status enum:
- * all | DRAFT | PENDING | ACTIVE | REJECTED | INACTIVE | OUT_OF_STOCK | DELETED | BANNED
- * UI legacy «APPROVED» → ACTIVE
+ * Never send status=all — Prisma StatusProduct has no "all".
+ * Omit param so backend applies no status filter.
+ * Legacy UI «APPROVED» → ACTIVE
  */
 function toAdminStatusParam(
   status: AdminProductFilters["status"],
 ): string | undefined {
-  if (!status || status === "ALL" || status === "all") return "all";
-  const s = String(status).toUpperCase();
-  if (s === "APPROVED") return "ACTIVE";
-  return s;
+  if (status == null) return undefined;
+  const raw = String(status).trim();
+  if (!raw) return undefined;
+  const upper = raw.toUpperCase();
+  if (upper === "ALL") return undefined;
+  if (upper === "APPROVED") return "ACTIVE";
+  return upper;
 }
 
 /** GET /products/ADMIN — Admin & Store */

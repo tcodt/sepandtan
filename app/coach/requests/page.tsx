@@ -395,7 +395,7 @@ export default function CoachPlanRequestsPage() {
       ) : null}
 
       <div
-        className="flex gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
+        className="flex flex-wrap gap-1.5 overflow-x-auto pb-0.5 [-ms-overflow-style:none] scrollbar-none [&::-webkit-scrollbar]:hidden"
         role="tablist"
         aria-label="فیلتر وضعیت"
       >

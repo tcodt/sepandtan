@@ -61,3 +61,10 @@ export type UpdateCoachByAdminPayload = {
   status: CoachRequestStatus;
   rejectionReason?: string | null;
 };
+
+/** Return of updateCoachByAdmin — used by hooks */
+export type UpdateCoachByAdminResult = {
+  roleSynced: boolean;
+  userId: string | null;
+  roleError?: string;
+};

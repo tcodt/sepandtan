@@ -30,6 +30,7 @@ import type {
 
 import ProductGrid from "./product-grid";
 import CategoryFilter from "./category";
+import { BANNER_SLOTS, PositionBanners } from "../cms/position-banners";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -256,6 +257,15 @@ export default function StoreClient() {
 
   return (
     <div className="min-h-screen bg-muted/30 dark:bg-background">
+      {/* CMS banners: PRODUCT · STORES · OFF · ALL */}
+      <div className="border-b border-border/40 bg-background pt-4 sm:pt-5">
+        <PositionBanners
+          positions={BANNER_SLOTS.store}
+          layout="strip"
+          preferMobileImage
+        />
+      </div>
+
       {/* ============================ Page banner ============================ */}
       <section className="border-b border-border/60 bg-background">
         <div className="mx-auto max-w-6xl px-4 pb-6 pt-8 sm:px-6 sm:pb-8 sm:pt-12">

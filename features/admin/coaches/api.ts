@@ -6,6 +6,7 @@ import type {
   AdminCoachesResponse,
   CoachRequestStatus,
   UpdateCoachByAdminPayload,
+  UpdateCoachByAdminResult,
 } from "./types";
 export { createCoachByAdmin } from "@/features/coaches/apply-api";
 export type { AdminCreateCoachInput } from "@/features/coaches/create-coach-types";
@@ -368,12 +369,6 @@ export async function fetchAdminCoaches(
 /* Update status (swagger) + soft delete                                      */
 /* -------------------------------------------------------------------------- */
 
-export type UpdateCoachByAdminResult = {
-  roleSynced: boolean;
-  userId: string | null;
-  roleError?: string;
-};
-
 /**
  * Resolve userId for role sync after status change.
  * Prefer list-row hint, then GET /coach/get/admin/{id}
@@ -452,26 +447,46 @@ export async function updateCoachByAdmin(
   }
 
   const body: Record<string, unknown> = { status };
-  if (rejectionReason) body.rejectionReason = rejectionReason;
+  if (rejectionReason) {
+    body.rejectionReason = rejectionReason;
+  }
 
-  // Primary: coach entity update (Admin & Coach)
-  let updated = false;
+  /**
+   * Account status (approve/reject) — Super Admin:
+   *   PATCH /user/coach/{coachId}  UpdateCoachByAdminDto
+   * Coach entity status mirror:
+   *   PUT /coach/update/{coachId}  UpdateCoachDto.status
+   * Then sync User.role via PUT /user/{id}
+   */
+  let accountOk = false;
+  let entityOk = false;
+
   try {
-    await apiClient.put(`/coach/update/${encodeURIComponent(id)}`, body);
-    updated = true;
+    await apiClient.patch(`/user/coach/${encodeURIComponent(id)}`, body);
+    accountOk = true;
   } catch (e: unknown) {
-    const statusCode = (e as { response?: { status?: number } })?.response
-      ?.status;
-    // Fallback for Super-Admin-only route when primary is missing
-    if (statusCode === 404 || statusCode === 405) {
-      await apiClient.patch(`/user/coach/${encodeURIComponent(id)}`, body);
-      updated = true;
-    } else {
+    const code = (e as { response?: { status?: number } })?.response?.status;
+    // Continue to entity update; only hard-fail later if both fail
+    if (code === 401 || code === 403) {
       throw e;
     }
   }
 
-  if (!updated) {
+  try {
+    await apiClient.put(`/coach/update/${encodeURIComponent(id)}`, body);
+    entityOk = true;
+  } catch (e: unknown) {
+    const code = (e as { response?: { status?: number } })?.response?.status;
+    if (!accountOk) {
+      if (code === 404 || code === 405) {
+        // last attempt already failed on patch; rethrow original path issue
+        throw new Error("به‌روزرسانی وضعیت مربی در سرور انجام نشد");
+      }
+      throw e;
+    }
+  }
+
+  if (!accountOk && !entityOk) {
     throw new Error("به‌روزرسانی وضعیت مربی انجام نشد");
   }
 
@@ -483,7 +498,7 @@ export async function updateCoachByAdmin(
         roleSynced: false,
         userId: null,
         roleError:
-          "وضعیت تأیید شد ولی شناسه کاربر پیدا نشد. نقش را از بخش کاربران روی مربی تنظیم کنید.",
+          "وضعیت مربی به‌روز شد ولی شناسه کاربر پیدا نشد. نقش را از بخش کاربران روی COACH بگذارید و از کاربر بخواهید دوباره وارد شود.",
       };
     }
     try {
@@ -492,7 +507,11 @@ export async function updateCoachByAdmin(
     } catch (e) {
       const msg =
         e instanceof Error ? e.message : "به‌روزرسانی نقش مربی ناموفق بود";
-      return { roleSynced: false, userId, roleError: msg };
+      return {
+        roleSynced: false,
+        userId,
+        roleError: `${msg}. نقش COACH را دستی تنظیم کنید؛ کاربر باید دوباره وارد شود.`,
+      };
     }
   }
 
@@ -513,10 +532,6 @@ export async function updateCoachByAdmin(
   return { roleSynced: false, userId };
 }
 
-/**
- * Soft-delete coach — DELETE /coach/del/{id}
- * (Hard delete /coach/del-db/{id} is Super Admin only; not used here)
- */
 export async function deleteCoachByAdmin(coachId: string): Promise<void> {
   const id = coachId?.trim();
   if (!id) {
